@@ -233,3 +233,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 /* barras simples (estadísticas) */
 .meter { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--s-fg, var(--fg)) 18%, transparent); overflow: hidden; }
 .meter > i { display: block; height: 100%; background: var(--s-accent, var(--accent)); border-radius: 99px; }
+
+/* ---------- elegir álbum ---------- */
+.step { display: flex; align-items: center; gap: 12px; font-size: 1.25rem; }
+.step span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 0.95rem; font-weight: 800; flex: none; }
+.searchbar { display: flex; gap: var(--s2); }
+.searchbar input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 20px; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.pick-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 10px 12px 10px 16px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.pick-info { display: flex; flex-direction: column; min-width: 0; }
+.pick-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-list .btn { flex: none; }
+.pick-preview { display: flex; gap: var(--s4); align-items: center; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.pick-preview .cover, .row .cover { border-radius: 12px; }

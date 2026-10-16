@@ -150,6 +150,21 @@ await small.screenshot({ path: "shots/m360-fp-3.png" });
 const colors = await small.evaluate(() => { const el = document.querySelector(".fp-card"); const root = document.querySelector(".fp"); return el && root ? [getComputedStyle(el).backgroundColor, getComputedStyle(el).color, getComputedStyle(root).backgroundColor] : null; });
 ok("la carta de la perspectiva existe", !!colors, JSON.stringify(colors));
 
+
+// 7) Elegir álbum (Dani es quien elige en el ciclo siguiente)
+const pickCtx = await newCtx(360, 800);
+const pick = await login(pickCtx, "demo_dani");
+await pick.goto(`${BASE}/g/${slug}/pick`);
+await pick.waitForTimeout(300);
+await pick.screenshot({ path: "shots/m360-pick.png" });
+ok("360x800 elegir álbum sin scroll horizontal", await pick.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+const tinyPick = await pick.evaluate(() => [...document.querySelectorAll("a[href], button, input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select, summary")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.h < 44));
+ok("elegir álbum: objetivos táctiles >= 44 px", tinyPick.length === 0, tinyPick.map((x) => `${x.t}(${x.w}x${x.h})`).join(", "));
+await pick.fill("#title", "Álbum de prueba");
+await pick.fill("#artist", "Artista de prueba (ficticio)");
+await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("button:has-text('Confirmar álbum de la semana')")]);
+ok("confirmar álbum manualmente vuelve al inicio con el álbum elegido", (await pick.content()).includes("Álbum de prueba"));
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 fs.writeFileSync("shots/e2e-report.json", JSON.stringify(results, null, 2));
