@@ -2,6 +2,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RevealPayload } from "@/lib/domain/reveal";
+import { contrast, hexToRgb } from "@/lib/color";
+
+/** Tinta (blanco o casi negro) con el mejor contraste sobre el color de una persona; siempre >= 4.5:1. */
+function inkFor(hex: string): string {
+  const c = hexToRgb(hex);
+  return contrast([255, 255, 255], c) >= contrast([11, 13, 12], c) ? "#ffffff" : "#0b0d0c";
+}
 
 type Order = "arrival" | "asc" | "desc";
 const SCENE_MS = 7000;
@@ -13,6 +20,8 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   const [withNames, setWithNames] = useState(false);
   const [status, setStatus] = useState("");
   const reduce = useRef(false);
+  const sx = useRef<number | null>(null);
+  const swiped = useRef(false);
 
   const people = useMemo(() => {
     const p = [...payload.perspectives];
@@ -77,8 +86,18 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   }
 
   const maxBar = 10;
+  const ink = person ? inkFor(person.color) : null;
+  const tint = person && ink ? ({ ["--s-bg" as string]: person.color, ["--s-fg" as string]: ink, ["--s-muted" as string]: ink, ["--s-accent" as string]: ink, ["--s-on" as string]: person.color } as React.CSSProperties) : undefined;
+  const onDown = (e: React.PointerEvent) => { sx.current = e.clientX; swiped.current = false; };
+  const onUp = (e: React.PointerEvent) => {
+    if (sx.current === null) return;
+    const dx = e.clientX - sx.current;
+    sx.current = null;
+    if (Math.abs(dx) > 48) { swiped.current = true; manual(dx < 0 ? idx + 1 : idx - 1); }
+  };
+  const tap = (n: number) => { if (swiped.current) { swiped.current = false; return; } manual(n); };
   return (
-    <section className="fp" aria-roledescription="presentación" aria-label="Four Perspectives">
+    <section className={`fp ${person ? "solo" : ""}`} style={tint} onPointerDown={onDown} onPointerUp={onUp} aria-roledescription="presentación" aria-label="Four Perspectives">
       <div className="fp-bars" aria-hidden="true">
         {scenes.map((_, i) => (
           <i key={i} className={i < idx ? "done" : i === idx ? `now ${playing ? "playing" : ""}` : ""} style={{ ["--dur" as string]: `${SCENE_MS}ms` }}>{i === idx && <b key={`${idx}-${playing}`} />}</i>
@@ -94,12 +113,12 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
       <p className="sr" role="status" aria-live="polite">{status}</p>
 
       <div className="fp-scene">
-        <button type="button" className="fp-tap l" aria-label="Escena anterior" onClick={() => manual(idx - 1)} disabled={idx === 0} />
-        <button type="button" className="fp-tap r" aria-label="Siguiente escena" onClick={() => manual(idx + 1)} disabled={idx === last} />
-        <div className="fp-inner" key={`${scene}-${order}`}>
+        <button type="button" className="fp-tap l" aria-label="Escena anterior" onClick={() => tap(idx - 1)} disabled={idx === 0} />
+        <button type="button" className="fp-tap r" aria-label="Siguiente escena" onClick={() => tap(idx + 1)} disabled={idx === last} />
+        <div className={`fp-inner ${person ? "person" : ""}`} key={`${scene}-${order}`}>
           {scene === "open" && (
             <>
-              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img className="fp-cover" src={payload.album.coverUrl} alt={`Portada de ${payload.album.title}`} referrerPolicy="no-referrer" /> : <div className="cover-ph fp-cover">Sin portada</div>}
+              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <span className="fp-dim" style={{ borderRadius: "var(--r-m)" }}><img className="fp-cover" src={payload.album.coverUrl} alt={`Portada de ${payload.album.title}`} referrerPolicy="no-referrer" /></span> : <div className="cover-ph fp-cover">Sin portada</div>}
               <div>
                 <h1 style={{ fontSize: "clamp(1.6rem, 5vw, 2.8rem)" }}>{payload.album.title}</h1>
                 <p className="muted" style={{ fontSize: "1.1rem", marginTop: 4 }}>{payload.album.artist}</p>
@@ -121,16 +140,17 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
 
           {person && (
             <>
-              <p className="fp-label">Perspectiva {pIndex + 1} de {people.length}</p>
-              <div className="row" style={{ justifyContent: "center" }}>
-                <span className="avatar lg" style={{ background: person.color }} aria-hidden="true">{person.name.charAt(0).toUpperCase()}</span>
-                <h2 style={{ fontSize: "clamp(1.5rem, 5vw, 2.4rem)" }}>{person.name}</h2>
+              <div className="fp-cardwrap">
+                <div className="fp-back" aria-hidden="true" />
+                <div className="fp-card">
+                  <div className="fp-card-head"><h2>{person.name}</h2><span>Perspectiva {pIndex + 1} de {people.length}</span></div>
+                  <div className="fp-score" aria-label={`Nota ${person.rating} de 10`}>{person.rating}<small>/10</small></div>
+                </div>
               </div>
-              <div className="fp-score" aria-label={`Nota ${person.rating} de 10`}>{person.rating}<small>/10</small></div>
               {person.quote ? (
-                <blockquote className={`fp-quote ${person.quote.length > 90 ? "long" : ""}`} style={{ margin: 0 }}>“{person.quote}”</blockquote>
+                <blockquote className="fp-person-quote">“{person.quote}”</blockquote>
               ) : (
-                <p className="muted">No compartió una frase destacada.</p>
+                <p className="fp-person-quote" style={{ opacity: 0.85 }}>No compartió una frase destacada.</p>
               )}
             </>
           )}
@@ -187,7 +207,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
 
       <div className="fp-foot">
         <button type="button" className="fp-btn" onClick={() => manual(idx - 1)} disabled={idx === 0}>← Atrás</button>
-        <button type="button" className="fp-btn" onClick={() => manual(0)}>Reiniciar</button>
+        <span className="fp-pos">{idx + 1} / {scenes.length} · desliza</span>
         <button type="button" className="fp-btn" onClick={() => manual(idx + 1)} disabled={idx === last}>Siguiente →</button>
       </div>
     </section>

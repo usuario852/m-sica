@@ -14,12 +14,15 @@ export interface ArchiveItem {
   votes: number;
   revealedAt: Date;
   pickerName: string;
+  pickerId: string;
+  pickerColor: string;
 }
 
 export interface ArchiveFilters {
   genre?: string;
   artist?: string;
   year?: number;
+  picker?: string;
   sort?: "recent" | "rating";
 }
 
@@ -28,7 +31,7 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
   await requireMember(db, userId, groupId);
   const rows = await db.query<any>(
     `SELECT c.id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
-            u.display_name AS picker_name,
+            u.display_name AS picker_name, u.id AS picker_id, u.avatar_color AS picker_color,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
             (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
@@ -48,10 +51,13 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
     votes: r.votes,
     revealedAt: new Date(r.revealed_at),
     pickerName: r.picker_name,
+    pickerId: r.picker_id,
+    pickerColor: r.picker_color,
   }));
   if (f.genre) items = items.filter((i) => i.genres.some((g) => g.toLowerCase() === f.genre!.toLowerCase()));
   if (f.artist) items = items.filter((i) => i.artist.toLowerCase().includes(f.artist!.toLowerCase()));
   if (f.year) items = items.filter((i) => i.year === f.year);
+  if (f.picker) items = items.filter((i) => i.pickerId === f.picker);
   items.sort((a, b) => (f.sort === "rating" ? (b.mean ?? 0) - (a.mean ?? 0) || b.revealedAt.getTime() - a.revealedAt.getTime() : b.revealedAt.getTime() - a.revealedAt.getTime()));
   return items;
 }

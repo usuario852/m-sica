@@ -26,7 +26,7 @@ Leyenda: ✅ construido y verificado · 🟡 construido, verificación parcial �
 | Despliegue (Vercel + Supabase) | ⬜ | no desplegado; la ruta PostgreSQL (`postgres.js`) no se ejecutó contra Supabase real |
 | Permisos a nivel de base de datos (RLS) | ⬜ | la autorización es solo de servidor (con pruebas); RLS queda como defensa adicional |
 | Pruebas en Android/iPhone reales, accesibilidad con lector, rendimiento 3G | ⬜ | requieren dispositivos |
-| Fase B: tres propuestas visuales distintas | ⬜ | siguiente paso, con Claude Design, sobre esta V1 |
+| Fase B/C: dirección visual D2 + ideas de D3 aplicada a Inicio, Archivo, navegación y revelación | 🟡 | e2e 28/28 en Chromium (390×844 y 360×800, sin scroll horizontal, objetivos ≥ 44 px); Ficha, Reseña, Miembros, Estadísticas, IA y Ajustes solo heredan los colores y la letra; sin pruebas en Android/iPhone reales |
 
 ## Supuestos que tomé (cámbialos si no te sirven)
 - Los pendientes de entrega solo los ve el propietario con nombre; los demás ven conteos.

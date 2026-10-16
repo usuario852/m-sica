@@ -8,7 +8,7 @@ CREATE TABLE users (
   display_name text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 40),
   avatar_color text NOT NULL DEFAULT '#6b7280',
   password_hash text NOT NULL,
-  theme text NOT NULL DEFAULT 'system' CHECK (theme IN ('system','light','dark')),
+  theme text NOT NULL DEFAULT 'dark' CHECK (theme IN ('system','light','dark')),
   autoplay_reveal boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );

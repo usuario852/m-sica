@@ -1,25 +1,24 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Icon } from "./ui";
 
+// Móvil: 4 pestañas (Estadísticas se abre desde Archivo). Escritorio: menú lateral completo.
 const ITEMS = [
-  { href: "", label: "Inicio", icon: "home" },
-  { href: "/archive", label: "Archivo", icon: "archive" },
-  { href: "/members", label: "Grupo", icon: "group" },
-  { href: "/stats", label: "Estadísticas", icon: "stats" },
-  { href: "/ai", label: "IA", icon: "ai" },
+  { href: "", label: "Inicio", bottom: true },
+  { href: "/archive", label: "Archivo", bottom: true },
+  { href: "/members", label: "Grupo", bottom: true },
+  { href: "/stats", label: "Estadísticas", bottom: false },
+  { href: "/ai", label: "IA", bottom: true },
 ] as const;
 
 export default function NavLinks({ slug, variant }: { slug: string; variant: "side" | "bottom" }) {
   const path = usePathname();
   const base = `/g/${slug}`;
-  const links = ITEMS.map((it) => {
+  const links = ITEMS.filter((it) => variant === "side" || it.bottom).map((it) => {
     const href = base + it.href;
     const active = it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) : path.startsWith(href);
     return (
       <Link key={it.href} href={href} aria-current={active ? "page" : undefined}>
-        <Icon name={it.icon} />
         <span>{it.label}</span>
       </Link>
     );

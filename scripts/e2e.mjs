@@ -122,6 +122,33 @@ await mlight.screenshot({ path: "shots/m-home-light.png" });
 await mlight.goto(`${BASE}/g/${slug}/archive`);
 await mlight.screenshot({ path: "shots/m-archive-light.png" });
 
+
+// 6) Android pequeño (360x800): sin scroll horizontal y objetivos táctiles >= 44 px
+const smallCtx = await newCtx(360, 800);
+const small = await login(smallCtx, "demo_beto");
+const smallPages = ["", "/archive", "/review", "/members", "/stats", "/ai", "/archive?picker=none"];
+for (const p of smallPages) {
+  await small.goto(`${BASE}/g/${slug}${p}`);
+  await small.waitForTimeout(250);
+  ok(`360x800 sin scroll horizontal: ${p || "inicio"}`, await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  const tiny = await small.evaluate(() => [...document.querySelectorAll("a[href], button, input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select, summary")]
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility?.() !== false; })
+    .map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height), inline: getComputedStyle(e).display === "inline" }; })
+    .filter((x) => !x.inline && (x.h < 44 || x.w < 44)));
+  ok(`objetivos táctiles >= 44 px: ${p || "inicio"}`, tiny.length === 0, tiny.map((x) => `${x.t}(${x.w}x${x.h})`).join(", "));
+}
+await small.goto(`${BASE}/g/${slug}/archive`);
+await small.screenshot({ path: "shots/m360-archive.png" });
+await small.goto(`${BASE}/g/${slug}`);
+await small.screenshot({ path: "shots/m360-home.png" });
+await small.goto(`${BASE}/g/${slug}/reveal/${dbIds.openCycle}`);
+await small.waitForTimeout(500);
+ok("360x800 revelación sin scroll horizontal", await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+for (let i = 1; i <= 3; i++) { await small.keyboard.press("ArrowRight"); await small.waitForTimeout(550); }
+await small.screenshot({ path: "shots/m360-fp-3.png" });
+const colors = await small.evaluate(() => { const el = document.querySelector(".fp-card"); const root = document.querySelector(".fp"); return el && root ? [getComputedStyle(el).backgroundColor, getComputedStyle(el).color, getComputedStyle(root).backgroundColor] : null; });
+ok("la carta de la perspectiva existe", !!colors, JSON.stringify(colors));
+
 await browser.close();
 const failed = results.filter((r) => !r.pass);
 fs.writeFileSync("shots/e2e-report.json", JSON.stringify(results, null, 2));

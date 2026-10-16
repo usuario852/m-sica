@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Club privado de escucha semanal",
     start_url: "/",
     display: "standalone",
-    background_color: "#0d0d10",
-    theme_color: "#0d0d10",
+    background_color: "#0c0d10",
+    theme_color: "#0c0d10",
     lang: "es",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

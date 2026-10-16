@@ -36,7 +36,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         <Flash e={q.e} m={q.m} />
         <section className="stage" style={albumVars(album?.palette)} aria-labelledby="hero-title">
           <div className="hero">
-            <Cover url={album?.cover_url ?? null} title={album?.title ?? "Álbum pendiente"} priority />
+            <div className="cover-wrap"><Cover url={album?.cover_url ?? null} title={album?.title ?? "Álbum pendiente"} priority /></div>
             <div className="hero-info">
               <p className="eyebrow">Ciclo {cycle.ordinal} · Elige {isPicker ? "tú" : picker.display_name}</p>
               {album ? (
@@ -58,20 +58,22 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 <span className="small">Recomienda <strong>{picker.display_name}</strong></span>
               </div>
               <div>
-                <p className="eyebrow">Fecha objetivo · {fmtLima(cycle.target_at, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} (Lima)</p>
+                <p className="eyebrow">Cierra {fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · Lima</p>
                 <Countdown target={new Date(cycle.target_at).toISOString()} />
                 {pastTarget && <p className="small muted" style={{ marginTop: 4 }}>La revelación no es automática: ocurre cuando entregan todos y el propietario la autoriza.</p>}
               </div>
               {progress && (
                 <div className="stack-s" aria-label="Progreso de entregas">
-                  <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.submitted}><i style={{ width: `${(progress.submitted / Math.max(1, progress.total)) * 100}%` }} /></div>
+                  <div className="segs" role="progressbar" aria-label="Reseñas entregadas" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.submitted}>
+                    {Array.from({ length: progress.total }, (_, k) => <i key={k} className={k < progress.submitted ? "on" : ""} />)}
+                  </div>
                   <p className="small num">{progress.submitted} de {progress.total} reseñas entregadas · {progress.listened} marcaron escucha{progress.excepted ? ` · ${progress.excepted} con excepción` : ""}</p>
                 </div>
               )}
               <div className="cta">
-                {album?.ytm_url && <a className="btn" href={album.ytm_url} target="_blank" rel="noopener noreferrer">Abrir en YouTube Music</a>}
                 {cycle.status === "awaiting_album" && isPicker && <Link className="btn" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
-                {listening && <Link className="btn ghost" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver / editar mi reseña" : "Escribir reseña"}</Link>}
+                {listening && <Link className="btn" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver / editar mi reseña" : "Escribir mi reseña"}</Link>}
+                {album?.ytm_url && <a className="btn ghost" href={album.ytm_url} target="_blank" rel="noopener noreferrer">Abrir en YouTube Music</a>}
                 {album && <Link className="btn ghost" href={`/g/${slug}/album/${album.id}`}>Ficha del álbum</Link>}
               </div>
               {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}

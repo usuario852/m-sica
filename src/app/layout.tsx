@@ -12,12 +12,12 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/icon-192.png" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0d0d10" }, { media: "(prefers-color-scheme: light)", color: "#f6f4f0" }] };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c0d10" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f7" }] };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   return (
-    <html lang="es" data-theme={user?.theme ?? "system"}>
+    <html lang="es" data-theme={user?.theme ?? "dark"}>
       <body>
         {children}
         <ServiceWorker />
