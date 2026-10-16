@@ -22,7 +22,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
         </div>
       </aside>
       <div>
-        <div className="main" style={{ paddingBottom: 0, paddingTop: 16 }}>
+        <div className="main" style={{ paddingBottom: 0, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
           <div className="topbar topbar-mobile">
             <span className="muted small">{ctx.name}</span>
             <Link href="/settings" aria-label="Ajustes y perfil"><Avatar name={user.displayName} color={user.avatarColor} /></Link>

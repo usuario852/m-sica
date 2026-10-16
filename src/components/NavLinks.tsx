@@ -8,7 +8,7 @@ const ITEMS = [
   { href: "/archive", label: "Archivo", bottom: true },
   { href: "/members", label: "Grupo", bottom: true },
   { href: "/stats", label: "Estadísticas", bottom: false },
-  { href: "/ai", label: "IA", bottom: true },
+  { href: "/ai", label: "IA", bottom: false },
 ] as const;
 
 export default function NavLinks({ slug, variant }: { slug: string; variant: "side" | "bottom" }) {
