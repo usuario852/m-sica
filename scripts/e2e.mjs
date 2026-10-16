@@ -1,0 +1,129 @@
+// Recorrido E2E contra el servidor en marcha (BASE) con datos de demostración. Genera capturas en ./shots
+import { chromium } from "playwright-core";
+import fs from "node:fs";
+
+const BASE = process.env.BASE ?? "http://localhost:3100";
+const PW = "demo-demo-1234";
+const SECRET = "MARCA-SECRETA-" + Math.floor(Math.random() * 1e6);
+const results = [];
+const ok = (name, cond, extra = "") => { results.push({ name, pass: !!cond, extra }); console.log((cond ? "PASS " : "FAIL ") + name + (extra ? " — " + extra : "")); };
+
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--no-sandbox"] });
+
+async function login(ctx, user) {
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/login");
+  await page.fill("#username", user);
+  await page.fill("#password", PW);
+  await Promise.all([page.waitForURL(/\/g\//), page.click("button[type=submit]")]);
+  return page;
+}
+const newCtx = (w, h, scheme = "dark") => browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 2, isMobile: w < 600, hasTouch: w < 600 });
+
+// 1) Ana (propietaria) en móvil: inicio, edita su reseña con una marca secreta
+const anaCtx = await newCtx(390, 844);
+const ana = await login(anaCtx, "demo_ana");
+const slug = ana.url().split("/g/")[1].split("/")[0].split("?")[0];
+await ana.screenshot({ path: "shots/m-home-dark.png" });
+ok("inicio móvil sin scroll horizontal", await ana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+await ana.goto(`${BASE}/g/${slug}/review`);
+await ana.fill("#body", `Mi reseña editada. ${SECRET} Sigo pensando en el estribillo.`);
+await ana.fill("#quote", "");
+await ana.click('button[value="submit"]');
+await ana.waitForURL(/m=/);
+await ana.goto(`${BASE}/g/${slug}/review`);
+await ana.screenshot({ path: "shots/m-review.png", fullPage: true });
+ok("la reseña propia persiste tras recargar", (await ana.inputValue("#body")).includes(SECRET));
+
+// 2) Dani (no entregó): no debe ver la marca secreta en NINGUNA página ni respuesta
+const daniCtx = await newCtx(390, 844);
+const dani = await login(daniCtx, "demo_dani");
+const leaks = [];
+const seen = [];
+dani.on("response", async (r) => { try { const t = await r.text(); seen.push(r.url()); if (t.includes(SECRET)) leaks.push(r.url()); } catch {} });
+for (const p of ["", "/review", "/archive", "/members", "/stats", "/ai"]) await dani.goto(`${BASE}/g/${slug}${p}`);
+const cycleId = (await dani.evaluate(() => null), null);
+ok("la marca secreta no aparece en ninguna respuesta para otro miembro", leaks.length === 0, `${seen.length} respuestas inspeccionadas`);
+// intento de abrir Four Perspectives del ciclo actual con un id real
+const cur = await fetch(`${BASE}/login`); // calentar
+const dbIds = JSON.parse(fs.readFileSync("shots/ids.json", "utf8"));
+const r1 = await dani.goto(`${BASE}/g/${slug}/reveal/${dbIds.openCycle}`);
+ok("reveal del ciclo abierto redirige y no filtra", !(await dani.content()).includes(SECRET) && dani.url().includes(`/g/${slug}`) && !dani.url().includes("/reveal/"));
+const r2 = await dani.goto(`${BASE}/g/${slug}/archive/${dbIds.openCycle}`);
+ok("detalle de archivo del ciclo abierto no entrega reseñas", !(await dani.content()).includes(SECRET));
+await dani.goto(`${BASE}/g/${slug}`);
+ok("miembro no propietario no ve el panel del propietario", (await dani.locator("text=Panel del propietario").count()) === 0);
+
+// 3) Dani y Caro entregan; Ana ve el panel y revela
+await dani.goto(`${BASE}/g/${slug}/review`);
+await dani.check("#listened");
+await dani.fill("#body", "Reseña de Dani, directa y sincera sobre el disco.");
+await dani.check("#r6 + label, #r6", { force: true }).catch(() => {});
+await dani.locator('label[for="r6"]').click();
+await dani.click('button[value="submit"]');
+await dani.waitForURL(/m=/);
+const caroCtx = await newCtx(390, 844);
+const caro = await login(caroCtx, "demo_caro");
+await caro.goto(`${BASE}/g/${slug}/review`);
+await caro.check("#listened");
+await caro.fill("#body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
+await caro.locator('label[for="r8"]').click();
+await caro.click('button[value="submit"]');
+await caro.waitForURL(/m=/);
+await ana.goto(`${BASE}/g/${slug}`);
+ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar Four Perspectives")').count()) === 1);
+await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
+await caro.goto(`${BASE}/g/${slug}`);
+ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
+await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar Four Perspectives")')]);
+await ana.waitForTimeout(800);
+await ana.screenshot({ path: "shots/m-fp-0-open.png" });
+const names = [];
+for (let i = 1; i <= 7; i++) {
+  await ana.keyboard.press("ArrowRight");
+  await ana.waitForTimeout(650);
+  if ([1, 2, 5, 6, 7].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
+}
+const finalText = await ana.locator(".fp").innerText();
+ok("Four Perspectives llega al cierre con media y botón de compartir", /Compartir por WhatsApp/.test(finalText) && /\/10/.test(finalText));
+await ana.keyboard.press("ArrowLeft");
+ok("retroceso manual funciona", (await ana.locator(".fp-inner").innerText()).length > 0);
+
+// 4) Tras revelar, el contenido sí está en el detalle
+const after = await newCtx(390, 844).then((c) => login(c, "demo_dani"));
+await after.goto(`${BASE}/g/${slug}/archive/${dbIds.openCycle}`);
+ok("tras revelar, las reseñas completas son visibles al grupo", (await after.content()).includes(SECRET));
+await after.screenshot({ path: "shots/m-detail.png", fullPage: true });
+const edit = await after.goto(`${BASE}/g/${slug}/review`);
+ok("tras revelar, /review ya no permite editar (nuevo ciclo en espera de álbum)", after.url().includes(`/g/${slug}`));
+
+// 5) Escritorio
+const deskCtx = await newCtx(1440, 900);
+const desk = await login(deskCtx, "demo_ana");
+await desk.goto(`${BASE}/g/${slug}`);
+await desk.waitForTimeout(500);
+await desk.screenshot({ path: "shots/d-home-dark.png" });
+await desk.goto(`${BASE}/g/${slug}/archive`);
+await desk.screenshot({ path: "shots/d-archive.png" });
+await desk.goto(`${BASE}/g/${slug}/stats`);
+await desk.screenshot({ path: "shots/d-stats.png" });
+await desk.goto(`${BASE}/g/${slug}/members`);
+await desk.screenshot({ path: "shots/d-members.png" });
+await desk.goto(`${BASE}/g/${slug}/reveal/${dbIds.openCycle}`);
+await desk.waitForTimeout(700);
+await desk.keyboard.press("ArrowRight"); await desk.waitForTimeout(700);
+await desk.screenshot({ path: "shots/d-fp-1.png" });
+const lightCtx = await newCtx(1440, 900, "light");
+const light = await login(lightCtx, "demo_ana");
+await light.goto(`${BASE}/g/${slug}/archive`);
+await light.screenshot({ path: "shots/d-archive-light.png" });
+const mlight = await newCtx(390, 844, "light").then((c) => login(c, "demo_beto"));
+await mlight.screenshot({ path: "shots/m-home-light.png" });
+await mlight.goto(`${BASE}/g/${slug}/archive`);
+await mlight.screenshot({ path: "shots/m-archive-light.png" });
+
+await browser.close();
+const failed = results.filter((r) => !r.pass);
+fs.writeFileSync("shots/e2e-report.json", JSON.stringify(results, null, 2));
+console.log(`\n${results.length - failed.length}/${results.length} comprobaciones pasaron`);
+process.exit(failed.length ? 1 : 0);

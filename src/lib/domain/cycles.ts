@@ -1,0 +1,153 @@
+import type { Db } from "../db";
+import { boundaryAtLeast } from "../time";
+import { classifyYtmUrl, cleanAltLink } from "../ytm";
+import { audit, notify, activeMemberIds, requireMember, requireOwner } from "./groups";
+import { DomainError, forbidden, invalid, notFound } from "./errors";
+
+export interface AlbumInput {
+  title: string;
+  artist: string;
+  releaseDate?: string | null;
+  country?: string | null;
+  label?: string | null;
+  genres?: string[];
+  coverUrl?: string | null;
+  palette?: string[] | null;
+  mbid?: string | null;
+  edition?: string | null;
+  tracklist?: { n: number; title: string; lengthMs?: number | null }[];
+  context?: string | null;
+  ytmUrl?: string | null;
+  ytmConfirmed?: boolean;
+  altLinks?: { label: string; url: string }[];
+  source?: string;
+  isFixture?: boolean;
+}
+
+export interface CycleRow {
+  id: string;
+  group_id: string;
+  ordinal: number;
+  picker_id: string;
+  album_id: string | null;
+  status: "awaiting_album" | "listening" | "revealed";
+  starts_at: Date;
+  target_at: Date;
+  revealed_at: Date | null;
+}
+
+/**
+ * Devuelve el ciclo abierto del grupo; si no hay ninguno, crea el siguiente.
+ * Solo existe un ciclo no revelado por grupo (índice único parcial). El siguiente turno
+ * no se activa hasta que el actual se revela.
+ */
+export async function ensureOpenCycle(db: Db, groupId: string, now = new Date()): Promise<CycleRow> {
+  return db.tx(async (t) => {
+    const g = await t.query<any>(`SELECT anchor_at, cycle_days FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
+    if (!g[0]) throw notFound("Grupo no encontrado.");
+    const open = await t.query<CycleRow>(`SELECT * FROM cycles WHERE group_id=$1 AND status <> 'revealed'`, [groupId]);
+    if (open[0]) return open[0];
+    const last = await t.query<{ ordinal: number }>(`SELECT COALESCE(max(ordinal),0) AS ordinal FROM cycles WHERE group_id=$1`, [groupId]);
+    const ordinal = last[0].ordinal + 1;
+    const members = await activeMemberIds(t, groupId);
+    if (members.length === 0) throw invalid("El grupo no tiene miembros activos.");
+    const picker = members[(ordinal - 1) % members.length];
+    const anchor = new Date(g[0].anchor_at);
+    const target = boundaryAtLeast(anchor, g[0].cycle_days, new Date(now.getTime() + 3 * 86_400_000));
+    const r = await t.query<CycleRow>(
+      `INSERT INTO cycles (group_id, ordinal, picker_id, starts_at, target_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [groupId, ordinal, picker, now, target],
+    );
+    const nm = await t.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id=$1`, [picker]);
+    await notify(t, groupId, members, "cycle_started", `Nuevo turno: ${nm[0].display_name} elige el álbum.`);
+    return r[0];
+  });
+}
+
+function validateAlbum(a: AlbumInput) {
+  const title = a.title?.trim();
+  const artist = a.artist?.trim();
+  if (!title || title.length > 200) throw invalid("El título del álbum es obligatorio (máx. 200 caracteres).");
+  if (!artist || artist.length > 200) throw invalid("El artista es obligatorio (máx. 200 caracteres).");
+  let ytmUrl: string | null = null;
+  let ytmKind: string | null = null;
+  if (a.ytmUrl && a.ytmUrl.trim()) {
+    const c = classifyYtmUrl(a.ytmUrl);
+    if (c.kind === "invalid") throw invalid(c.warning ?? "Enlace de YouTube Music no válido.");
+    if (!c.confident && !a.ytmConfirmed) {
+      throw new DomainError("NEEDS_CONFIRMATION", c.warning ?? "Confirma que este enlace corresponde al álbum.");
+    }
+    ytmUrl = c.url;
+    ytmKind = c.kind;
+  }
+  if (a.coverUrl && !(a.isFixture && a.coverUrl.startsWith("/api/cover/"))) {
+    try {
+      const u = new URL(a.coverUrl);
+      if (u.protocol !== "https:") throw new Error();
+    } catch {
+      throw invalid("La portada debe ser una URL https válida.");
+    }
+  }
+  const alt = (a.altLinks ?? []).map((l) => cleanAltLink(l.label, l.url)).filter(Boolean);
+  return { title, artist, ytmUrl, ytmKind, alt };
+}
+
+async function insertAlbum(t: Db, groupId: string, a: AlbumInput) {
+  const v = validateAlbum(a);
+  const r = await t.query<{ id: string }>(
+    `INSERT INTO albums (group_id,title,artist,release_date,country,label,genres,cover_url,palette,mbid,edition,tracklist,context,ytm_url,ytm_kind,alt_links,source,is_fixture)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+    [
+      groupId, v.title, v.artist, a.releaseDate ?? null, a.country ?? null, a.label ?? null, a.genres ?? [], a.coverUrl ?? null,
+      a.palette ? JSON.stringify(a.palette) : null, a.mbid ?? null, a.edition ?? null, JSON.stringify(a.tracklist ?? []), a.context ?? null,
+      v.ytmUrl, v.ytmKind, JSON.stringify(v.alt), a.source ?? "manual", a.isFixture ?? false,
+    ],
+  );
+  return r[0].id;
+}
+
+/** Solo el recomendador de turno elige el álbum del ciclo (y el propietario puede corregir metadatos después). */
+export async function chooseAlbum(db: Db, userId: string, cycleId: string, album: AlbumInput) {
+  return db.tx(async (t) => {
+    const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
+    if (!c[0]) throw notFound("Ciclo no encontrado.");
+    await requireMember(t, userId, c[0].group_id);
+    if (c[0].picker_id !== userId) throw forbidden("Este turno no te corresponde.");
+    if (c[0].status !== "awaiting_album") throw invalid("Este ciclo ya tiene álbum. Pide al propietario que corrija los datos si hace falta.");
+    const id = await insertAlbum(t, c[0].group_id, album);
+    await t.query(`UPDATE cycles SET album_id=$2, status='listening' WHERE id=$1`, [cycleId, id]);
+    const members = await activeMemberIds(t, c[0].group_id);
+    await notify(t, c[0].group_id, members.filter((m) => m !== userId), "album_chosen", `Álbum de la semana: ${album.title.trim()} — ${album.artist.trim()}.`);
+    await audit(t, c[0].group_id, userId, "album_chosen", { album: id });
+    return id;
+  });
+}
+
+/** Corrección de metadatos/enlaces por el recomendador o el propietario (no toca reseñas). */
+export async function updateAlbum(db: Db, userId: string, albumId: string, patch: Partial<AlbumInput>) {
+  const a = await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [albumId]);
+  if (!a[0]) throw notFound();
+  const cyc = await db.query<CycleRow>(`SELECT * FROM cycles WHERE album_id=$1`, [albumId]);
+  const isPicker = cyc[0]?.picker_id === userId;
+  if (!isPicker) await requireOwner(db, userId, a[0].group_id);
+  else await requireMember(db, userId, a[0].group_id);
+  const merged: AlbumInput = {
+    title: patch.title ?? a[0].title,
+    artist: patch.artist ?? a[0].artist,
+    ytmUrl: patch.ytmUrl !== undefined ? patch.ytmUrl : a[0].ytm_url,
+    ytmConfirmed: patch.ytmConfirmed,
+    coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : a[0].cover_url,
+    altLinks: patch.altLinks ?? a[0].alt_links,
+  };
+  const v = validateAlbum(merged);
+  await db.query(
+    `UPDATE albums SET title=$2, artist=$3, ytm_url=$4, ytm_kind=$5, cover_url=$6, alt_links=$7,
+       release_date=COALESCE($8,release_date), label=COALESCE($9,label), country=COALESCE($10,country), context=COALESCE($11,context), edition=COALESCE($12,edition)
+     WHERE id=$1`,
+    [albumId, v.title, v.artist, v.ytmUrl, v.ytmKind, merged.coverUrl ?? null, JSON.stringify(v.alt), patch.releaseDate ?? null, patch.label ?? null, patch.country ?? null, patch.context ?? null, patch.edition ?? null],
+  );
+  await audit(db, a[0].group_id, userId, "album_updated", { album: albumId });
+}
+
+/** Inserta un álbum ya revelado (archivo/historial). Usado por fixtures e importaciones aprobadas. */
+export { insertAlbum };

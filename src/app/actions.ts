@@ -1,0 +1,243 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { getDb } from "@/lib/db";
+import { DomainError } from "@/lib/domain/errors";
+import * as auth from "@/lib/domain/auth";
+import * as groups from "@/lib/domain/groups";
+import * as cycles from "@/lib/domain/cycles";
+import * as reviews from "@/lib/domain/reviews";
+import * as reveal from "@/lib/domain/reveal";
+import { clearSession, clientIp, homeFor, requireGroup, requireUser, setSessionCookie } from "@/lib/session";
+import { paletteFromUrl } from "@/lib/palette";
+
+type Back = string;
+const s = (f: FormData, k: string) => String(f.get(k) ?? "");
+
+function withMsg(url: string, kind: "e" | "m", msg: string) {
+  const u = new URL(url, "http://x");
+  u.searchParams.set(kind, msg);
+  return u.pathname + u.search;
+}
+
+/** Ejecuta una acción de dominio; los errores esperables vuelven a la página con un mensaje. */
+async function guarded<T>(back: Back, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof DomainError) redirect(withMsg(back, "e", e.message));
+    throw e;
+  }
+}
+
+// ---------- cuenta ----------
+export async function registerAction(f: FormData) {
+  const db = await getDb();
+  await guarded("/register", async () => {
+    const id = await auth.register(db, { username: s(f, "username"), displayName: s(f, "displayName"), password: s(f, "password") });
+    const sess = await auth.createSession(db, id);
+    await setSessionCookie(sess.token, sess.expires);
+  });
+  redirect("/onboarding");
+}
+
+export async function loginAction(f: FormData) {
+  const db = await getDb();
+  await guarded("/login", async () => {
+    const sess = await auth.login(db, { username: s(f, "username"), password: s(f, "password"), ip: await clientIp() });
+    await setSessionCookie(sess.token, sess.expires);
+  });
+  const u = await requireUser();
+  redirect(await homeFor(u));
+}
+
+export async function logoutAction() {
+  await clearSession();
+  redirect("/login");
+}
+
+export async function redeemResetAction(f: FormData) {
+  const db = await getDb();
+  await guarded("/reset", () => auth.redeemResetCode(db, { username: s(f, "username"), code: s(f, "code"), newPassword: s(f, "password") }));
+  redirect(withMsg("/login", "m", "Contraseña cambiada. Ya puedes entrar."));
+}
+
+export async function prefsAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  await guarded("/settings", () =>
+    auth.updatePrefs(db, u.id, {
+      theme: s(f, "theme") || undefined,
+      autoplayReveal: f.get("autoplay") === "on",
+      displayName: s(f, "displayName") || undefined,
+    }),
+  );
+  redirect(withMsg("/settings", "m", "Preferencias guardadas."));
+}
+
+export async function passwordAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  await guarded("/settings", () => auth.changePassword(db, u.id, s(f, "current"), s(f, "next")));
+  redirect(withMsg("/login", "m", "Contraseña cambiada. Vuelve a entrar."));
+}
+
+// ---------- grupos ----------
+export async function createGroupAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  const g = await guarded("/onboarding", () => groups.createGroup(db, u.id, s(f, "name")));
+  redirect(`/g/${g.slug}`);
+}
+
+export async function joinGroupAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  await guarded("/onboarding", () => groups.requestJoin(db, u.id, s(f, "code")));
+  redirect(withMsg("/onboarding", "m", "Solicitud enviada. El propietario debe aprobarla."));
+}
+
+export async function decideJoinAction(slug: string, userId: string, approve: boolean) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.decideJoin(await getDb(), user.id, ctx.groupId, userId, approve));
+  revalidatePath(`/g/${slug}`);
+  redirect(`/g/${slug}/members`);
+}
+
+export async function rotateInviteAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.rotateInvite(await getDb(), user.id, ctx.groupId));
+  redirect(`/g/${slug}/members`);
+}
+
+export async function moveMemberAction(slug: string, userId: string, dir: -1 | 1) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.moveMember(await getDb(), user.id, ctx.groupId, userId, dir));
+  redirect(`/g/${slug}/members`);
+}
+
+export async function transferOwnerAction(slug: string, userId: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.transferOwnership(await getDb(), user.id, ctx.groupId, userId));
+  redirect(`/g/${slug}/members`);
+}
+
+export async function leaveGroupAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.leaveGroup(await getDb(), user.id, ctx.groupId));
+  redirect("/onboarding");
+}
+
+export async function issueResetAction(slug: string, userId: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const code = await guarded(`/g/${slug}/members`, async () => auth.issueResetCode(await getDb(), user.id, ctx.groupId, userId));
+  redirect(withMsg(`/g/${slug}/members`, "m", `Código para entregar en persona (válido 30 minutos, un solo uso): ${code}`));
+}
+
+// ---------- álbum ----------
+export async function chooseAlbumAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  const coverUrl = s(f, "coverUrl").trim() || null;
+  const palette = coverUrl ? await paletteFromUrl(coverUrl) : null;
+  const tracklist = s(f, "tracklist")
+    .split("\n")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((title, i) => ({ n: i + 1, title }));
+  const back = `/g/${slug}/pick`;
+  await guarded(back, () =>
+    cycles.chooseAlbum(db, user.id, cycleId, {
+      title: s(f, "title"),
+      artist: s(f, "artist"),
+      releaseDate: s(f, "releaseDate") || null,
+      country: s(f, "country") || null,
+      label: s(f, "label") || null,
+      genres: s(f, "genres").split(",").map((g) => g.trim()).filter(Boolean),
+      coverUrl,
+      palette,
+      mbid: s(f, "mbid") || null,
+      edition: s(f, "edition") || null,
+      tracklist,
+      context: s(f, "context") || null,
+      ytmUrl: s(f, "ytmUrl") || null,
+      ytmConfirmed: f.get("ytmConfirmed") === "on",
+      altLinks: [1, 2].map((i) => ({ label: s(f, `altLabel${i}`), url: s(f, `altUrl${i}`) })).filter((l) => l.url.trim()),
+      source: s(f, "mbid") ? "musicbrainz" : "manual",
+    }),
+  );
+  redirect(`/g/${slug}`);
+}
+
+export async function updateAlbumLinkAction(slug: string, albumId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/album/${albumId}`;
+  await guarded(back, async () =>
+    cycles.updateAlbum(await getDb(), user.id, albumId, {
+      ytmUrl: s(f, "ytmUrl") || null,
+      ytmConfirmed: f.get("ytmConfirmed") === "on",
+      altLinks: [1, 2].map((i) => ({ label: s(f, `altLabel${i}`), url: s(f, `altUrl${i}`) })).filter((l) => l.url.trim()),
+    }),
+  );
+  redirect(withMsg(back, "m", "Enlaces actualizados."));
+}
+
+// ---------- reseñas ----------
+export async function reviewAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  const back = `/g/${slug}/review`;
+  const intent = s(f, "intent");
+  await guarded(back, async () => {
+    await reviews.setListened(db, user.id, cycleId, f.get("listened") === "on");
+    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null };
+    if (intent === "submit") await reviews.submitReview(db, user.id, cycleId, input);
+    else await reviews.saveDraft(db, user.id, cycleId, input);
+  });
+  redirect(withMsg(back, "m", intent === "submit" ? "Reseña enviada. Puedes editarla hasta la revelación." : "Borrador guardado."));
+}
+
+export async function addReevaluationAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => reviews.addReevaluation(await getDb(), user.id, cycleId, s(f, "rating"), s(f, "note")));
+  redirect(back);
+}
+
+// ---------- revelación ----------
+export async function revealAction(slug: string, cycleId: string) {
+  const { user } = await requireGroup(slug);
+  await guarded(`/g/${slug}`, async () => reveal.revealCycle(await getDb(), user.id, cycleId));
+  redirect(`/g/${slug}/reveal/${cycleId}`);
+}
+
+export async function exceptionAction(slug: string, cycleId: string, userId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  await guarded(`/g/${slug}`, async () => reveal.grantException(await getDb(), user.id, cycleId, userId, s(f, "reason")));
+  redirect(`/g/${slug}`);
+}
+
+export async function revokeExceptionAction(slug: string, cycleId: string, userId: string) {
+  const { user } = await requireGroup(slug);
+  await guarded(`/g/${slug}`, async () => reveal.revokeException(await getDb(), user.id, cycleId, userId));
+  redirect(`/g/${slug}`);
+}
+
+export async function commentAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => reveal.addComment(await getDb(), user.id, cycleId, s(f, "body")));
+  redirect(back);
+}
+
+export async function reactAction(slug: string, cycleId: string, reviewUserId: string, emoji: string) {
+  const { user } = await requireGroup(slug);
+  await guarded(`/g/${slug}/archive/${cycleId}`, async () => reveal.toggleReaction(await getDb(), user.id, cycleId, reviewUserId, emoji));
+  redirect(`/g/${slug}/archive/${cycleId}`);
+}
+
+export async function dismissNotificationsAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await (await getDb()).query(`UPDATE notifications SET read_at = now() WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL`, [user.id, ctx.groupId]);
+  redirect(`/g/${slug}`);
+}

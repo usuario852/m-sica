@@ -1,0 +1,141 @@
+import type { Db } from "../db";
+import { requireMember } from "./groups";
+
+export interface ArchiveItem {
+  cycleId: string;
+  ordinal: number;
+  title: string;
+  artist: string;
+  coverUrl: string | null;
+  palette: string[] | null;
+  genres: string[];
+  year: number | null;
+  mean: number | null;
+  votes: number;
+  revealedAt: Date;
+  pickerName: string;
+}
+
+export interface ArchiveFilters {
+  genre?: string;
+  artist?: string;
+  year?: number;
+  sort?: "recent" | "rating";
+}
+
+/** Archivo del grupo: solo ciclos YA revelados (las notas de ciclos abiertos nunca entran en promedios). */
+export async function listArchive(db: Db, userId: string, groupId: string, f: ArchiveFilters = {}): Promise<ArchiveItem[]> {
+  await requireMember(db, userId, groupId);
+  const rows = await db.query<any>(
+    `SELECT c.id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
+            u.display_name AS picker_name,
+            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
+            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes
+       FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
+      WHERE c.group_id=$1 AND c.status='revealed'`,
+    [groupId],
+  );
+  let items: ArchiveItem[] = rows.map((r: any) => ({
+    cycleId: r.id,
+    ordinal: r.ordinal,
+    title: r.title,
+    artist: r.artist,
+    coverUrl: r.cover_url,
+    palette: r.palette ?? null,
+    genres: r.genres ?? [],
+    year: r.release_date ? parseInt(String(r.release_date).slice(0, 4), 10) || null : null,
+    mean: r.mean,
+    votes: r.votes,
+    revealedAt: new Date(r.revealed_at),
+    pickerName: r.picker_name,
+  }));
+  if (f.genre) items = items.filter((i) => i.genres.some((g) => g.toLowerCase() === f.genre!.toLowerCase()));
+  if (f.artist) items = items.filter((i) => i.artist.toLowerCase().includes(f.artist!.toLowerCase()));
+  if (f.year) items = items.filter((i) => i.year === f.year);
+  items.sort((a, b) => (f.sort === "rating" ? (b.mean ?? 0) - (a.mean ?? 0) || b.revealedAt.getTime() - a.revealedAt.getTime() : b.revealedAt.getTime() - a.revealedAt.getTime()));
+  return items;
+}
+
+export interface GroupStats {
+  albums: number;
+  reviews: number;
+  meanOfMeans: number | null;
+  perMember: { userId: string; name: string; color: string; given: number; mean: number | null; picked: number }[];
+  compat: { a: string; b: string; score: number; shared: number }[];
+  genres: { genre: string; count: number }[];
+}
+
+/**
+ * Compatibilidad: ESTIMACIÓN HEURÍSTICA no calibrada = 100 * (1 - distancia media absoluta / 9),
+ * solo con >= 3 álbumes revelados en común. No es una probabilidad.
+ */
+export async function groupStats(db: Db, userId: string, groupId: string): Promise<GroupStats> {
+  await requireMember(db, userId, groupId);
+  const base = await db.query<any>(
+    `SELECT r.user_id, u.display_name, u.avatar_color, r.rating, c.id AS cycle_id, c.picker_id
+       FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
+      WHERE c.group_id=$1 AND c.status='revealed' AND r.submitted_at IS NOT NULL`,
+    [groupId],
+  );
+  const members = await db.query<any>(
+    `SELECT u.id, u.display_name, u.avatar_color FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 AND m.status='active' ORDER BY m.position`,
+    [groupId],
+  );
+  const picks = await db.query<any>(`SELECT picker_id, count(*)::int AS n FROM cycles WHERE group_id=$1 AND status='revealed' GROUP BY picker_id`, [groupId]);
+  const byUser = new Map<string, { cycle: string; rating: number }[]>();
+  for (const r of base) {
+    if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
+    byUser.get(r.user_id)!.push({ cycle: r.cycle_id, rating: r.rating });
+  }
+  const perMember = members.map((m: any) => {
+    const list = byUser.get(m.id) ?? [];
+    return {
+      userId: m.id,
+      name: m.display_name,
+      color: m.avatar_color,
+      given: list.length,
+      mean: list.length ? Math.round((list.reduce((a, x) => a + x.rating, 0) / list.length) * 10) / 10 : null,
+      picked: picks.find((p: any) => p.picker_id === m.id)?.n ?? 0,
+    };
+  });
+  const compat: GroupStats["compat"] = [];
+  for (let i = 0; i < members.length; i++)
+    for (let j = i + 1; j < members.length; j++) {
+      const A = new Map((byUser.get(members[i].id) ?? []).map((x) => [x.cycle, x.rating]));
+      const B = byUser.get(members[j].id) ?? [];
+      const diffs = B.filter((x) => A.has(x.cycle)).map((x) => Math.abs(A.get(x.cycle)! - x.rating));
+      if (diffs.length >= 3) {
+        const d = diffs.reduce((a, x) => a + x, 0) / diffs.length;
+        compat.push({ a: members[i].display_name, b: members[j].display_name, score: Math.round(100 * (1 - d / 9)), shared: diffs.length });
+      }
+    }
+  const arch = await db.query<any>(`SELECT a.genres, (SELECT avg(rating) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL)::float8 AS mean FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed'`, [groupId]);
+  const gm = new Map<string, number>();
+  for (const a of arch) for (const g of a.genres ?? []) gm.set(g, (gm.get(g) ?? 0) + 1);
+  const means = arch.map((a: any) => a.mean).filter((x: any) => x != null);
+  return {
+    albums: arch.length,
+    reviews: base.length,
+    meanOfMeans: means.length ? Math.round((means.reduce((a: number, x: number) => a + x, 0) / means.length) * 10) / 10 : null,
+    perMember,
+    compat,
+    genres: [...gm.entries()].map(([genre, count]) => ({ genre, count })).sort((a, b) => b.count - a.count).slice(0, 10),
+  };
+}
+
+/** Exportación completa del grupo (respaldo descargable por el propietario). No incluye contraseñas ni sesiones. */
+export async function exportGroup(db: Db, groupId: string) {
+  const q = (text: string) => db.query(text, [groupId]);
+  return {
+    format: "musica-export-v1",
+    exportedAt: new Date().toISOString(),
+    group: await q(`SELECT id, slug, name, tz, anchor_at, cycle_days, created_at FROM groups WHERE id=$1`),
+    members: await q(`SELECT m.user_id, u.username, u.display_name, m.role, m.status, m.position FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1`),
+    albums: await q(`SELECT * FROM albums WHERE group_id=$1`),
+    cycles: await q(`SELECT * FROM cycles WHERE group_id=$1 ORDER BY ordinal`),
+    reviews: await q(`SELECT r.* FROM reviews r JOIN cycles c ON c.id=r.cycle_id WHERE c.group_id=$1 AND c.status='revealed'`),
+    reevaluations: await q(`SELECT e.* FROM reevaluations e JOIN cycles c ON c.id=e.cycle_id WHERE c.group_id=$1`),
+    audit: await q(`SELECT action, actor_id, detail, at FROM audit_events WHERE group_id=$1 ORDER BY at`),
+    note: "Las reseñas de ciclos aún no revelados NO se incluyen en el respaldo para no romper la reserva.",
+  };
+}
