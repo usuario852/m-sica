@@ -67,7 +67,13 @@ export function getDb(): Promise<Db> {
     g.__musicaDb = (async () => {
       let db: Db;
       if (process.env.DATABASE_URL) {
-        db = fromPostgres(postgres(process.env.DATABASE_URL, { max: 5, prepare: false }));
+        // El código ya entrega JSON como texto (JSON.stringify). Sin esto, postgres.js lo codificaba otra vez y las columnas jsonb
+        // quedaban como cadenas en vez de arreglos/objetos (PGlite no lo hacía): se detectó probando contra PostgreSQL real.
+        db = fromPostgres(postgres(process.env.DATABASE_URL, {
+          max: 5,
+          prepare: false,
+          types: { json: { to: 114, from: [114, 3802], serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)), parse: (x: string) => JSON.parse(x) } },
+        }));
       } else {
         const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
         db = fromPglite(new PGlite(dir));
