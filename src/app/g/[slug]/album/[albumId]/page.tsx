@@ -23,10 +23,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   return (
     <main className="main">
       <div className="stack">
+        <Link className="link-more" href={`/g/${slug}`}>← Volver al inicio</Link>
         <Flash e={q.e} m={q.m} />
         <section className="stage" style={albumVars(a.palette)}>
           <div className="hero">
-            <Cover url={a.cover_url} title={a.title} />
+            <div className="cover-wrap"><Cover url={a.cover_url} title={a.title} /></div>
             <div className="hero-info">
               <p className="eyebrow">Ficha del álbum</p>
               <h1 className="hero-title">{a.title}</h1>
@@ -38,10 +39,10 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
               </dl>
               {a.context && <p>{a.context}</p>}
               <div className="cta">
-                {a.ytm_url && <a className="btn" href={a.ytm_url} target="_blank" rel="noopener noreferrer">Abrir en YouTube Music</a>}
+                {a.ytm_url && <a className="btn" href={a.ytm_url} target="_blank" rel="noopener noreferrer"><img src="/ytm-icon.png" alt="" width={22} height={22} style={{ borderRadius: "50%" }} />Abrir en YouTube Music</a>}
                 {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
               </div>
-              {a.ytm_url && a.ytm_kind !== "album" && <p className="small muted">⚠ Este enlace está marcado como «{a.ytm_kind}», no como álbum confirmado.</p>}
+              {a.ytm_url && a.ytm_kind !== "album" && <p className="small muted">Atención: este enlace está marcado como «{a.ytm_kind}», no como álbum confirmado.</p>}
             </div>
           </div>
         </section>
@@ -49,7 +50,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           {tracks.length > 0 && (
             <section className="card stack-s" style={{ flex: "2 1 320px" }}>
               <h2>Canciones</h2>
-              <ol style={{ margin: 0, paddingLeft: 24 }}>
+              <ol className="tracks">
                 {tracks.map((t) => (
                   <li key={t.n} className="num">{t.title}{t.lengthMs ? <span className="muted small"> · {Math.floor(t.lengthMs / 60000)}:{String(Math.floor((t.lengthMs % 60000) / 1000)).padStart(2, "0")}</span> : null}</li>
                 ))}
@@ -78,7 +79,6 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             <button className="btn ghost" type="submit">Guardar enlaces</button>
           </form>
         )}
-        <Link href={`/g/${slug}`} className="btn ghost" style={{ width: "fit-content" }}>← Volver</Link>
       </div>
     </main>
   );
