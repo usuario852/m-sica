@@ -73,7 +73,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <div className="cta">
                 {cycle.status === "awaiting_album" && isPicker && <Link className="btn" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
                 {listening && <Link className="btn" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver / editar mi reseña" : "Escribir mi reseña"}</Link>}
-                {album?.ytm_url && <a className="btn ghost" href={album.ytm_url} target="_blank" rel="noopener noreferrer">Abrir en YouTube Music</a>}
+                {album?.ytm_url && <a className="btn ghost" href={album.ytm_url} target="_blank" rel="noopener noreferrer"><img src="/ytm-icon.png" alt="" width={22} height={22} style={{ borderRadius: "50%" }} />Abrir en YouTube Music</a>}
                 {album && <Link className="btn ghost" href={`/g/${slug}/album/${album.id}`}>Ficha del álbum</Link>}
               </div>
               {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}

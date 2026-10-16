@@ -33,6 +33,7 @@ await ana.click('button[value="submit"]');
 await ana.waitForURL(/m=/);
 await ana.goto(`${BASE}/g/${slug}/review`);
 await ana.screenshot({ path: "shots/m-review.png", fullPage: true });
+await ana.screenshot({ path: "shots/m-review-view.png" });
 ok("la reseña propia persiste tras recargar", (await ana.inputValue("#body")).includes(SECRET));
 
 // 2) Dani (no entregó): no debe ver la marca secreta en NINGUNA página ni respuesta

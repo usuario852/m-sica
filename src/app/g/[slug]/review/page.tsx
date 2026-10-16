@@ -22,7 +22,8 @@ export default async function Review({ params, searchParams }: { params: Promise
   return (
     <main className="main">
       <div className="stack" style={{ maxWidth: 720 }}>
-        <div className="row" style={{ gap: 16, alignItems: "center" }}>
+        <Link className="link-more" href={`/g/${slug}`}>← Volver al inicio</Link>
+        <div className="row" style={{ gap: 16, alignItems: "center", flexWrap: "nowrap" }}>
           <div style={{ width: 88, flex: "none" }}><Cover url={album.cover_url} title={album.title} className="cover" /></div>
           <div style={{ minWidth: 0 }}>
             <p className="eyebrow">Mi reseña</p>
@@ -31,17 +32,17 @@ export default async function Review({ params, searchParams }: { params: Promise
           </div>
         </div>
         <Flash e={q.e} m={q.m} />
-        <p className="card small">
-          🔒 Privada: nadie del grupo —ni el propietario— ve tu texto ni tu nota hasta la revelación. Puedes editarla hasta ese momento.
-          {mine.submitted && <> <strong>Ya enviaste tu reseña.</strong></>}
+        <p className="privacy small">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          <span>Privada: nadie del grupo, ni el propietario, ve tu texto ni tu nota hasta la revelación. Puedes editarla hasta ese momento.{mine.submitted && <> <strong>Ya enviaste tu reseña.</strong></>}</span>
         </p>
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack">
-          <div className="row">
+          <div className="listen-row">
             <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} style={{ width: 26, height: 26 }} />
             <label htmlFor="listened" style={{ margin: 0 }}>Ya escuché el álbum completo</label>
           </div>
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend style={{ fontWeight: 600, marginBottom: 8 }}>Nota (entero del 1 al 10)</legend>
+            <legend style={{ fontWeight: 700, marginBottom: 10 }}>Tu nota, de 1 a 10</legend>
             <div className="rating">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                 <span key={n} style={{ position: "relative", display: "contents" }}>
@@ -52,10 +53,9 @@ export default async function Review({ params, searchParams }: { params: Promise
             </div>
           </fieldset>
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} />
-          <div className="row">
+          <div className="actions-bar">
             <button className="btn" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Enviar reseña"}</button>
             {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Guardar borrador</button>}
-            <Link className="btn ghost" href={`/g/${slug}`}>Volver</Link>
           </div>
         </form>
       </div>
