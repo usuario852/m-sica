@@ -16,7 +16,8 @@ import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
-import { getStory, storyInBackground, STORY_VERSION } from "@/lib/ai/oido";
+import { getStory, STORY_VERSION, aiInBackground, albumStory } from "@/lib/ai/oido";
+import AutoRefresh from "@/components/AutoRefresh";
 import { aiEnabled } from "@/lib/ai/budget";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
@@ -63,7 +64,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const story = album ? await getStory(db, album.id) : null;
   const ai = aiEnabled();
   // La ficha se arma sola en segundo plano en cuanto hay disco (o se actualiza si es de una versión anterior).
-  if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => storyInBackground(db, user.id, album.id));
+  if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => aiInBackground(db, ctx.groupId, `story:${album.id}`, () => albumStory(db, user.id, album.id, { force: !!story })));
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
@@ -130,10 +131,10 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 {story && (story.resumen || story.entradilla) ? (
                   <>
                     <p>{story.resumen || story.entradilla}</p>
-                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con {story.fuentes.map((f) => (f.title.includes("Discogs") ? "Discogs" : "Wikipedia")).filter((x, i, arr) => arr.indexOf(x) === i).join(" y ")}</span>
+                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con {story.fuentes.map((f) => (f.title.includes("Discogs") ? "Discogs" : f.title.includes("Wikidata") ? "Wikidata" : "Wikipedia")).filter((x, i, arr) => arr.indexOf(x) === i).join(", ").replace(/, ([^,]*)$/, " y $1")}</span>
                   </>
                 ) : (
-                  <p className="small">{ai ? "Oído está armando la descripción del disco con Wikipedia y Discogs. Aparece aquí en un minuto." : "Aquí va la descripción del disco cuando Oído esté conectado."}</p>
+                  <p className="small">{ai ? <><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído está escribiendo la descripción del disco. Aparece aquí sola en un minuto.<AutoRefresh /></> : "Aquí va la descripción del disco cuando Oído esté conectado."}</p>
                 )}
               </div>
               <nav className="home-links rise d4" aria-label="Del disco">

@@ -7,7 +7,7 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { albumStoryAction, albumStoryResetAction, updateAlbumLinkAction } from "@/app/actions";
+import { albumStoryResetAction, updateAlbumLinkAction } from "@/app/actions";
 import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
 import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
@@ -16,7 +16,8 @@ import FichaTabs from "@/components/FichaTabs";
 import CoverMorph from "@/components/CoverMorph";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
-import { getStory, captionLine, storyInBackground, STORY_VERSION } from "@/lib/ai/oido";
+import { getStory, captionLine, STORY_VERSION, aiInBackground, aiFailure, albumStory } from "@/lib/ai/oido";
+import AutoRefresh from "@/components/AutoRefresh";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
 import { findAlbum, getAlbum } from "@/lib/music/deezer";
@@ -53,7 +54,8 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const year = a.release_date?.slice(0, 4) ?? null;
   const country = countryName(a.country);
   const oldStory = !!story && story.v !== STORY_VERSION;
-  if (ai && !a.is_fixture && (!story || oldStory)) after(() => storyInBackground(db, user.id, a.id));
+  if (ai && !a.is_fixture && (!story || oldStory)) after(() => aiInBackground(db, ctx.groupId, `story:${a.id}`, () => albumStory(db, user.id, a.id, { force: oldStory })));
+  const storyFail = !story && ai ? await aiFailure(db, `story:${a.id}`) : null;
   const facts = [
     year && { k: "Año", v: year },
     tracks.length > 0 && { k: "Temas", v: String(tracks.length) },
@@ -162,21 +164,19 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         <section id="historia" className="stack mag-body" aria-label="La historia del disco">
           {!story ? (
             ai ? (
-              <form action={albumStoryAction.bind(null, slug, a.id)} className="mag-empty stack-s">
-                <p className="mag-kicker">La historia del disco</p>
-                <p className="mag-empty-t">Oído la está armando con Wikipedia y Discogs.</p>
-                <p className="small">Tarda alrededor de un minuto. Si no aparece al volver, ármala aquí.</p>
-                <PendingButton pendingText="Oído está leyendo y buscando fotos">Armar la ficha ahora</PendingButton>
-              </form>
+              storyFail ? (
+                <div className="mag-empty stack-s"><p className="mag-kicker">La historia del disco</p><p className="mag-empty-t">{storyFail}</p><p className="small">Oído lo vuelve a intentar solo en un rato.</p></div>
+              ) : (
+                <div className="mag-empty stack-s" aria-live="polite">
+                  <p className="mag-kicker">La historia del disco</p>
+                  <p className="mag-empty-t"><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído la está escribiendo con Wikipedia, Wikidata y Discogs.</p>
+                  <p className="small">Tarda alrededor de un minuto; aparece aquí sola.</p>
+                  <AutoRefresh />
+                </div>
+              )
             ) : <p className="mag-empty">Cuando Oído esté conectado, aquí aparece la historia del disco con fotos y fuentes.</p>
           ) : (
             <>
-              {oldStory && ai && (
-                <form action={albumStoryResetAction.bind(null, slug, a.id)} className="mag-update">
-                  <span>Hay una versión nueva de esta ficha, con créditos y fotos de Discogs.</span>
-                  <PendingButton pendingText="Rehaciendo" className="btn small">Actualizar</PendingButton>
-                </form>
-              )}
               {story.queEs && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Qué es</h2><p className="mag-lead">{story.queEs}</p></div>}
               {story.dato && <blockquote className="mag-pull"><span aria-hidden="true">“</span>{story.dato}</blockquote>}
               {story.comoSeCreo && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Cómo se hizo</h2><p>{story.comoSeCreo}</p></div>}
@@ -189,11 +189,25 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
               {story.contexto && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Su momento</h2><p>{story.contexto}</p></div>}
               {inlinePhotos[1] && <MagPhoto p={inlinePhotos[1]} />}
               {story.influencia && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Lo que dejó</h2><p>{story.influencia}</p></div>}
+              {story.recepcion && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Cómo lo recibieron</h2><p>{story.recepcion}</p></div>}
+              {story.datos && (story.datos.premios.length > 0 || story.datos.productores.length > 0 || story.datos.grabado.length > 0 || story.datos.publicado) && (
+                <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>En datos</h2>
+                  <dl className="mag-credits">
+                    {story.datos.publicado && <div><dt>Salió</dt><dd>{fmtDate(story.datos.publicado)}</dd></div>}
+                    {story.datos.sello.length > 0 && <div><dt>Sello</dt><dd>{story.datos.sello.join(", ")}</dd></div>}
+                    {story.datos.productores.length > 0 && <div><dt>Producción</dt><dd>{story.datos.productores.join(", ")}</dd></div>}
+                    {story.datos.grabado.length > 0 && <div><dt>Se grabó en</dt><dd>{story.datos.grabado.join(", ")}</dd></div>}
+                    {story.datos.generos.length > 0 && <div><dt>Géneros</dt><dd>{story.datos.generos.join(", ")}</dd></div>}
+                  </dl>
+                  {story.datos.premios.length > 0 && <><h3 className="mag-h3" style={{ marginTop: 16 }}>Premios</h3><ul className="mag-awards">{story.datos.premios.map((x) => <li key={x}>{x}</li>)}</ul></>}
+                  <p className="mag-note">Datos de Wikidata.</p>
+                </div>
+              )}
               {(story.influidoPor.length > 0 || story.influyoA.length > 0) && (
                 <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>De dónde viene y a quién marcó</h2>
                   {story.influidoPor.length > 0 && <><h3 className="mag-h3">Lo influyeron</h3><div className="mag-people">{story.influidoPor.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
                   {story.influyoA.length > 0 && <><h3 className="mag-h3" style={{ marginTop: 16 }}>Influyó a</h3><div className="mag-people">{story.influyoA.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
-                  <p className="mag-note">Solo artistas que las fuentes nombran.</p>
+                  <p className="mag-note">Según Wikidata y las fuentes de la ficha.</p>
                 </div>
               )}
               {story.genero && <div className="mag-sec mag-genre"><h2 className="mag-h"><span>{num()}</span>El género</h2><p className="mag-genre-name">{story.genero.nombre}</p><p>{story.genero.explicacion}</p></div>}
@@ -209,7 +223,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
               )}
               <footer className="mag-sources">
                 <p>Escrito por Oído solo con estas fuentes: {story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>)}. Fotos reales, cada una con su crédito.</p>
-                {!oldStory && <form action={albumStoryResetAction.bind(null, slug, a.id)}><PendingButton pendingText="Rehaciendo" className="btn ghost small">Rehacer la ficha</PendingButton></form>}
+                <form action={albumStoryResetAction.bind(null, slug, a.id)}><PendingButton pendingText="Rehaciendo" className="btn ghost small">Rehacer la ficha</PendingButton></form>
               </footer>
             </>
           )}
@@ -223,6 +237,9 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
     </div>
   );
 }
+
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function fmtDate(iso: string) { const [y, m, d] = iso.split("-").map(Number); return m && d ? `${d} de ${MONTHS[m - 1]} de ${y}` : String(y); }
 
 function MagPhoto({ p }: { p: StoryPhoto }) {
   return (

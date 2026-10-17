@@ -940,3 +940,30 @@ html[data-nav-mini] .home-dock { opacity: 0; transform: translateY(24px); pointe
 .gm-side.ok { background: color-mix(in srgb, var(--gon) 18%, transparent); } .gm-side.bad { animation: shake 360ms; }
 .gm-or { align-self: center; font-weight: 850; font-size: 1.2rem; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .gm-card, .gm-stage, .gm-quote, .gm-opt, .gm-score { animation: none !important; } }
+
+/* ================= récords del archivo ================= */
+.recs { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 calc(-1 * var(--s4)); padding: 2px var(--s4) 8px; scrollbar-width: none; align-items: flex-start; }
+.recs::-webkit-scrollbar { display: none; }
+.rec-card { flex: 0 0 min(78%, 300px); scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 24px; background: var(--rc, #15110f); color: var(--ron, #f4f0e6); text-decoration: none; box-shadow: inset 0 -5px 0 rgb(0 0 0 / 0.14); }
+.rec-card.dark { background: #15110f; color: #f4f0e6; }
+.rec-k { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 800; opacity: 0.85; }
+.rec-big { font-size: 1.8rem; line-height: 1; letter-spacing: -0.045em; font-weight: 850; overflow-wrap: anywhere; }
+.rec-sub { font-weight: 650; font-size: 0.95rem; }
+.rec-sub2 { font-size: 0.85rem; opacity: 0.9; margin-top: auto; }
+.rec-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.rec-list li { display: grid; grid-template-columns: 12px 1fr auto; column-gap: 8px; row-gap: 0; align-items: center; font-weight: 700; font-size: 0.92rem; }
+.rec-list li i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; }
+.rec-list li b { font-size: 1.05rem; letter-spacing: -0.03em; }
+.rec-list li span { grid-column: 2 / -1; font-size: 0.72rem; font-weight: 600; opacity: 0.8; margin-top: 0; }
+@media (min-width: 900px) { .recs { margin: 0; padding: 2px 0 8px; } }
+
+/* ================= Grupo más limpio ================= */
+.band-sub { font-weight: 600; margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.band-chip { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 800; border: 1.5px solid currentColor; }
+.bands-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; font-size: 0.9rem; margin-bottom: -6px; }
+
+.mag-awards { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mag-awards li { padding: 8px 12px; border-radius: 14px; border: 1.5px solid currentColor; font-weight: 700; font-size: 0.95rem; }
+.oido-wait { display: flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; }
+.bubble-src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.bubble-src a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1.5px solid currentColor; font-size: 0.8rem; font-weight: 700; text-decoration: none; color: inherit; opacity: 0.85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

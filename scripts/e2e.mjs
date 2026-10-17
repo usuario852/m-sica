@@ -42,7 +42,7 @@ const dani = await login(daniCtx, "demo_dani");
 const leaks = [];
 const seen = [];
 dani.on("response", async (r) => { try { const t = await r.text(); seen.push(r.url()); if (t.includes(SECRET)) leaks.push(r.url()); } catch {} });
-for (const p of ["", "/review", "/archive", "/members", "/stats", "/ai"]) await dani.goto(`${BASE}/g/${slug}${p}`);
+for (const p of ["", "/review", "/archive", "/members", "/ai"]) await dani.goto(`${BASE}/g/${slug}${p}`);
 const cycleId = (await dani.evaluate(() => null), null);
 ok("la marca secreta no aparece en ninguna respuesta para otro miembro", leaks.length === 0, `${seen.length} respuestas inspeccionadas`);
 // intento de abrir Four Perspectives del ciclo actual con un id real
@@ -106,8 +106,6 @@ await desk.waitForTimeout(500);
 await desk.screenshot({ path: "shots/d-home-dark.png" });
 await desk.goto(`${BASE}/g/${slug}/archive`);
 await desk.screenshot({ path: "shots/d-archive.png" });
-await desk.goto(`${BASE}/g/${slug}/stats`);
-await desk.screenshot({ path: "shots/d-stats.png" });
 await desk.goto(`${BASE}/g/${slug}/members`);
 await desk.screenshot({ path: "shots/d-members.png" });
 await desk.goto(`${BASE}/g/${slug}/reveal/${dbIds.openCycle}`);
@@ -127,7 +125,7 @@ await mlight.screenshot({ path: "shots/m-archive-light.png" });
 // 6) Android pequeño (360x800): sin scroll horizontal y objetivos táctiles >= 44 px
 const smallCtx = await newCtx(360, 800);
 const small = await login(smallCtx, "demo_beto");
-const smallPages = ["", "/archive", "/review", "/members", "/stats", "/ai", "/archive?picker=none"];
+const smallPages = ["", "/archive", "/review", "/members", "/ai", "/archive?picker=none"];
 for (const p of smallPages) {
   await small.goto(`${BASE}/g/${slug}${p}`);
   await small.waitForTimeout(250);

@@ -69,8 +69,9 @@ export async function reserve(
   });
 }
 
-export async function settle(db: Db, cfg: AiConfig, id: string, tokens: { input: number; output: number }) {
-  await db.query(`UPDATE ai_usage SET actual_usd=$2, input_tokens=$3, output_tokens=$4, status='done' WHERE id=$1`, [id, costUsd(cfg, tokens.input, tokens.output), tokens.input, tokens.output]);
+/** `extraUsd`: lo que se cobra aparte de los tokens (p. ej. cada búsqueda web). */
+export async function settle(db: Db, cfg: AiConfig, id: string, tokens: { input: number; output: number }, extraUsd = 0) {
+  await db.query(`UPDATE ai_usage SET actual_usd=$2, input_tokens=$3, output_tokens=$4, status='done' WHERE id=$1`, [id, costUsd(cfg, tokens.input, tokens.output) + extraUsd, tokens.input, tokens.output]);
 }
 export async function release(db: Db, id: string) {
   await db.query(`UPDATE ai_usage SET actual_usd=0, status='failed' WHERE id=$1`, [id]);

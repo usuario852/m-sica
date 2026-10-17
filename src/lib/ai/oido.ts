@@ -92,10 +92,10 @@ export async function summarize(db: Db, userId: string, cycleId: string): Promis
 // ---------- contexto del archivo (solo revelado) ----------
 async function archiveContext(db: Db, groupId: string) {
   const rows = await db.query<any>(
-    `SELECT c.ordinal, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, left(r.body, 280) AS body
+    `SELECT c.ordinal, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, left(r.body, 240) AS body
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users p ON p.id=c.picker_id
        JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.ordinal DESC LIMIT 160`,
+      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.ordinal DESC LIMIT 320`,
     [groupId],
   );
   const albums = new Map<number, any>();
@@ -107,11 +107,52 @@ async function archiveContext(db: Db, groupId: string) {
 }
 
 // ---------- 2. pregúntale ----------
-export interface ChatMsg { role: "user" | "assistant"; text: string; albums?: string[]; at: string }
+// Responde de todo lo musical: el archivo del club (incluidas las reseñas importadas del chat) y, si hace falta,
+// lo que encuentre en internet con búsqueda web, citando de dónde lo sacó.
+export interface ChatMsg { role: "user" | "assistant"; text: string; albums?: string[]; sources?: { title: string; url: string }[]; at: string }
 
 export async function chatHistory(db: Db, userId: string, groupId: string): Promise<ChatMsg[]> {
   const r = await db.query<any>(`SELECT role, content, created_at FROM ai_chat WHERE group_id=$1 AND user_id=$2 ORDER BY created_at DESC, id DESC LIMIT 20`, [groupId, userId]);
-  return r.reverse().map((x: any) => ({ role: x.role, text: x.content.text, albums: x.content.albums, at: new Date(x.created_at).toISOString() }));
+  return r.reverse().map((x: any) => ({ role: x.role, text: x.content.text, albums: x.content.albums, sources: x.content.sources, at: new Date(x.created_at).toISOString() }));
+}
+
+/** Lo que Oído sabe del club fuera de las reseñas: quiénes son, el orden de turnos y el disco de esta semana (sin notas). */
+async function clubContext(db: Db, groupId: string) {
+  const members = await db.query<any>(`SELECT u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 AND m.status='active' ORDER BY m.position, m.created_at`, [groupId]).catch(() => []);
+  const cur = (await db.query<any>(`SELECT c.ordinal, a.title, a.artist, p.display_name AS picker FROM cycles c LEFT JOIN albums a ON a.id=c.album_id JOIN users p ON p.id=c.picker_id WHERE c.group_id=$1 AND c.status<>'revealed' ORDER BY c.ordinal DESC LIMIT 1`, [groupId]).catch(() => []))[0];
+  return { miembros_en_orden_de_turno: members.map((m: any) => m.display_name), esta_semana: cur ? { ciclo: cur.ordinal, album: cur.title ?? null, artista: cur.artist ?? null, elige: cur.picker } : null };
+}
+
+async function askWeb(db: Db, userId: string, groupId: string, system: string, user: string): Promise<{ text: string; sources: { title: string; url: string }[] } | null> {
+  const cfg = aiConfig();
+  const estIn = Math.ceil((system.length + user.length) / 3.5) + 6000; // + lo que lee de la web
+  const r = await reserve(db, cfg, { userId, groupId, fn: "chat-web", estInputTokens: estIn, estMaxOutputTokens: 900 });
+  try {
+    const res = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: JSON.stringify({ model: cfg.model, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
+      signal: AbortSignal.timeout(50_000),
+    });
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j) { await release(db, r.id); return null; }
+    const msgs = (Array.isArray(j.output) ? j.output : []).filter((o: any) => o?.type === "message");
+    const parts = msgs.flatMap((m: any) => (Array.isArray(m.content) ? m.content : [])).filter((c: any) => c?.type === "output_text");
+    const text = parts.map((c: any) => String(c.text ?? "")).join("\n").trim();
+    const searches = (Array.isArray(j.output) ? j.output : []).filter((o: any) => o?.type === "web_search_call").length;
+    await settle(db, cfg, r.id, { input: j.usage?.input_tokens ?? estIn, output: j.usage?.output_tokens ?? 900 }, searches * 0.01);
+    if (!text) return null;
+    const seen = new Set<string>();
+    const sources = parts.flatMap((c: any) => (Array.isArray(c.annotations) ? c.annotations : []))
+      .filter((a: any) => a?.type === "url_citation" && /^https?:\/\//.test(String(a.url ?? "")))
+      .map((a: any) => ({ title: String(a.title || new URL(a.url).hostname).slice(0, 120), url: String(a.url).replace(/[?&]utm_source=openai$/, "") }))
+      .filter((a: any) => !seen.has(a.url) && seen.add(a.url))
+      .slice(0, 5);
+    return { text: plain(text).replace(/\s*\(\[[^\]]*\]\([^)]*\)\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim(), sources };
+  } catch {
+    await release(db, r.id).catch(() => {});
+    return null;
+  }
 }
 
 export async function ask(db: Db, userId: string, groupId: string, question: string): Promise<void> {
@@ -119,18 +160,27 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   const q = question.trim().slice(0, 300);
   if (q.length < 3) throw invalid("Escribe una pregunta.");
   const arch = await archiveContext(db, groupId);
+  const club = await clubContext(db, groupId);
   const hist = (await chatHistory(db, userId, groupId)).slice(-6).map((m) => ({ role: m.role, text: m.text.slice(0, 400) }));
-  const out = await callOpenAI(db, userId, groupId, "chat", {
-    system: `${VOICE} Respondes preguntas sobre el archivo del club usando SOLO los datos que te doy (álbumes ya revelados, notas y lo que escribió cada uno). Devuelve JSON {"answer": string, "albums": string[]}. "answer": máximo 4 frases. "albums": títulos exactos del archivo que mencionas. Si la pregunta no es de música o del club, dilo amablemente. Si no hay datos suficientes, dilo.`,
-    user: JSON.stringify({ archivo: arch, conversacion_previa: hist, pregunta: q }),
-    maxOut: 400,
-  });
-  const titles = new Set(arch.map((a: any) => a.album));
-  const albums = (Array.isArray(out.albums) ? out.albums : []).map(String).filter((t: string) => titles.has(t)).slice(0, 6);
-  const answer = String(out.answer ?? "").slice(0, 1200) || "No tengo una respuesta con los datos del archivo.";
+  const me = (await db.query<any>(`SELECT display_name FROM users WHERE id=$1`, [userId]))[0]?.display_name ?? "";
+  const rules = `${VOICE} Puedes hablar de música en general con total libertad (artistas, discos, historia, géneros, recomendaciones, noticias) y también del club. Para lo del club usa el archivo que te doy: discos ya revelados con la nota y lo que escribió cada uno (incluye las reseñas importadas del chat de WhatsApp). No reveles notas del disco de esta semana (aún no se revelan). Si citas lo que alguien escribió, cópialo tal cual. Quien pregunta es ${me}. Responde en máximo 6 frases.`;
+  const ctxText = JSON.stringify({ club, archivo: arch, conversacion_previa: hist });
+  const web = await askWeb(db, userId, groupId, `${rules} Si la pregunta necesita datos actuales o que no están en el archivo, busca en internet y cita. Escribe en texto plano.`, `Contexto del club (JSON): ${ctxText}\n\nPregunta: ${q}`);
+  let answer: string; let sources: { title: string; url: string }[] = [];
+  if (web) { answer = web.text.slice(0, 1600); sources = web.sources; }
+  else {
+    const out = await callOpenAI(db, userId, groupId, "chat", {
+      system: `${rules} Devuelve JSON {"answer": string}. Si lo que sabes de memoria puede estar desactualizado, dilo.`,
+      user: JSON.stringify({ ...JSON.parse(ctxText), pregunta: q }),
+      maxOut: 600,
+    });
+    answer = plain(String(out.answer ?? "")).slice(0, 1600) || "No tengo una respuesta para eso ahora.";
+  }
+  const low = answer.toLowerCase();
+  const albums = [...new Set(arch.map((a: any) => String(a.album)))].filter((t) => t.length >= 3 && low.includes(t.toLowerCase())).slice(0, 6);
   await db.tx(async (t) => {
     await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'user',$3)`, [groupId, userId, JSON.stringify({ text: q })]);
-    await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'assistant',$3)`, [groupId, userId, JSON.stringify({ text: answer, albums })]);
+    await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'assistant',$3)`, [groupId, userId, JSON.stringify({ text: answer, albums, sources })]);
   });
 }
 
@@ -190,12 +240,16 @@ export interface Story {
   fotos: StoryPhoto[];
   creditos: { role: string; name: string }[];
   fuentes: { title: string; url: string }[];
+  /** Cómo lo recibieron (crítica, premios, listas), según las fuentes. */
+  recepcion?: string;
+  /** Datos de Wikidata (verificables). */
+  datos?: { publicado: string | null; sello: string[]; productores: string[]; grabado: string[]; generos: string[]; premios: string[] };
   createdAt: string;
 }
 
-export const STORY_VERSION = 3;
-const STORY_KEY = (id: string) => `story3:${id}`;
-const OLD_KEYS = (id: string) => [`story2:${id}`];
+export const STORY_VERSION = 4;
+const STORY_KEY = (id: string) => `story4:${id}`;
+const OLD_KEYS = (id: string) => [`story3:${id}`, `story2:${id}`];
 
 /** La ficha guardada (o la versión anterior, si todavía no se rehízo). */
 export async function getStory(db: Db, albumId: string): Promise<Story | null> {
@@ -258,7 +312,9 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   const { albumSources } = await import("../music/wikipedia");
   const { wikiPhotos, artistPhoto, discogsRelease } = await import("../music/photos");
   const [sources, dg] = await Promise.all([albumSources(a.title, a.artist), discogsRelease(a.title, a.artist)]);
-  if (sources.length === 0 && !dg?.notes) throw new DomainError("NO_SOURCES", "No encontré fuentes confiables sobre este disco, así que Oído prefiere no inventar. Puedes contarlo tú en la ficha.");
+  const { wikidataInfo } = await import("../music/wikidata");
+  const wd = sources.length ? await wikidataInfo(sources) : null;
+  if (sources.length === 0 && !dg?.notes && !dg?.credits.length) throw new DomainError("NO_SOURCES", "No encontré fuentes confiables sobre este disco, así que Oído prefiere no inventar. Puedes contarlo tú en la ficha.");
   const photoLists = await Promise.all([
     ...sources.map((s) => wikiPhotos(s.lang, s.title, 6)),
     artistPhoto(a.artist).then((p) => (p ? [p] : [])),
@@ -267,16 +323,17 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
     .filter((p, i, arr) => arr.findIndex((x) => x.url === p.url) === i).slice(0, 18);
   const tracks: string[] = Array.isArray(a.tracklist) ? a.tracklist.map((t: any) => String(t.title ?? "")).filter(Boolean) : [];
   const out = await callOpenAI(db, userId, a.group_id, "story", {
-    system: `${VOICE} Armas la ficha de un álbum como un artículo de revista, SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia y notas y créditos de Discogs). Si un dato no está en las fuentes, no lo pongas. No uses calificativos que las fuentes no digan (debut, primero, único, el mejor, el más vendido). Si el álbum y el artista se llaman igual, no lo repitas como si fueran dos cosas. Devuelve JSON {"titular": string (máx. 7 palabras, con gancho, sin repetir el nombre del disco), "entradilla": string (1 frase), "resumen": string (3 o 4 líneas, unas 45 a 60 palabras: qué es el disco, cómo suena según las fuentes y por qué importa; no menciones canciones ni temas por su nombre), "que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "dato": string (el dato más llamativo de las fuentes, 1 frase), "linea_tiempo": [{"año": "AAAA", "hecho": string}], "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}, "fotos": [{"id": string, "pie": string}]}. Textos de 1 a 3 frases, en español. "linea_tiempo": 3 a 6 hitos con año que aparezca en las fuentes, en orden. "influido_por"/"influyo_a": solo artistas nombrados en las fuentes. "fotos": elige y ordena hasta 5 de las candidatas que muestren a los músicos, el lugar o el disco (la primera será la grande; prefiere una de los músicos); el "pie" describe lo que se ve según la descripción de la foto, sin inventar, en una frase corta sin punto final. Si una sección no tiene datos, devuelve "" o [].`,
+    system: `${VOICE} Armas la ficha de un álbum como un artículo de revista, SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia y notas y créditos de Discogs). Si un dato no está en las fuentes, no lo pongas. No uses calificativos que las fuentes no digan (debut, primero, único, el mejor, el más vendido). Si el álbum y el artista se llaman igual, no lo repitas como si fueran dos cosas. Devuelve JSON {"titular": string (máx. 7 palabras, con gancho, sin repetir el nombre del disco), "entradilla": string (1 frase), "resumen": string (3 o 4 líneas, unas 45 a 60 palabras: qué es el disco, cómo suena según las fuentes y por qué importa; no menciones canciones ni temas por su nombre), "que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "dato": string (el dato más llamativo de las fuentes, 1 frase), "linea_tiempo": [{"año": "AAAA", "hecho": string}], "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}, "recepcion": string (cómo lo recibieron la crítica y el público: premios, listas, ventas, reseñas; 2 a 3 frases, solo si las fuentes lo dicen), "fotos": [{"id": string, "pie": string}]}. Textos de 1 a 3 frases, en español. "linea_tiempo": 3 a 6 hitos con año que aparezca en las fuentes, en orden. "influido_por"/"influyo_a": solo artistas nombrados en las fuentes. "fotos": elige y ordena hasta 5 de las candidatas que muestren a los músicos, el lugar o el disco (la primera será la grande; prefiere una de los músicos); el "pie" describe lo que se ve según la descripción de la foto, sin inventar, en una frase corta sin punto final. Si una sección no tiene datos, devuelve "" o [].`,
     user: JSON.stringify({
       album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, temas: tracks,
       fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 8000 : 3500) })),
       discogs: dg ? { pais: dg.country, año: dg.year, notas: dg.notes, creditos: dg.credits.slice(0, 24) } : null,
+      wikidata: wd ? { publicado: wd.publicado, sello: wd.sello, productores: wd.productores, grabado_en: wd.grabado, generos: wd.generos, premios: wd.premios, influido_por: wd.influidoPor, influyo_a: wd.influyoA } : null,
       fotos_candidatas: candidates.map((p) => ({ id: p.id, fuente: p.source, descripcion: p.caption })),
     }),
-    maxOut: 1700,
+    maxOut: 2200,
   }, 55_000);
-  const all = [...sources.map((s) => s.text), dg?.notes ?? "", ...(dg?.credits ?? []).map((c) => c.name)].join("\n").toLowerCase();
+  const all = [...sources.map((s) => s.text), dg?.notes ?? "", ...(dg?.credits ?? []).map((c) => c.name), ...(wd ? [...wd.influidoPor, ...wd.influyoA, ...wd.premios, ...wd.productores, ...wd.sello, ...wd.grabado] : []), wd?.publicado ?? ""].join("\n").toLowerCase();
   const keep = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => String(x).trim()).filter((x: string) => x.length > 1 && all.includes(x.toLowerCase())).slice(0, 8);
   const t = (x: any, max = 600) => plain(String(x ?? "")).slice(0, max);
   const fotos: StoryPhoto[] = (Array.isArray(out.fotos) ? out.fotos : [])
@@ -290,11 +347,14 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
     queEs: t(out.que_es), comoSeCreo: t(out.como_se_creo), contexto: t(out.contexto), influencia: t(out.influencia),
     dato: t(out.dato, 240),
     lineaTiempo: (Array.isArray(out.linea_tiempo) ? out.linea_tiempo : []).map((x: any) => ({ year: String(x?.año ?? x?.year ?? "").slice(0, 4), text: t(x?.hecho, 200) })).filter((x: any) => /^\d{4}$/.test(x.year) && all.includes(x.year) && x.text).sort((x: any, y: any) => Number(x.year) - Number(y.year)).slice(0, 6),
-    influidoPor: keep(out.influido_por), influyoA: keep(out.influyo_a),
+    influidoPor: [...new Set([...(wd?.influidoPor ?? []), ...keep(out.influido_por)])].slice(0, 10),
+    influyoA: [...new Set([...(wd?.influyoA ?? []), ...keep(out.influyo_a)])].slice(0, 10),
+    recepcion: t(out.recepcion),
+    datos: wd ? { publicado: wd.publicado, sello: wd.sello, productores: wd.productores, grabado: wd.grabado, generos: wd.generos, premios: wd.premios } : undefined,
     genero: out.genero?.nombre ? { nombre: t(out.genero.nombre, 60), explicacion: t(out.genero.explicacion) } : null,
     fotos,
     creditos: creditsEs(dg?.credits ?? []),
-    fuentes: [...sources.map((s) => ({ title: `${s.title} (Wikipedia${s.lang === "es" ? " en español" : ""})`, url: s.url })), ...(dg ? [{ title: "Discogs", url: "https://www.discogs.com" }] : [])],
+    fuentes: [...sources.map((s) => ({ title: `${s.title} (Wikipedia${s.lang === "es" ? " en español" : ""})`, url: s.url })), ...(dg ? [{ title: "Discogs", url: "https://www.discogs.com" }] : []), ...(wd?.albumId ? [{ title: "Wikidata", url: `https://www.wikidata.org/wiki/${wd.albumId}` }] : [])],
     createdAt: new Date().toISOString(),
   };
   if (!story.queEs && !story.comoSeCreo) throw new DomainError("AI_FAIL", "Oído no pudo armar la ficha esta vez.");
@@ -432,4 +492,29 @@ export async function wrappedInBackground(db: Db, userId: string, cycleId: strin
   if (!g) return;
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,'{}') ON CONFLICT (key) DO UPDATE SET created_at=now()`, [lock, g.group_id]);
   try { await wrappedAI(db, userId, cycleId, choque); } catch { /* sin coincidencias o sin presupuesto: la escena simplemente no aparece */ }
+}
+
+// ---------- Oído trabaja solo: todo lo que escribe se arma en segundo plano, sin botones ----------
+/**
+ * Corre `fn` una vez (con candado por clave) después de responder la página. Si falla, deja una marca con el motivo
+ * para que la pantalla lo diga en lugar de quedarse esperando; se reintenta solo pasada una hora.
+ */
+export async function aiInBackground(db: Db, groupId: string, key: string, fn: () => Promise<unknown>, lockMin = 4): Promise<void> {
+  const lock = `lock:${key}`;
+  const r = await db.query<any>(`SELECT key, created_at FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, `fail:${key}`]]);
+  const fresh = (k: string, min: number) => { const x = r.find((y: any) => y.key === k); return x && Date.now() - new Date(x.created_at).getTime() < min * 60_000; };
+  if (fresh(lock, lockMin) || fresh(`fail:${key}`, 60)) return;
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,'{}') ON CONFLICT (key) DO UPDATE SET created_at=now()`, [lock, groupId]);
+  try {
+    await fn();
+    await db.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, `fail:${key}`]]);
+  } catch (e: any) {
+    const msg = e instanceof DomainError ? e.message : "Oído no pudo escribir esto ahora; lo vuelve a intentar en un rato.";
+    await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [`fail:${key}`, groupId, JSON.stringify({ message: msg })]);
+  }
+}
+/** Si lo último que intentó Oído para esta clave falló, el motivo (para mostrarlo en vez de esperar). */
+export async function aiFailure(db: Db, key: string): Promise<string | null> {
+  const r = await db.query<any>(`SELECT payload, created_at FROM ai_outputs WHERE key=$1`, [`fail:${key}`]);
+  return r[0] && Date.now() - new Date(r[0].created_at).getTime() < 60 * 60_000 ? (r[0].payload?.message ?? null) : null;
 }

@@ -28,17 +28,30 @@ export default async function Members({ params, searchParams }: { params: Promis
   const n = members.length;
   const start = nextIdx >= 0 ? nextIdx : 0;
   const rotation = members.map((_, k) => members[(start + k) % n]);
-  const turnText = (k: number) => (k === 0 ? (cyc ? "Trae el álbum de esta semana" : "Abre el próximo ciclo") : k === 1 ? "Le toca después" : `Dentro de ${k} semanas`);
+  const turnText = (k: number) => (k === 0 ? (cyc ? "Esta semana" : "Abre la próxima") : k === 1 ? "Sigue" : `En ${k} semanas`);
   return (
     <div className="ground-page grain">
       <main className="main stack" style={{ maxWidth: 760 }}>
         <TopBar slug={slug} me={{ name: user.displayName, color: user.avatarColor }} />
         <div>
           <h1 className="display-m" style={{ marginTop: 10 }}>Grupo</h1>
-          <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem" }}>Cada semana trae un álbum quien le toca, en este orden.{lastC ? ` A la derecha, la nota de cada uno al último disco.` : ""}</p>
+          <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem" }}>Cada semana trae un álbum quien le toca, en este orden.</p>
         </div>
         <InstallApp />
         <Flash e={q.e} m={q.m} />
+        {owner && pending.map((p) => (
+          <div key={p.user_id} className="pending" style={personVars(p.avatar_color ?? "#FFBE0B")}>
+            <div>
+              <p style={{ fontWeight: 800, fontSize: "1.6rem", letterSpacing: "-0.03em", lineHeight: 1 }}>{p.display_name}</p>
+              <p className="muted" style={{ marginTop: 4 }}>Quiere entrar. ¿Lo dejas pasar?</p>
+            </div>
+            <div className="row">
+              <form action={decideJoinAction.bind(null, slug, p.user_id, true)}><button className="btn small">Aprobar</button></form>
+              <form action={decideJoinAction.bind(null, slug, p.user_id, false)}><button className="btn ghost small">No</button></form>
+            </div>
+          </div>
+        ))}
+        {lastC && <p className="bands-head"><span>Turnos</span><span>Notas a {lastC.title}</span></p>}
         <ol className="bands" aria-label="Orden de turnos" style={{ listStyle: "none", padding: 0 }}>
           {rotation.map((m, k) => {
             const i = members.findIndex((x) => x.user_id === m.user_id);
@@ -46,7 +59,7 @@ export default async function Members({ params, searchParams }: { params: Promis
               <li key={m.user_id} className="band" style={personVars(m.avatar_color)}>
                 <div style={{ minWidth: 0 }}>
                   <p className="band-name">{m.user_id === user.id ? `Tú, ${m.display_name}` : m.display_name}</p>
-                  <p style={{ fontWeight: 600, marginTop: 4 }}>Turno {k + 1}: {turnText(k).toLowerCase()}{m.role === "owner" ? ". Líder del grupo" : ""}</p>
+                  <p className="band-sub">{turnText(k)}{m.role === "owner" && <span className="band-chip">líder</span>}</p>
                   {owner && (
                     <details className="member-actions" style={{ marginTop: 6 }}>
                       <summary style={{ color: "inherit" }}>Opciones</summary>
@@ -62,7 +75,6 @@ export default async function Members({ params, searchParams }: { params: Promis
                 {lastC && (
                   <span className="band-last" aria-label={lastR.has(m.user_id) ? `Le puso ${fmt(lastR.get(m.user_id)!)} a ${lastC.title}` : `No puntuó ${lastC.title}`}>
                     <span className="band-num">{lastR.has(m.user_id) ? fmt(lastR.get(m.user_id)!) : "–"}</span>
-                    <span className="small" style={{ fontWeight: 600 }}>a {lastC.title}</span>
                   </span>
                 )}
               </li>
@@ -70,18 +82,6 @@ export default async function Members({ params, searchParams }: { params: Promis
           })}
         </ol>
 
-        {owner && pending.map((p) => (
-          <div key={p.user_id} className="pending" style={personVars(p.avatar_color ?? "#FFBE0B")}>
-            <div>
-              <p style={{ fontWeight: 800, fontSize: "1.6rem", letterSpacing: "-0.03em", lineHeight: 1 }}>{p.display_name}</p>
-              <p className="muted" style={{ marginTop: 4 }}>Quiere entrar. ¿Lo dejas pasar?</p>
-            </div>
-            <div className="row">
-              <form action={decideJoinAction.bind(null, slug, p.user_id, true)}><button className="btn small">Aprobar</button></form>
-              <form action={decideJoinAction.bind(null, slug, p.user_id, false)}><button className="btn ghost small">No</button></form>
-            </div>
-          </div>
-        ))}
 
         {owner && (
           <section className="stack" aria-labelledby="inv" style={{ marginTop: 18 }}>

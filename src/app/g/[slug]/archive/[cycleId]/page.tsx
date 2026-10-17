@@ -8,11 +8,12 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, commentAction, lateReviewAction, reactAction, waMessageAction } from "@/app/actions";
+import { addReevaluationAction, commentAction, lateReviewAction, reactAction } from "@/app/actions";
 import ShareText from "@/components/ShareText";
-import PendingButton from "@/components/PendingButton";
 import { aiEnabled } from "@/lib/ai/budget";
-import { getWaMessage } from "@/lib/ai/oido";
+import { getWaMessage, waMessage, aiInBackground, aiFailure } from "@/lib/ai/oido";
+import { after } from "next/server";
+import AutoRefresh from "@/components/AutoRefresh";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
@@ -39,6 +40,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
     throw e;
   }
   const wa = await getWaMessage(db, cycleId);
+  if (!wa && aiEnabled()) after(() => aiInBackground(db, ctx.groupId, `wa:${cycleId}`, () => waMessage(db, user.id, cycleId)));
+  const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
   const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
@@ -70,9 +73,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
 
         <section id="wa" className="stack-s" aria-labelledby="wa-h">
           <h2 id="wa-h" style={{ fontSize: "1.4rem" }}>Para el grupo de WhatsApp</h2>
-          {wa ? <ShareText text={wa} /> : aiEnabled() ? (
-            <form action={waMessageAction.bind(null, slug, cycleId)}><PendingButton className="btn ghost big" pendingText="Oído está escribiendo">Que Oído arme el mensaje</PendingButton></form>
-          ) : null}
+          {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="small">{waFail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Oído está escribiendo el mensaje.</span><AutoRefresh /></div>) : null}
         </section>
 
         <section aria-labelledby="rev" className="stack">

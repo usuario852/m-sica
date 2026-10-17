@@ -183,6 +183,20 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
       source: s(f, "deezerId") ? "deezer" : s(f, "mbid") ? "musicbrainz" : "manual",
     }),
   );
+  // Oído empieza a escribir la ficha y la trivia del disco apenas se elige (nadie tiene que pedirlo).
+  try {
+    const { aiEnabled } = await import("@/lib/ai/budget");
+    if (aiEnabled()) {
+      const { after } = await import("next/server");
+      after(async () => {
+        const c = (await db.query<any>(`SELECT group_id, album_id FROM cycles WHERE id=$1`, [cycleId]))[0];
+        if (!c?.album_id) return;
+        const o = await import("@/lib/ai/oido");
+        await o.aiInBackground(db, c.group_id, `story:${c.album_id}`, () => o.albumStory(db, user.id, c.album_id));
+        await o.aiInBackground(db, c.group_id, `trivia:${c.album_id}`, () => o.albumTrivia(db, user.id, c.album_id));
+      });
+    }
+  } catch { /* se arma al abrir la ficha */ }
   redirect(`/g/${slug}`);
 }
 
@@ -229,7 +243,17 @@ export async function revealAction(slug: string, cycleId: string) {
     const { aiEnabled } = await import("@/lib/ai/budget");
     if (aiEnabled()) {
       const { after } = await import("next/server");
-      after(async () => { const db = await getDb(); const { loadWrapped } = await import("@/lib/domain/wrapped"); const w = await loadWrapped(db, cycleId); const { wrappedInBackground } = await import("@/lib/ai/oido"); await wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null); });
+      after(async () => {
+        const db = await getDb();
+        const { loadWrapped } = await import("@/lib/domain/wrapped");
+        const w = await loadWrapped(db, cycleId);
+        const o = await import("@/lib/ai/oido");
+        await o.wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null);
+        const g = (await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]))[0];
+        if (!g) return;
+        await o.aiInBackground(db, g.group_id, `sum:${cycleId}`, () => o.summarize(db, user.id, cycleId));
+        await o.aiInBackground(db, g.group_id, `wa:${cycleId}`, () => o.waMessage(db, user.id, cycleId));
+      });
     }
   } catch { /* la escena se arma al abrir la revelación */ }
   redirect(`/g/${slug}/reveal/${cycleId}`);

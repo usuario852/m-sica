@@ -1,4 +1,5 @@
 import SoundToggle from "@/components/SoundToggle";
+import PushToggle from "@/components/PushToggle";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { colorAction, logoutAction, passwordAction, prefsAction } from "../actions";
@@ -24,6 +25,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <h1 className="display-m">Ajustes</h1>
         <InstallApp />
         <SoundToggle />
+        <PushToggle />
         <Link className="btn ghost" href={`/onboarding?m=${encodeURIComponent("Elige un grupo, crea uno nuevo o únete con un código.")}`}>Mis grupos: crear otro o unirme</Link>
         <Flash e={q.e} m={q.m} />
         <form action={colorAction} className="stack">

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { listArchive } from "@/lib/domain/archive";
 import { listMembers } from "@/lib/domain/groups";
+import { records } from "@/lib/domain/insights";
 import TopBar from "@/components/TopBar";
 import Disc from "@/components/Disc";
 import { personVars, inkOn } from "@/lib/people";
@@ -27,8 +28,8 @@ export default async function Archive({ params, searchParams }: { params: Promis
   const items = await listArchive(db, user.id, ctx.groupId, { genre: q.genre || undefined, artist: q.artist || undefined, year: Number.isFinite(year) ? year : undefined, picker, sort });
   const genres = [...new Set(all.flatMap((i) => i.genres))].sort();
   const years = [...new Set(all.map((i) => i.year).filter(Boolean) as number[])].sort((a, b) => b - a);
-  const rated = all.filter((i) => i.mean !== null);
-  const groupMean = rated.length ? rated.reduce((acc, i) => acc + (i.mean as number), 0) / rated.length : null;
+  const rec = all.length >= 2 ? await records(db, user.id, ctx.groupId) : null;
+  const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const base = `/g/${slug}/archive`;
   const keep = (extra: Q) => {
     const p = new URLSearchParams();
@@ -63,6 +64,33 @@ export default async function Archive({ params, searchParams }: { params: Promis
             <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>Por mes</Link>
             <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>Mejor nota</Link>
           </nav>
+        )}
+        {rec && !picker && (rec.pickers.length > 1 || rec.divided || rec.soul) && (
+          <section className="recs" aria-label="Récords">
+            {rec.pickers.length > 1 && (
+              <div className="rec-card" style={{ ["--rc" as string]: rec.pickers[0].color, ["--ron" as string]: inkOn(rec.pickers[0].color) }}>
+                <p className="rec-k">Trae los mejores discos</p>
+                <p className="rec-big">{rec.pickers[0].name}</p>
+                <ol className="rec-list">{rec.pickers.map((p) => <li key={p.name}><i style={{ background: p.color }} />{p.name}<b>{f1(p.mean)}</b><span>{p.albums} {p.albums === 1 ? "disco" : "discos"}</span></li>)}</ol>
+              </div>
+            )}
+            {rec.divided && (
+              <Link className="rec-card dark" href={`/g/${slug}/archive/${rec.divided.cycleId}`}>
+                <p className="rec-k">El que más los dividió</p>
+                <p className="rec-big">{rec.divided.title}</p>
+                <p className="rec-sub">Notas de {f1(rec.divided.min)} a {f1(rec.divided.max)}.</p>
+                {rec.consensus && <p className="rec-sub2">El de más consenso: <b>{rec.consensus.title}</b> ({rec.consensus.min === rec.consensus.max ? `todos ${f1(rec.consensus.min)}` : `de ${f1(rec.consensus.min)} a ${f1(rec.consensus.max)}`}).</p>}
+              </Link>
+            )}
+            {rec.soul?.best && (
+              <div className="rec-card" style={{ ["--rc" as string]: rec.soul.best.color, ["--ron" as string]: inkOn(rec.soul.best.color) }}>
+                <p className="rec-k">Tu alma gemela musical</p>
+                <p className="rec-big">{rec.soul.best.name}</p>
+                <p className="rec-sub">{rec.soul.best.match}% de coincidencia en {rec.soul.best.shared} discos.</p>
+                {rec.soul.worst && <p className="rec-sub2">Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).</p>}
+              </div>
+            )}
+          </section>
         )}
         {pickers.length > 1 && (
           <nav className="chips" aria-label="Filtrar por quién lo trajo">
@@ -147,7 +175,6 @@ export default async function Archive({ params, searchParams }: { params: Promis
             </form>
           </details>
         )}
-        {all.length > 0 && <Link className="link-more" href={`/g/${slug}/stats`}>Las notas de cada uno{groupMean !== null ? ` (media del grupo ${groupMean.toFixed(1)})` : ""}</Link>}
       </main>
     </div>
   );

@@ -277,4 +277,31 @@ ALTER TABLE reviews ADD COLUMN IF NOT EXISTS late boolean NOT NULL DEFAULT false
 -- split
 ALTER TABLE reviews ADD COLUMN IF NOT EXISTS imported boolean NOT NULL DEFAULT false`,
   },
+  {
+    id: "006_push",
+    sql: `
+CREATE TABLE IF NOT EXISTS app_kv (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- split
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- split
+CREATE INDEX IF NOT EXISTS push_subs_user_idx ON push_subs(user_id);
+-- split
+CREATE TABLE IF NOT EXISTS push_sent (
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (cycle_id, user_id, kind)
+)`,
+  },
 ];
