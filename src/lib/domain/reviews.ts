@@ -6,6 +6,7 @@ export interface MyReview {
   body: string;
   rating: number | null;
   quote: string | null;
+  favTrack: string | null;
   submitted: boolean;
   listened: boolean;
 }
@@ -46,12 +47,13 @@ function validateQuote(body: string, quote: string | null | undefined): string |
   return q;
 }
 
-async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null }, submit: boolean) {
+async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }, submit: boolean) {
   await openListeningCycle(t, cycleId, userId);
   const body = input.body ?? "";
   if (body.length > 8000) throw invalid("La reseña es demasiado larga (máx. 8,000 caracteres).");
   const rating = parseRating(input.rating);
   const quote = validateQuote(body, input.quote);
+  const fav = (input.favTrack ?? "").trim().slice(0, 200) || null;
   const existing = await t.query<any>(`SELECT * FROM reviews WHERE cycle_id=$1 AND user_id=$2 FOR UPDATE`, [cycleId, userId]);
   const wasSubmitted = !!existing[0]?.submitted_at;
   if (submit || wasSubmitted) {
@@ -62,13 +64,13 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   }
   if (existing[0]) {
     await t.query(
-      `UPDATE reviews SET body=$3, rating=$4, quote=$5, updated_at=now(), submitted_at = CASE WHEN $6::boolean THEN COALESCE(submitted_at, now()) ELSE submitted_at END WHERE cycle_id=$1 AND user_id=$2`,
-      [cycleId, userId, body, rating, quote, submit],
+      `UPDATE reviews SET body=$3, rating=$4, quote=$5, fav_track=$7, updated_at=now(), submitted_at = CASE WHEN $6::boolean THEN COALESCE(submitted_at, now()) ELSE submitted_at END WHERE cycle_id=$1 AND user_id=$2`,
+      [cycleId, userId, body, rating, quote, submit, fav],
     );
   } else {
     await t.query(
-      `INSERT INTO reviews (cycle_id,user_id,body,rating,quote,submitted_at) VALUES ($1,$2,$3,$4,$5, CASE WHEN $6::boolean THEN now() END)`,
-      [cycleId, userId, body, rating, quote, submit],
+      `INSERT INTO reviews (cycle_id,user_id,body,rating,quote,submitted_at,fav_track) VALUES ($1,$2,$3,$4,$5, CASE WHEN $6::boolean THEN now() END, $7)`,
+      [cycleId, userId, body, rating, quote, submit, fav],
     );
   }
   if (!existing[0] || existing[0].body !== body || Number(existing[0].rating) !== rating) {
@@ -77,10 +79,10 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   return { submitted: submit || wasSubmitted };
 }
 
-export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null }) =>
+export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }) =>
   db.tx((t) => saveInternal(t, cycleId, userId, input, false));
 
-export const submitReview = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null }) =>
+export const submitReview = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }) =>
   db.tx(async (t) => {
     const r = await saveInternal(t, cycleId, userId, input, true);
     const c = await t.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
@@ -93,12 +95,13 @@ export async function getMyReview(db: Db, userId: string, cycleId: string): Prom
   const c = await db.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
   if (!c[0]) throw notFound();
   await requireMember(db, userId, c[0].group_id);
-  const r = await db.query<any>(`SELECT body, rating, quote, submitted_at FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
+  const r = await db.query<any>(`SELECT body, rating, quote, fav_track, submitted_at FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
   const l = await db.query<{ listened: boolean }>(`SELECT listened FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
   return {
     body: r[0]?.body ?? "",
     rating: r[0]?.rating == null ? null : Number(r[0].rating),
     quote: r[0]?.quote ?? null,
+    favTrack: r[0]?.fav_track ?? null,
     submitted: !!r[0]?.submitted_at,
     listened: !!l[0]?.listened,
   };

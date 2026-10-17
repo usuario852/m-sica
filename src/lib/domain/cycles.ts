@@ -22,6 +22,7 @@ export interface AlbumInput {
   altLinks?: { label: string; url: string }[];
   source?: string;
   isFixture?: boolean;
+  deezerId?: string | null;
 }
 
 export interface CycleRow {
@@ -124,12 +125,12 @@ function validateAlbum(a: AlbumInput) {
 async function insertAlbum(t: Db, groupId: string, a: AlbumInput) {
   const v = validateAlbum(a);
   const r = await t.query<{ id: string }>(
-    `INSERT INTO albums (group_id,title,artist,release_date,country,label,genres,cover_url,palette,mbid,edition,tracklist,context,ytm_url,ytm_kind,alt_links,source,is_fixture)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+    `INSERT INTO albums (group_id,title,artist,release_date,country,label,genres,cover_url,palette,mbid,edition,tracklist,context,ytm_url,ytm_kind,alt_links,source,is_fixture,deezer_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
     [
       groupId, v.title, v.artist, a.releaseDate ?? null, a.country ?? null, a.label ?? null, a.genres ?? [], a.coverUrl ?? null,
       a.palette ? JSON.stringify(a.palette) : null, a.mbid ?? null, a.edition ?? null, JSON.stringify(a.tracklist ?? []), a.context ?? null,
-      v.ytmUrl, v.ytmKind, JSON.stringify(v.alt), a.source ?? "manual", a.isFixture ?? false,
+      v.ytmUrl, v.ytmKind, JSON.stringify(v.alt), a.source ?? "manual", a.isFixture ?? false, a.deezerId ?? null,
     ],
   );
   return r[0].id;

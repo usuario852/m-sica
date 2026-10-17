@@ -261,4 +261,11 @@ CREATE TABLE ai_chat (
 -- split
 CREATE INDEX ai_chat_user_idx ON ai_chat(group_id, user_id, created_at)`,
   },
+  {
+    id: "004_ficha",
+    sql: `
+ALTER TABLE albums ADD COLUMN IF NOT EXISTS deezer_id text;
+-- split
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS fav_track text`,
+  },
 ];

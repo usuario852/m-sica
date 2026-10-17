@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RevealPayload } from "@/lib/domain/reveal";
 import { inkOn } from "@/lib/people";
+import { albumGround } from "@/lib/albumTheme";
 import Disc from "./Disc";
 
 type Order = "arrival" | "asc" | "desc";
 const SCENE_MS = 7000;
-const DARK = { c: "#17151c", on: "#f4f4f2" };
+const NEUTRAL = { c: "#17151c", on: "#f4f4f2" };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /**
@@ -58,6 +59,8 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   const scene = sceneOf(idx);
   const person = personAt(idx);
   const pIndex = person ? Number(scene.slice(1)) : -1;
+  const ag = useMemo(() => albumGround(payload.album.palette), [payload.album.palette]);
+  const DARK = ag ? { c: ag.bg, on: ag.ink } : NEUTRAL;
   const groundOf = (i: number) => { const p = personAt(i); return p ? { c: p.color, on: inkOn(p.color) } : DARK; };
   const g = groundOf(idx);
   const pg = groundOf(prev);
@@ -99,7 +102,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
     if (Math.abs(dx) > 48) { swiped.current = true; manual(dx < 0 ? idx + 1 : idx - 1); }
   };
   const tap = (n: number) => { if (swiped.current) { swiped.current = false; return; } manual(n); };
-  const empty = g.on.toLowerCase() === "#ffffff" || g.on === DARK.on ? "rgba(255,255,255,.16)" : "rgba(21,17,15,.16)";
+  const empty = ["#ffffff", "#f4f4f2"].includes(g.on.toLowerCase()) ? "rgba(255,255,255,.16)" : "rgba(21,17,15,.16)";
   const top = [...people].sort((a, b) => b.rating - a.rating)[0];
   const low = [...people].sort((a, b) => a.rating - b.rating)[0];
 
@@ -144,6 +147,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
             <div className="fp2-person">
               <p className="fp2-name">{person.name}</p>
               <p className="fp2-score big-num" aria-label={`Nota ${fmt(person.rating)} de 10`} style={{ fontSize: Number.isInteger(person.rating) ? undefined : "clamp(9rem, 56vw, 15rem)" }}>{fmt(person.rating)}</p>
+              {person.favTrack && <p className="fp2-fav">Su tema: <strong>{person.favTrack}</strong></p>}
               {person.quote ? <blockquote className="fp2-quote">“{person.quote}”</blockquote> : <p className="fp2-quote" style={{ opacity: 0.85 }}>No dejó frase. Su reseña completa está al final.</p>}
             </div>
           )}

@@ -69,3 +69,11 @@ export async function getAlbum(id: number | string): Promise<DzAlbum> {
     link: a.link ?? `https://www.deezer.com/album/${a.id}`,
   };
 }
+
+/** Busca en Deezer el mismo álbum (por título y artista) para tener muestras de 30 s aunque se haya elegido a mano. */
+export async function findAlbum(title: string, artist: string): Promise<DzAlbum | null> {
+  const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
+  const hits = await searchAlbums(`${artist} ${title}`);
+  const h = hits.find((x) => n(x.artist) === n(artist) && n(x.title) === n(title)) ?? hits.find((x) => n(x.artist) === n(artist) && (n(x.title).includes(n(title)) || n(title).includes(n(x.title))));
+  return h ? getAlbum(h.id) : null;
+}

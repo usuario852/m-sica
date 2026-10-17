@@ -10,6 +10,7 @@ import * as reviews from "@/lib/domain/reviews";
 import * as reveal from "@/lib/domain/reveal";
 import { clearSession, clientIp, homeFor, requireGroup, requireUser, setSessionCookie } from "@/lib/session";
 import { paletteFromUrl } from "@/lib/palette";
+import { artistCountry } from "@/lib/music/musicbrainz";
 
 type Back = string;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
@@ -157,12 +158,17 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
     if (Array.isArray(tj)) tracklist = tj.slice(0, 80).map((t: any, i: number) => ({ n: i + 1, title: String(t.title ?? "").slice(0, 300), lengthMs: Number.isFinite(t.lengthMs) ? Number(t.lengthMs) : null })).filter((t) => t.title);
   } catch { /* se queda con la lista escrita a mano */ }
   const back = `/g/${slug}/pick`;
+  let country = s(f, "country").trim() || null;
+  if (!country && s(f, "artist").trim()) {
+    try { country = await artistCountry(s(f, "artist")); } catch { country = null; }
+  }
   await guarded(back, () =>
     cycles.chooseAlbum(db, user.id, cycleId, {
       title: s(f, "title"),
       artist: s(f, "artist"),
       releaseDate: s(f, "releaseDate") || null,
-      country: s(f, "country") || null,
+      country,
+      deezerId: /^\d{1,15}$/.test(s(f, "deezerId")) ? s(f, "deezerId") : null,
       label: s(f, "label") || null,
       genres: s(f, "genres").split(",").map((g) => g.trim()).filter(Boolean),
       coverUrl,
@@ -201,7 +207,7 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   const intent = s(f, "intent");
   await guarded(back, async () => {
     await reviews.setListened(db, user.id, cycleId, f.get("listened") === "on");
-    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null };
+    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null, favTrack: s(f, "favTrack") || null };
     if (intent === "submit") await reviews.submitReview(db, user.id, cycleId, input);
     else await reviews.saveDraft(db, user.id, cycleId, input);
   });
@@ -286,4 +292,11 @@ export async function setTargetAction(slug: string, cycleId: string, f: FormData
     await cycles.setTarget(await getDb(), user.id, cycleId, when);
   });
   redirect(withMsg(back, "m", "Listo, cambié la hora de cierre."));
+}
+export async function albumStoryAction(slug: string, albumId: string) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/album/${albumId}`;
+  const { albumStory } = await import("@/lib/ai/oido");
+  await guarded(back, async () => albumStory(await getDb(), user.id, albumId));
+  redirect(back + "#historia");
 }

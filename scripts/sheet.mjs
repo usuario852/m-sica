@@ -28,6 +28,7 @@ await snap(ana, "r5", "Comparación");
 await ana.goto(`${BASE}/g/${slug}/members`); await snap(ana, "members", "Grupo");
 await ana.goto(`${BASE}/g/${slug}/stats`); await snap(ana, "stats", "Estadísticas");
 await ana.goto(`${BASE}/g/${slug}/ai`); await snap(ana, "ai", "Oído");
+if (doneId) { const alb = await ana.evaluate(async (u) => { const r = await fetch(u); const t = await r.text(); const m = t.match(/album\/([0-9a-f-]{36})/); return m ? m[1] : null; }, `${BASE}/g/${slug}/archive/${doneId}`); if (alb) { await ana.goto(`${BASE}/g/${slug}/album/${alb}`); await snap(ana, "ficha", "Ficha"); } }
 await ana.goto(`${BASE}/settings`); await snap(ana, "settings", "Ajustes");
 const firstDone = await ana.evaluate(async (u) => { const r = await fetch(u); const t = await r.text(); const m = t.match(/archive\/([0-9a-f-]{36})/); return m ? m[1] : null; }, `${BASE}/g/${slug}/archive`);
 if (firstDone) { await ana.goto(`${BASE}/g/${slug}/archive/${firstDone}`); await snap(ana, "detail", "Álbum revelado"); }

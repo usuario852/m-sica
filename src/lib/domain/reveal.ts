@@ -94,6 +94,7 @@ export interface Perspective {
   color: string;
   rating: number;
   quote: string | null;
+  favTrack: string | null;
 }
 export interface RevealPayload {
   cycleId: string;
@@ -134,12 +135,12 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
   if (c[0].status !== "revealed") throw new DomainError("NOT_REVEALED", "La revelación aún no ocurrió.");
   const al = await db.query<any>(`SELECT a.* FROM albums a JOIN cycles c ON c.album_id=a.id WHERE c.id=$1`, [cycleId]);
   const rows = await db.query<any>(
-    `SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote
+    `SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.fav_track
        FROM reviews r JOIN users u ON u.id = r.user_id
       WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.submitted_at`,
     [cycleId],
   );
-  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null }));
+  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null, favTrack: r.fav_track ?? null }));
   const abst = await db.query<any>(
     `SELECT u.display_name FROM cycle_exceptions e JOIN users u ON u.id=e.user_id
       WHERE e.cycle_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.cycle_id=e.cycle_id AND r.user_id=e.user_id AND r.submitted_at IS NOT NULL)`,
@@ -161,7 +162,7 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
 export async function getRevealedReviews(db: Db, userId: string, cycleId: string) {
   await getRevealPayload(db, userId, cycleId); // lanza si no corresponde
   const rows = await db.query<any>(
-    `SELECT u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
+    `SELECT u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote, r.fav_track
        FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.submitted_at`,
     [cycleId],
   );

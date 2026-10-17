@@ -32,17 +32,23 @@ export default async function Archive({ params, searchParams }: { params: Promis
   const base = `/g/${slug}/archive`;
   const keep = (extra: Q) => {
     const p = new URLSearchParams();
-    for (const k of ["artist", "genre", "year", "sort"]) if (q[k]) p.set(k, q[k] as string);
+    for (const k of ["artist", "genre", "year", "sort", "view", "picker"]) if (q[k]) p.set(k, q[k] as string);
     for (const [k, v] of Object.entries(extra)) { if (v) p.set(k, v); else p.delete(k); }
     const s = p.toString();
     return s ? `${base}?${s}` : base;
   };
   const sizeOf = (mean: number | null) => (mean !== null && mean >= 8 ? "s3" : mean !== null && mean >= 7 ? "s2" : "s1");
   const sel = picker ? pickerMap.get(picker) : undefined;
+  const view = q.view === "rank" ? "rank" : "month";
+  const monthKey = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7);
+  const monthName = (k: string) => { const [y, m] = k.split("-").map(Number); const t = new Intl.DateTimeFormat("es-PE", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 15))); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const months = [...items.reduce((acc, i) => { const k = monthKey(i.revealedAt); (acc.get(k) ?? acc.set(k, []).get(k)!).push(i); return acc; }, new Map<string, typeof items>())]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([k, list]) => ({ k, list: [...list].sort((a, b) => (b.mean ?? -1) - (a.mean ?? -1)) }));
   return (
     <div className={`ground-page grain ${sel ? "ground" : ""}`} style={sel ? personVars(sel.color) : undefined}>
       <main className="main stack">
-        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} />
+        <TopBar slug={slug} me={{ name: user.displayName, color: user.avatarColor }} />
         <div>
           <h1 className="display-m" style={{ marginTop: 10 }}>Archivo</h1>
           {all.length > 0 && (
@@ -52,6 +58,12 @@ export default async function Archive({ params, searchParams }: { params: Promis
             </p>
           )}
         </div>
+        {all.length > 0 && (
+          <nav className="seg" aria-label="Cómo ver el archivo">
+            <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>Por mes</Link>
+            <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>Mejor nota</Link>
+          </nav>
+        )}
         {pickers.length > 1 && (
           <nav className="chips" aria-label="Filtrar por quién lo trajo">
             <Link href={keep({ picker: undefined })} aria-current={!picker ? "true" : undefined}>Todos</Link>
@@ -69,6 +81,41 @@ export default async function Archive({ params, searchParams }: { params: Promis
           </section>
         ) : items.length === 0 ? (
           <div className="panel"><p>Ningún álbum coincide con esos filtros. <Link href={base}>Quitar filtros</Link></p></div>
+        ) : view === "month" ? (
+          <div className="stack" style={{ gap: 28 }}>
+            {months.map(({ k, list }) => {
+              const top = list[0];
+              const rest = list.slice(1);
+              return (
+                <section key={k} className="stack" aria-labelledby={`m-${k}`}>
+                  <h2 id={`m-${k}`} style={{ fontSize: "1.6rem", letterSpacing: "-0.035em" }}>{monthName(k)}</h2>
+                  <Link href={`/g/${slug}/archive/${top.cycleId}`} className="month-top" style={{ ["--pc" as string]: top.pickerColor, ["--pon" as string]: inkOn(top.pickerColor) }}>
+                    {top.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={top.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: top.pickerColor }} />}
+                    <span className="month-top-info">
+                      <span className="pill" style={{ background: "var(--pc)", color: "var(--pon)" }}>Álbum del mes</span>
+                      <strong style={{ fontSize: "1.4rem", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{top.title}</strong>
+                      <span className="small">{top.artist}. Lo trajo {top.pickerName}</span>
+                      {top.mean !== null && <span className="big-num" style={{ fontSize: "3.2rem" }}>{top.mean.toFixed(1)}</span>}
+                    </span>
+                  </Link>
+                  {rest.length > 0 && (
+                    <ol className="month-rest">
+                      {rest.map((i, n) => (
+                        <li key={i.cycleId}>
+                          <Link href={`/g/${slug}/archive/${i.cycleId}`} className="month-row">
+                            <span className="small" style={{ width: 22, fontWeight: 700 }}>{n + 2}</span>
+                            {i.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={i.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: i.pickerColor, width: 52, height: 52, borderRadius: 12 }} />}
+                            <span className="grow" style={{ minWidth: 0 }}><strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.title}</strong><span className="small">Lo trajo {i.pickerName}</span></span>
+                            {i.mean !== null && <span className="tab-inline" style={{ background: i.pickerColor, color: inkOn(i.pickerColor) }}>{i.mean.toFixed(1)}</span>}
+                          </Link>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         ) : (
           <div className="mosaic-wrap">
             <ul className="mosaic">
@@ -100,7 +147,7 @@ export default async function Archive({ params, searchParams }: { params: Promis
             </form>
           </details>
         )}
-        {all.length > 0 && <Link className="link-more" href={`/g/${slug}/stats`}>Cómo puntúa cada uno{groupMean !== null ? ` (media del grupo ${groupMean.toFixed(1)})` : ""}</Link>}
+        {all.length > 0 && <Link className="link-more" href={`/g/${slug}/stats`}>Las notas de cada uno{groupMean !== null ? ` (media del grupo ${groupMean.toFixed(1)})` : ""}</Link>}
       </main>
     </div>
   );

@@ -171,3 +171,47 @@ export async function recommend(db: Db, userId: string, groupId: string): Promis
     [`rec:${groupId}:${userId}`, groupId, JSON.stringify({ recs, createdAt: new Date().toISOString() })],
   );
 }
+
+// ---------- 4. la historia del disco (ficha) ----------
+export interface Story {
+  queEs: string; comoSeCreo: string; contexto: string; influencia: string;
+  influidoPor: string[]; influyoA: string[];
+  genero: { nombre: string; explicacion: string } | null;
+  fuentes: { title: string; url: string }[];
+  createdAt: string;
+}
+
+export async function getStory(db: Db, albumId: string): Promise<Story | null> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [`story:${albumId}`]);
+  return r[0]?.payload ?? null;
+}
+
+export async function albumStory(db: Db, userId: string, albumId: string): Promise<Story> {
+  const cachedStory = await getStory(db, albumId);
+  if (cachedStory) return cachedStory;
+  const a = (await db.query<any>(`SELECT id, group_id, title, artist, release_date, genres FROM albums WHERE id=$1`, [albumId]))[0];
+  if (!a) throw invalid("Álbum no encontrado.");
+  await requireMember(db, userId, a.group_id);
+  const { albumSources } = await import("../music/wikipedia");
+  const sources = await albumSources(a.title, a.artist);
+  if (sources.length === 0) throw new DomainError("NO_SOURCES", "No encontré fuentes confiables sobre este disco, así que Oído prefiere no inventar. Puedes contarlo tú en la ficha.");
+  const out = await callOpenAI(db, userId, a.group_id, "story", {
+    system: `${VOICE} Escribe la ficha de un álbum SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia). Si un dato no está en las fuentes, no lo pongas. Devuelve JSON {"que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}}. Cada texto de 1 a 3 frases, en español. "influido_por" y "influyo_a": nombres de artistas que las fuentes mencionan explícitamente como influencia del disco o del artista, y como influidos por él; lista vacía si no hay. Si una sección no tiene datos, devuelve "".`,
+    user: JSON.stringify({ album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 9000 : 4000) })) }),
+    maxOut: 900,
+  });
+  // Los artistas tienen que aparecer, tal cual, en el texto de alguna fuente.
+  const all = sources.map((s) => s.text.toLowerCase()).join("\n");
+  const keep = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => String(x).trim()).filter((x: string) => x.length > 1 && all.includes(x.toLowerCase())).slice(0, 8);
+  const t = (x: any) => String(x ?? "").trim().slice(0, 600);
+  const story: Story = {
+    queEs: t(out.que_es), comoSeCreo: t(out.como_se_creo), contexto: t(out.contexto), influencia: t(out.influencia),
+    influidoPor: keep(out.influido_por), influyoA: keep(out.influyo_a),
+    genero: out.genero?.nombre ? { nombre: t(out.genero.nombre).slice(0, 60), explicacion: t(out.genero.explicacion) } : null,
+    fuentes: sources.map((s) => ({ title: `${s.title} (Wikipedia${s.lang === "es" ? " en español" : ""})`, url: s.url })),
+    createdAt: new Date().toISOString(),
+  };
+  if (!story.queEs && !story.comoSeCreo) throw new DomainError("AI_FAIL", "Oído no pudo armar la historia esta vez.");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`story:${albumId}`, a.group_id, JSON.stringify(story)]);
+  return story;
+}

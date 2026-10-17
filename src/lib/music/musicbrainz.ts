@@ -106,3 +106,14 @@ export async function getAlbumByReleaseGroup(mbid: string): Promise<MbAlbum | nu
     coverUrl: `https://coverartarchive.org/release-group/${mbid}/front-500`,
   };
 }
+
+/** País de origen del artista (código ISO de 2 letras) según MusicBrainz; null si no hay coincidencia clara. */
+export async function artistCountry(name: string): Promise<string | null> {
+  const q = name.trim().slice(0, 120);
+  if (!q) return null;
+  const r = await mb<any>(`/artist?query=${encodeURIComponent(`artist:"${q.replace(/"/g, "")}"`)}&limit=3`);
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+  const hit = (r.artists ?? []).find((a: any) => norm(a.name ?? "") === norm(q) && (a.score ?? 0) >= 90);
+  const code = hit?.country ?? hit?.area?.["iso-3166-1-codes"]?.[0] ?? null;
+  return typeof code === "string" && /^[A-Z]{2}$/.test(code) && code !== "XW" ? code : null;
+}

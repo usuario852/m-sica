@@ -9,8 +9,10 @@ import { Cover, Flash } from "@/components/ui";
 import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
 import Disc, { type Slice } from "@/components/Disc";
+import { screenVars } from "@/lib/albumTheme";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
+import { countryName } from "@/lib/countries";
 import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
@@ -60,9 +62,9 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const len = album ? albumLength(album.tracklist) : null;
 
   return (
-    <div className="ground ground-page grain" style={personVars(picker.avatar_color)}>
+    <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
       <main className="main stack" style={{ gap: 0 }}>
-        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} extra={<span className="pill">semana de {isPicker ? "ti" : picker.display_name}</span>} />
+        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} extra={<span className="pill" style={{ background: picker.avatar_color, color: inkOn(picker.avatar_color) }}>semana de {isPicker ? "ti" : picker.display_name}</span>} />
         <div style={{ marginTop: 12 }}><Flash e={q.e} m={q.m} /></div>
 
         <section aria-labelledby="hero-title">
@@ -92,6 +94,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 {album.release_date && <span className="tag">{album.release_date.slice(0, 4)}</span>}
                 {(album.genres ?? []).slice(0, 2).map((g: string) => <span key={g} className="tag">{g}</span>)}
                 {len && <span className="tag">{len}</span>}
+                {countryName(album.country) && <span className="tag">{countryName(album.country)}</span>}
               </div>
             </>
           ) : (
@@ -103,6 +106,12 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             </>
           )}
 
+          {album && (
+            <Link className="ficha-link rise d3" href={`/g/${slug}/album/${album.id}`}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v3M21 12h-3" /></svg>
+              <span><strong>Ficha del álbum</strong><span className="small" style={{ display: "block" }}>Su historia, de dónde viene y 30 s de cada tema</span></span>
+            </Link>
+          )}
           <div className="cta-dock">
             {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
             {listening && <Link className="btn big" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver o editar mi reseña" : "Escribir mi reseña"}</Link>}
@@ -132,7 +141,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             )}
           </div>
 
-          {album && <p><Link className="link-more" href={`/g/${slug}/album/${album.id}`}>Ficha del álbum</Link></p>}
           {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
         </section>
 

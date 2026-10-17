@@ -5,6 +5,7 @@ import { requireGroup } from "@/lib/session";
 import { getRevealPayload, getRevealedReviews } from "@/lib/domain/reveal";
 import { DomainError } from "@/lib/domain/errors";
 import { Cover, Flash } from "@/components/ui";
+import { screenVars } from "@/lib/albumTheme";
 import { personVars } from "@/lib/people";
 import { addReevaluationAction, commentAction, reactAction } from "@/app/actions";
 
@@ -32,7 +33,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
   const pk = payload.picker;
   return (
-    <div className={`ground-page grain ${pk ? "ground" : ""}`} style={pk ? personVars(pk.color) : undefined}>
+    <div className="ground ground-page grain" style={screenVars(payload.album.palette, pk?.color ?? "#3A5BFF")}>
       <main className="main stack" style={{ maxWidth: 820, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
         <Link className="link-more" href={`/g/${slug}/archive`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Archivo
@@ -63,6 +64,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                   <strong style={{ fontSize: "1.2rem" }}>{r.display_name}</strong>
                   <span className="big-num" style={{ fontSize: "3rem" }}>{fmt(Number(r.rating))}</span>
                 </div>
+                {r.fav_track && <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p>}
                 <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
                 <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
                   {REACTIONS.map(([val, label]) => {

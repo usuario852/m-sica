@@ -4,7 +4,7 @@ import Disc, { BRAND_SLICES } from "./Disc";
 import { inkOn } from "@/lib/people";
 
 /** Cabecera de cada pantalla del grupo: marca, nombre del grupo y tu avatar con tu color. */
-export default function TopBar({ slug, group, me, extra }: { slug: string; group: string; me: { name: string; color: string }; extra?: ReactNode }) {
+export default function TopBar({ slug, group, me, extra }: { slug: string; group?: string; me: { name: string; color: string }; extra?: ReactNode }) {
   return (
     <header className="stack-s">
       <div className="top">
@@ -16,7 +16,7 @@ export default function TopBar({ slug, group, me, extra }: { slug: string; group
           {me.name.trim().charAt(0).toUpperCase()}
         </Link>
       </div>
-      <p className="top-sub">{group}{extra}</p>
+      {(group || extra) && <p className="top-sub">{group}{extra}</p>}
     </header>
   );
 }

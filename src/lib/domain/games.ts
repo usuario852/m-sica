@@ -1,0 +1,93 @@
+import type { Db } from "../db";
+import { requireMember } from "./groups";
+
+/**
+ * Juegos de la tribu, calculados solo con álbumes ya revelados (sin IA y sin inventar nada):
+ * premios del mes, duelo de gustos y "¿quién escribió esto?" con frases reales de las reseñas.
+ */
+export interface Row { cycleId: string; title: string; revealedAt: Date; userId: string; name: string; color: string; rating: number; body: string; quote: string | null }
+
+export async function revealedRows(db: Db, userId: string, groupId: string): Promise<Row[]> {
+  await requireMember(db, userId, groupId);
+  const r = await db.query<any>(
+    `SELECT c.id AS cycle_id, a.title, c.revealed_at, u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
+       FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL JOIN users u ON u.id=r.user_id
+      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC`,
+    [groupId],
+  );
+  return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
+}
+
+const limaMonth = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7);
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+export interface Award { title: string; who: string; color: string; detail: string }
+
+/** Premios del mes más reciente con al menos un álbum revelado. */
+export function monthAwards(rows: Row[]): { month: string; awards: Award[] } | null {
+  if (rows.length === 0) return null;
+  const month = limaMonth(rows[0].revealedAt);
+  const inMonth = rows.filter((r) => limaMonth(r.revealedAt) === month);
+  const byUser = new Map<string, Row[]>();
+  for (const r of inMonth) (byUser.get(r.userId) ?? byUser.set(r.userId, []).get(r.userId)!).push(r);
+  const albumMean = new Map<string, number>();
+  for (const c of new Set(inMonth.map((r) => r.cycleId))) albumMean.set(c, mean(inMonth.filter((r) => r.cycleId === c).map((r) => r.rating)));
+  const people = [...byUser.values()].map((list) => ({
+    name: list[0].name, color: list[0].color, n: list.length,
+    avg: mean(list.map((r) => r.rating)),
+    dist: mean(list.map((r) => Math.abs(r.rating - (albumMean.get(r.cycleId) ?? r.rating)))),
+  }));
+  if (people.length < 2) return { month, awards: [] };
+  const f = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
+  const hard = [...people].sort((a, b) => a.avg - b.avg)[0];
+  const fan = [...people].sort((a, b) => b.avg - a.avg)[0];
+  const rebel = [...people].sort((a, b) => b.dist - a.dist)[0];
+  const awards: Award[] = [
+    { title: "El más duro", who: hard.name, color: hard.color, detail: `Puso ${f(hard.avg)} de media este mes.` },
+    { title: "El más fan", who: fan.name, color: fan.color, detail: `Puso ${f(fan.avg)} de media este mes.` },
+    { title: "El que fue contra la corriente", who: rebel.name, color: rebel.color, detail: `Se alejó ${f(rebel.dist)} puntos de la media del grupo por disco.` },
+  ];
+  // la reseña más larga del mes como "la que más tenía que decir"
+  const longest = [...inMonth].sort((a, b) => b.body.length - a.body.length)[0];
+  if (longest) awards.push({ title: "El que más tenía que decir", who: longest.name, color: longest.color, detail: `Su reseña de ${longest.title} fue la más larga del mes.` });
+  return { month, awards };
+}
+
+export interface Duel { a: string; b: string; shared: number; avgGap: number | null; closest: { title: string; ra: number; rb: number } | null; clash: { title: string; ra: number; rb: number; qa: string; qb: string } | null }
+
+const firstSentence = (r: Row) => (r.quote ?? r.body.split(/(?<=[.!?])\s+/)[0] ?? "").trim().slice(0, 200);
+
+export function duel(rows: Row[], aId: string, bId: string): Duel | null {
+  const A = rows.filter((r) => r.userId === aId), B = rows.filter((r) => r.userId === bId);
+  if (!A.length || !B.length) return null;
+  const pairs = A.map((ra) => ({ ra, rb: B.find((x) => x.cycleId === ra.cycleId) })).filter((p): p is { ra: Row; rb: Row } => !!p.rb);
+  const gap = (p: { ra: Row; rb: Row }) => Math.abs(p.ra.rating - p.rb.rating);
+  const sorted = [...pairs].sort((x, y) => gap(y) - gap(x));
+  const clash = sorted[0], close = sorted[sorted.length - 1];
+  return {
+    a: A[0].name, b: B[0].name, shared: pairs.length,
+    avgGap: pairs.length ? Math.round(mean(pairs.map(gap)) * 10) / 10 : null,
+    closest: close && pairs.length > 1 ? { title: close.ra.title, ra: close.ra.rating, rb: close.rb.rating } : null,
+    clash: clash ? { title: clash.ra.title, ra: clash.ra.rating, rb: clash.rb.rating, qa: firstSentence(clash.ra), qb: firstSentence(clash.rb) } : null,
+  };
+}
+
+export interface WhoQ { text: string; album: string; answer: string; options: string[] }
+
+/** Frases reales de reseñas reveladas, sin el nombre; las opciones son los integrantes que reseñaron. */
+export function whoWrote(rows: Row[], n = 6, seed = Date.now()): WhoQ[] {
+  const names = [...new Set(rows.map((r) => r.name))];
+  if (names.length < 2) return [];
+  let x = seed % 2147483647;
+  const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
+  const pool = rows.map((r) => ({ r, s: firstSentence(r) })).filter((p) => p.s.length >= 20);
+  const out: WhoQ[] = [];
+  const used = new Set<number>();
+  while (out.length < Math.min(n, pool.length)) {
+    const i = Math.floor(rnd() * pool.length);
+    if (used.has(i)) continue;
+    used.add(i);
+    out.push({ text: pool[i].s, album: pool[i].r.title, answer: pool[i].r.name, options: [...names].sort(() => rnd() - 0.5) });
+  }
+  return out;
+}
