@@ -5,7 +5,10 @@ import { requireGroup } from "@/lib/session";
 import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
-import { getAlbumByReleaseGroup, searchReleaseGroups, type MbAlbum, type MbHit } from "@/lib/music/musicbrainz";
+import AlbumSearch from "@/components/AlbumSearch";
+import { personVars } from "@/lib/people";
+import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
+import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
 
 export const metadata = { title: "Elegir álbum" };
 
@@ -17,53 +20,38 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
   const cycle = await ensureOpenCycle(db, ctx.groupId);
   if (cycle.status !== "awaiting_album" || cycle.picker_id !== user.id) redirect(`/g/${slug}`);
 
-  let hits: MbHit[] = [];
   let picked: MbAlbum | null = null;
   let mbError: string | null = null;
   try {
     if (q.mbid) picked = await getAlbumByReleaseGroup(q.mbid);
-    else if (q.q) hits = await searchReleaseGroups(q.q);
   } catch {
     mbError = "No pude consultar MusicBrainz ahora. Puedes completar los datos a mano.";
   }
 
+  const choose = chooseAlbumAction.bind(null, slug, cycle.id);
   return (
+    <div className="ground ground-page grain" style={personVars(user.avatarColor)}>
     <main className="main">
-      <div className="stack" style={{ maxWidth: 760 }}>
-        <Link className="link-more" href={`/g/${slug}`}>← Volver al inicio</Link>
-        <div>
-          <p className="eyebrow">Tu turno</p>
-          <h1>Elige el álbum de la semana</h1>
+      <div className="stack" style={{ maxWidth: 760, paddingTop: "env(safe-area-inset-top)" }}>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <Link className="link-more" href={`/g/${slug}`}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
+          </Link>
+          <span className="pill">Ciclo {cycle.ordinal}, tu turno</span>
         </div>
+        <h1 className="display-m">¿Qué les haces escuchar?</h1>
+        <p style={{ fontWeight: 600 }}>No se repiten álbumes, y un artista no vuelve hasta {ARTIST_COOLDOWN} semanas después.</p>
         <Flash e={q.e ?? mbError ?? undefined} />
+        <AlbumSearch slug={slug} action={choose} />
 
-        <section className="stack" aria-labelledby="buscar">
-          <h2 id="buscar" className="step"><span>1</span>Busca el álbum</h2>
-          <form method="get" className="searchbar">
-            <input type="search" name="q" defaultValue={q.q} placeholder="Artista o álbum" aria-label="Buscar álbum" />
-            <button className="btn" type="submit">Buscar</button>
-          </form>
-          {hits.length > 0 && (
-            <ul className="pick-list">
-              {hits.map((h) => (
-                <li key={h.mbid}>
-                  <span className="pick-info"><strong>{h.title}</strong><span className="muted small">{h.artist}{h.firstRelease ? ` · ${h.firstRelease.slice(0, 4)}` : ""}</span></span>
-                  <Link className="btn ghost small" href={`?mbid=${h.mbid}`}>Usar este</Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {q.q && hits.length === 0 && !mbError && <p className="muted">Sin resultados. Completa los datos a mano abajo.</p>}
-          <p className="hint">Los datos vienen de MusicBrainz. Revisa que la edición sea la normal (o remaster sin bonus); siempre puedes corregirlos.</p>
-        </section>
-
-        <form action={chooseAlbumAction.bind(null, slug, cycle.id)} className="stack" aria-labelledby="datos">
-          <h2 id="datos" className="step"><span>2</span>Confirma y enlaza</h2>
+        <details className="filters-box" open={Boolean(picked || q.manual)} style={{ marginTop: 12 }}>
+          <summary>Escribirlo a mano</summary>
+        <form action={choose} className="stack" aria-label="Datos del álbum a mano" style={{ marginTop: 8 }}>
           {picked && (
             <div className="pick-preview">
               <div style={{ width: 88, flex: "none" }}><Cover url={picked.coverUrl ?? null} title={picked.title} className="cover" /></div>
               <div style={{ minWidth: 0 }}>
-                <p className="eyebrow">Cargado desde MusicBrainz</p>
+                <p className="small">Cargado desde MusicBrainz</p>
                 <p style={{ fontWeight: 800, fontSize: "1.2rem", lineHeight: 1.15 }}>{picked.title}</p>
                 <p className="muted">{picked.artist}{picked.releaseDate ? ` · ${picked.releaseDate.slice(0, 4)}` : ""}</p>
                 {picked.edition && <p className="muted small">Edición: {picked.edition}</p>}
@@ -127,10 +115,12 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
             </div>
           </details>
           <div className="actions-bar">
-            <button className="btn" type="submit">Confirmar álbum de la semana</button>
+            <button className="btn big" type="submit">Proponer para el sábado</button>
           </div>
         </form>
+        </details>
       </div>
     </main>
+    </div>
   );
 }

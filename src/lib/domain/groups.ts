@@ -113,8 +113,8 @@ export async function requestJoin(db: Db, userId: string, rawCode: string) {
 
 export async function pendingRequests(db: Db, ownerId: string, groupId: string) {
   await requireOwner(db, ownerId, groupId);
-  return db.query<{ user_id: string; display_name: string; username: string }>(
-    `SELECT u.id AS user_id, u.display_name, u.username FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.group_id=$1 AND m.status='pending' ORDER BY m.created_at`,
+  return db.query<{ user_id: string; display_name: string; username: string; avatar_color: string }>(
+    `SELECT u.id AS user_id, u.display_name, u.username, u.avatar_color FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.group_id=$1 AND m.status='pending' ORDER BY m.created_at`,
     [groupId],
   );
 }

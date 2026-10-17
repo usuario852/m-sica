@@ -4,9 +4,8 @@ import { requireGroup } from "@/lib/session";
 import { getRevealPayload } from "@/lib/domain/reveal";
 import { DomainError } from "@/lib/domain/errors";
 import FourPerspectives from "@/components/FourPerspectives";
-import { albumVars } from "@/components/ui";
 
-export const metadata = { title: "Four Perspectives" };
+export const metadata = { title: "Revelación" };
 
 export default async function RevealPage({ params }: { params: Promise<{ slug: string; cycleId: string }> }) {
   const { slug, cycleId } = await params;
@@ -23,8 +22,6 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   const own = await db.query(`SELECT 1 FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
   if (!own[0]) redirect(`/g/${slug}`);
   return (
-    <div className="stage" style={{ ...albumVars(payload.album.palette), borderRadius: 0, padding: 0 }}>
-      <FourPerspectives payload={payload} autoplay={user.autoplayReveal} exitHref={`/g/${slug}/archive/${cycleId}`} groupName={ctx.name} />
-    </div>
+    <FourPerspectives payload={payload} autoplay={user.autoplayReveal} exitHref={`/g/${slug}/archive/${cycleId}`} groupName={ctx.name} />
   );
 }

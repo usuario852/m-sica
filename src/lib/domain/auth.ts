@@ -4,7 +4,8 @@ import type { Db } from "../db";
 import { DomainError, invalid } from "./errors";
 
 const SESSION_DAYS = 30;
-const AVATARS = ["#e4572e", "#17bebb", "#ffc914", "#76b041", "#6a4c93", "#f28482", "#3a86ff", "#fb8500"];
+import { PEOPLE_PALETTE, isPaletteColor } from "../people";
+const AVATARS = PEOPLE_PALETTE.map((p) => p.c);
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
@@ -118,6 +119,23 @@ export async function changePassword(db: Db, userId: string, current: string, ne
     await t.query(`UPDATE users SET password_hash = $2 WHERE id = $1`, [userId, await hash(next)]);
     await t.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
   });
+}
+
+/** Colores que ya usan otras personas de tus grupos activos (para no repetir dentro de un grupo). */
+export async function takenColors(db: Db, userId: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ avatar_color: string; display_name: string }>(
+    `SELECT DISTINCT u.avatar_color, u.display_name FROM memberships m JOIN memberships mine ON mine.group_id=m.group_id AND mine.user_id=$1 AND mine.status='active'
+       JOIN users u ON u.id=m.user_id WHERE m.status='active' AND m.user_id<>$1`,
+    [userId],
+  );
+  return new Map(rows.map((r) => [r.avatar_color.toLowerCase(), r.display_name]));
+}
+
+export async function setColor(db: Db, userId: string, color: string) {
+  if (!isPaletteColor(color)) throw invalid("Elige uno de los colores de la paleta.");
+  const taken = await takenColors(db, userId);
+  if (taken.has(color.toLowerCase())) throw new DomainError("CONFLICT", `Ese color ya lo tiene ${taken.get(color.toLowerCase())}.`);
+  await db.query(`UPDATE users SET avatar_color=$2 WHERE id=$1`, [userId, color]);
 }
 
 export async function updatePrefs(db: Db, userId: string, p: { theme?: string; autoplayReveal?: boolean; displayName?: string }) {

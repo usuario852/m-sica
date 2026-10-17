@@ -2,20 +2,22 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RevealPayload } from "@/lib/domain/reveal";
-import { contrast, hexToRgb } from "@/lib/color";
-
-/** Tinta (blanco o casi negro) con el mejor contraste sobre el color de una persona; siempre >= 4.5:1. */
-function inkFor(hex: string): string {
-  const c = hexToRgb(hex);
-  return contrast([255, 255, 255], c) >= contrast([11, 13, 12], c) ? "#ffffff" : "#0b0d0c";
-}
+import { inkOn } from "@/lib/people";
+import Disc from "./Disc";
 
 type Order = "arrival" | "asc" | "desc";
 const SCENE_MS = 7000;
+const DARK = { c: "#17151c", on: "#f4f4f2" };
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-export default function FourPerspectives({ payload, autoplay, exitHref, groupName }: { payload: RevealPayload; autoplay: boolean; exitHref: string; groupName: string }) {
+/**
+ * La revelación: cada nota entra con el color de quien la puso, en un círculo que se abre desde el disco.
+ * El disco de arriba se llena una porción por persona. Al final: media, barras y compartir.
+ */
+export default function FourPerspectives({ payload, autoplay, exitHref, groupName, aiSummary }: { payload: RevealPayload; autoplay: boolean; exitHref: string; groupName: string; aiSummary?: React.ReactNode }) {
   const [order, setOrder] = useState<Order>("arrival");
   const [idx, setIdx] = useState(0);
+  const [prev, setPrev] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [withNames, setWithNames] = useState(false);
   const [status, setStatus] = useState("");
@@ -30,35 +32,39 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
     return p;
   }, [payload.perspectives, order]);
 
-  const scenes = useMemo(() => ["open", ...people.map((_, i) => `p${i}`), "compare", "summary", "end"], [people]);
+  const scenes = useMemo(() => ["open", ...people.map((_, i) => `p${i}`), "compare", "end"], [people]);
   const last = scenes.length - 1;
-  const go = useCallback((n: number) => setIdx(Math.max(0, Math.min(last, n))), [last]);
+  const go = useCallback((n: number) => setIdx((cur) => { const j = Math.max(0, Math.min(last, n)); if (j !== cur) setPrev(cur); return j; }), [last]);
   const manual = useCallback((n: number) => { setPlaying(false); go(n); }, [go]);
 
   useEffect(() => {
     reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (autoplay && !reduce.current) setPlaying(true);
   }, [autoplay]);
-
-  // avance automático: se detiene ante cualquier interacción y al perder el foco
   useEffect(() => {
     if (!playing) return;
     if (idx >= last) { setPlaying(false); return; }
-    const t = setTimeout(() => setIdx((i) => Math.min(last, i + 1)), SCENE_MS);
+    const t = setTimeout(() => go(idx + 1), SCENE_MS);
     return () => clearTimeout(t);
-  }, [playing, idx, last]);
+  }, [playing, idx, last, go]);
   useEffect(() => {
     const onHide = () => { if (document.hidden) setPlaying(false); };
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
 
-  const scene = scenes[idx];
-  const pIndex = scene.startsWith("p") ? Number(scene.slice(1)) : -1;
-  const person = pIndex >= 0 ? people[pIndex] : null;
+  const sceneOf = (i: number) => scenes[i] ?? "open";
+  const personAt = (i: number) => { const s = sceneOf(i); return s.startsWith("p") ? people[Number(s.slice(1))] : null; };
+  const scene = sceneOf(idx);
+  const person = personAt(idx);
+  const pIndex = person ? Number(scene.slice(1)) : -1;
+  const groundOf = (i: number) => { const p = personAt(i); return p ? { c: p.color, on: inkOn(p.color) } : DARK; };
+  const g = groundOf(idx);
+  const pg = groundOf(prev);
+  const revealedCount = scene === "open" ? 0 : person ? pIndex + 1 : people.length;
 
   useEffect(() => {
-    const label = scene === "open" ? "Inicio" : person ? `Perspectiva de ${person.name}` : scene === "compare" ? "Comparación" : scene === "summary" ? "Resumen" : "Cierre";
+    const label = scene === "open" ? "Inicio" : person ? `Nota de ${person.name}: ${fmt(person.rating)}` : scene === "compare" ? "El grupo" : "Cierre";
     setStatus(`Escena ${idx + 1} de ${scenes.length}: ${label}`);
   }, [idx, scene, person, scenes.length]);
 
@@ -77,17 +83,14 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
 
   async function share() {
     const s = payload.stats;
-    let text = `${payload.album.title} — ${payload.album.artist}\nMedia del grupo ${groupName}: ${s.mean.toFixed(1)}/10 (${s.votes} votos)`;
-    if (withNames) text += "\n" + payload.perspectives.map((p) => `${p.name}: ${p.rating}`).join(" · ");
+    let text = `${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
+    if (withNames) text += "\n" + payload.perspectives.map((p) => `${p.name} ${fmt(p.rating)}`).join(", ");
     try {
       if (navigator.share) await navigator.share({ title: payload.album.title, text });
-      else { await navigator.clipboard.writeText(text); setStatus("Texto copiado. Pégalo en WhatsApp."); }
-    } catch { /* el usuario canceló */ }
+      else { await navigator.clipboard.writeText(text); setStatus("Copiado. Pégalo en el grupo de WhatsApp."); }
+    } catch { /* canceló */ }
   }
 
-  const maxBar = 10;
-  const ink = person ? inkFor(person.color) : null;
-  const tint = person && ink ? ({ ["--s-bg" as string]: person.color, ["--s-fg" as string]: ink, ["--s-muted" as string]: ink, ["--s-accent" as string]: ink, ["--s-on" as string]: person.color } as React.CSSProperties) : undefined;
   const onDown = (e: React.PointerEvent) => { sx.current = e.clientX; swiped.current = false; };
   const onUp = (e: React.PointerEvent) => {
     if (sx.current === null) return;
@@ -96,119 +99,99 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
     if (Math.abs(dx) > 48) { swiped.current = true; manual(dx < 0 ? idx + 1 : idx - 1); }
   };
   const tap = (n: number) => { if (swiped.current) { swiped.current = false; return; } manual(n); };
+  const empty = g.on.toLowerCase() === "#ffffff" || g.on === DARK.on ? "rgba(255,255,255,.16)" : "rgba(21,17,15,.16)";
+  const top = [...people].sort((a, b) => b.rating - a.rating)[0];
+  const low = [...people].sort((a, b) => a.rating - b.rating)[0];
+
   return (
-    <section className={`fp ${person ? "solo" : ""}`} style={tint} onPointerDown={onDown} onPointerUp={onUp} aria-roledescription="presentación" aria-label="Four Perspectives">
-      <div className="fp-bars" aria-hidden="true">
-        {scenes.map((_, i) => (
-          <i key={i} className={i < idx ? "done" : i === idx ? `now ${playing ? "playing" : ""}` : ""} style={{ ["--dur" as string]: `${SCENE_MS}ms` }}>{i === idx && <b key={`${idx}-${playing}`} />}</i>
-        ))}
-      </div>
-      <div className="fp-top">
-        <span className="fp-label" aria-hidden="true">{payload.album.title}</span>
+    <section className="fp2" style={{ background: pg.c, color: g.on }} onPointerDown={onDown} onPointerUp={onUp} aria-roledescription="presentación" aria-label="Revelación">
+      <div key={`w${idx}`} className="fp2-wipe" style={{ background: g.c }} aria-hidden="true" />
+      <div className="fp2-grain" aria-hidden="true" />
+      <div className="fp2-top">
+        <Disc slices={people.map((p, i) => ({ color: p.color, filled: i < revealedCount }))} size={60} ink={g.on} hole={g.c} empty={empty} stroke={4} holeR={14} label={`${revealedCount} de ${people.length} notas reveladas`} />
         <div className="row" style={{ gap: 0 }}>
-          <button type="button" className="fp-btn" onClick={() => setPlaying((v) => !v)} aria-pressed={playing} aria-label={playing ? "Pausar avance automático" : "Activar avance automático"}>{playing ? "❚❚" : "▶"}</button>
-          <Link className="fp-btn" href={exitHref} aria-label="Salir de Four Perspectives">✕</Link>
+          <button type="button" className="fp-btn" onClick={() => setPlaying((v) => !v)} aria-pressed={playing} aria-label={playing ? "Pausar el avance automático" : "Avanzar solo"}>
+            {playing ? <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg> : <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>}
+          </button>
+          <Link className="fp-btn" href={exitHref} aria-label="Salir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>
         </div>
       </div>
       <p className="sr" role="status" aria-live="polite">{status}</p>
 
-      <div className="fp-scene">
+      <div className="fp2-scene">
         <button type="button" className="fp-tap l" aria-label="Escena anterior" onClick={() => tap(idx - 1)} disabled={idx === 0} />
         <button type="button" className="fp-tap r" aria-label="Siguiente escena" onClick={() => tap(idx + 1)} disabled={idx === last} />
-        <div className={`fp-inner ${person ? "person" : ""}`} key={`${scene}-${order}`}>
+        <div className="fp2-inner" key={`${scene}-${order}`}>
           {scene === "open" && (
             <>
-              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <span className="fp-dim" style={{ borderRadius: "var(--r-m)" }}><img className="fp-cover" src={payload.album.coverUrl} alt={`Portada de ${payload.album.title}`} referrerPolicy="no-referrer" /></span> : <div className="cover-ph fp-cover">Sin portada</div>}
-              <div>
-                <h1 style={{ fontSize: "clamp(1.6rem, 5vw, 2.8rem)" }}>{payload.album.title}</h1>
-                <p className="muted" style={{ fontSize: "1.1rem", marginTop: 4 }}>{payload.album.artist}</p>
-              </div>
-              <p style={{ fontSize: "clamp(1.3rem, 4vw, 2rem)", fontWeight: 700 }}>
-                {payload.perspectives.length === 4 ? "Cuatro escuchas. Cuatro perspectivas." : `${payload.perspectives.length} escuchas. ${payload.perspectives.length} perspectivas.`}
+              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img className="fp2-cover" src={payload.album.coverUrl} alt={`Portada de ${payload.album.title}`} referrerPolicy="no-referrer" /> : <div className="cover-ph fp2-cover">Sin portada</div>}
+              <h1 className="display-m">{payload.album.title}</h1>
+              <p style={{ fontSize: "1.1rem", fontWeight: 600 }}>
+                {payload.album.artist}.{payload.picker ? ` Lo trajo ${payload.picker.name}.` : ""} Ya cerró la semana: a ver qué dijeron.
               </p>
-              <div style={{ position: "relative", zIndex: 3 }}>
-                <label htmlFor="ord" className="fp-label" style={{ display: "block", marginBottom: 6 }}>Orden de los capítulos</label>
-                <select id="ord" value={order} onChange={(e) => setOrder(e.target.value as Order)} style={{ minWidth: 220 }}>
-                  <option value="arrival">Por orden de entrega</option>
-                  <option value="asc">De menor a mayor nota</option>
-                  <option value="desc">De mayor a menor nota</option>
+              <div style={{ position: "relative", zIndex: 3, maxWidth: 280 }}>
+                <label htmlFor="ord" style={{ fontWeight: 700 }}>Orden</label>
+                <select id="ord" value={order} onChange={(e) => setOrder(e.target.value as Order)}>
+                  <option value="arrival">Como fueron entregando</option>
+                  <option value="asc">De la nota más baja a la más alta</option>
+                  <option value="desc">De la más alta a la más baja</option>
                 </select>
               </div>
-              <p className="muted small">Toca la derecha para avanzar · ← → en teclado</p>
             </>
           )}
 
           {person && (
-            <>
-              <div className="fp-cardwrap">
-                <div className="fp-back" aria-hidden="true" />
-                <div className="fp-card">
-                  <div className="fp-card-head"><h2>{person.name}</h2><span>Perspectiva {pIndex + 1} de {people.length}</span></div>
-                  <div className="fp-score" aria-label={`Nota ${person.rating} de 10`}>{person.rating}<small>/10</small></div>
-                </div>
-              </div>
-              {person.quote ? (
-                <blockquote className="fp-person-quote">“{person.quote}”</blockquote>
-              ) : (
-                <p className="fp-person-quote" style={{ opacity: 0.85 }}>No compartió una frase destacada.</p>
-              )}
-            </>
+            <div className="fp2-person">
+              <p className="fp2-name">{person.name}</p>
+              <p className="fp2-score big-num" aria-label={`Nota ${fmt(person.rating)} de 10`} style={{ fontSize: Number.isInteger(person.rating) ? undefined : "clamp(9rem, 56vw, 15rem)" }}>{fmt(person.rating)}</p>
+              {person.quote ? <blockquote className="fp2-quote">“{person.quote}”</blockquote> : <p className="fp2-quote" style={{ opacity: 0.85 }}>No dejó frase. Su reseña completa está al final.</p>}
+            </div>
           )}
 
           {scene === "compare" && (
-            <>
-              <p className="fp-label">El grupo</p>
-              <div className="fp-score">{payload.stats.mean.toFixed(1)}<small>/10 media</small></div>
-              <div className="dots" role="img" aria-label={`Notas: ${people.map((p) => `${p.name} ${p.rating}`).join(", ")}`}>
+            <div className="fp2-compare">
+              <p style={{ fontWeight: 800, fontSize: "1.8rem", letterSpacing: "-0.035em", lineHeight: 1 }}>{payload.album.title} queda con</p>
+              <p className="big-num" style={{ fontSize: "clamp(7rem, 44vw, 11rem)" }}>{fmt(payload.stats.mean)}</p>
+              <div className="fp2-bars" role="img" aria-label={`Notas: ${people.map((p) => `${p.name} ${fmt(p.rating)}`).join(", ")}`}>
                 {people.map((p) => (
-                  <div key={p.userId} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", height: "100%", gap: 4 }}>
-                    <span className="num small"><strong>{p.rating}</strong></span>
-                    <span style={{ height: `${(p.rating / maxBar) * 88}%`, minHeight: 6 }} />
-                    <span className="small muted" style={{ maxWidth: 64, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+                  <div key={p.userId} className="fp2-bar">
+                    <span className="fp2-bar-name">{p.name}</span>
+                    <span className="fp2-track"><span style={{ width: `${p.rating * 10}%`, background: p.color }} /></span>
+                    <span className="big-num" style={{ fontSize: "1.2rem", letterSpacing: "-0.02em", textAlign: "right" }}>{fmt(p.rating)}</span>
                   </div>
                 ))}
               </div>
-              <p className="num">{payload.stats.votes} voto{payload.stats.votes === 1 ? "" : "s"} · mínimo {payload.stats.min} · máximo {payload.stats.max} · dispersión {payload.stats.spread.toFixed(1)}</p>
-              {payload.abstained.length > 0 && <p className="muted small">Sin reseña (excepción del propietario): {payload.abstained.map((a) => a.name).join(", ")}</p>}
-            </>
-          )}
-
-          {scene === "summary" && (
-            <>
-              <p className="fp-label">Resumen</p>
-              <p style={{ fontSize: "clamp(1.2rem, 3.4vw, 1.8rem)", fontWeight: 600, maxWidth: "28ch" }}>{payload.stats.summary}</p>
-              <span className="ai-tag">Resumen estadístico calculado, sin IA</span>
-              <p className="muted small" style={{ maxWidth: "40ch" }}>Las frases anteriores son fragmentos literales de cada reseña, elegidos por su autor. Nada de esto está inventado.</p>
-            </>
+              {people.length >= 2 && top.rating !== low.rating && <p style={{ fontWeight: 600 }}>La más alta fue de {top.name}; la más baja, de {low.name}.</p>}
+              {payload.abstained.length > 0 && <p className="small">Sin reseña, con permiso del propietario: {payload.abstained.map((a) => a.name).join(", ")}.</p>}
+              {aiSummary}
+            </div>
           )}
 
           {scene === "end" && (
-            <>
-              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img className="fp-cover" src={payload.album.coverUrl} alt="" referrerPolicy="no-referrer" style={{ width: "min(46vw, 220px)" }} /> : null}
-              <div>
-                <h2>{payload.album.title}</h2>
-                <p className="muted">{payload.album.artist}</p>
+            <div className="fp2-compare" style={{ position: "relative", zIndex: 3 }}>
+              <p style={{ fontWeight: 800, fontSize: "2rem", letterSpacing: "-0.04em", lineHeight: 1 }}>Eso fue {payload.album.title}.</p>
+              <p style={{ fontWeight: 600 }}>{payload.stats.summary}</p>
+              <button type="button" className="btn big" onClick={share} style={{ background: g.on, color: g.c }}>Mandar al grupo de WhatsApp</button>
+              <label className="toggle" style={{ margin: 0, alignSelf: "flex-start" }}>
+                <input type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} />Incluir la nota de cada uno
+              </label>
+              <div className="row">
+                <Link className="btn ghost" href={exitHref} style={{ color: g.on, borderColor: g.on }}>Leer las reseñas completas</Link>
+                <button type="button" className="btn ghost" onClick={() => manual(0)} style={{ color: g.on, borderColor: g.on }}>Ver de nuevo</button>
               </div>
-              <div className="fp-score" style={{ fontSize: "clamp(4rem, 16vw, 7rem)" }}>{payload.stats.mean.toFixed(1)}<small>/10</small></div>
-              <p className="num muted">{people.map((p) => `${p.name} ${p.rating}`).join(" · ")}</p>
-              <div className="row" style={{ justifyContent: "center", position: "relative", zIndex: 3 }}>
-                <button type="button" className="btn" onClick={share}>Compartir por WhatsApp</button>
-                <button type="button" className="btn ghost" onClick={() => manual(0)}>Repetir</button>
-                <Link className="btn ghost" href={exitHref}>Leer reseñas completas</Link>
-              </div>
-              <div className="row" style={{ position: "relative", zIndex: 3 }}>
-                <input id="wn" type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} style={{ width: 22, height: 22 }} />
-                <label htmlFor="wn" style={{ margin: 0 }}>Incluir la nota de cada persona al compartir</label>
-              </div>
-            </>
+            </div>
           )}
         </div>
       </div>
 
-      <div className="fp-foot">
-        <button type="button" className="fp-btn" onClick={() => manual(idx - 1)} disabled={idx === 0}>← Atrás</button>
-        <span className="fp-pos">{idx + 1} / {scenes.length} · desliza</span>
-        <button type="button" className="fp-btn" onClick={() => manual(idx + 1)} disabled={idx === last}>Siguiente →</button>
+      <div className="fp2-foot">
+        <button type="button" className="fp2-nav" onClick={() => manual(idx - 1)} disabled={idx === 0} aria-label="Anterior" style={{ borderColor: g.on, color: g.on }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+        </button>
+        <span style={{ fontWeight: 700, fontVariantNumeric: "normal" }}>{idx + 1} de {scenes.length}</span>
+        <button type="button" className="fp2-nav" onClick={() => manual(idx + 1)} disabled={idx === last} aria-label="Siguiente" style={{ background: g.on, color: g.c, borderColor: g.on }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </button>
       </div>
     </section>
   );

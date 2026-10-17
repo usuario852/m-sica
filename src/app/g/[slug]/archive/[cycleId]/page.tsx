@@ -4,11 +4,14 @@ import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { getRevealPayload, getRevealedReviews } from "@/lib/domain/reveal";
 import { DomainError } from "@/lib/domain/errors";
-import { Avatar, Cover, Flash, albumVars } from "@/components/ui";
+import { Cover, Flash } from "@/components/ui";
+import { personVars } from "@/lib/people";
 import { addReevaluationAction, commentAction, reactAction } from "@/app/actions";
 
 export const metadata = { title: "Álbum revelado" };
-const EMOJIS = ["🔥", "❤️", "😮", "🤔", "👎"];
+// Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
+const REACTIONS: [string, string][] = [["❤️", "Coincido"], ["👎", "Ni loco"], ["🔥", "Buenísima"]];
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export default async function Detail({ params, searchParams }: { params: Promise<{ slug: string; cycleId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug, cycleId } = await params;
@@ -27,74 +30,79 @@ export default async function Detail({ params, searchParams }: { params: Promise
     throw e;
   }
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
+  const pk = payload.picker;
   return (
-    <main className="main">
-      <div className="stack">
+    <div className={`ground-page grain ${pk ? "ground" : ""}`} style={pk ? personVars(pk.color) : undefined}>
+      <main className="main stack" style={{ maxWidth: 820, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
+        <Link className="link-more" href={`/g/${slug}/archive`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Archivo
+        </Link>
         <Flash e={q.e} m={q.m} />
-        <section className="stage" style={albumVars(payload.album.palette)}>
-          <div className="hero">
-            <Cover url={payload.album.coverUrl} title={payload.album.title} />
-            <div className="hero-info">
-              <h1 className="hero-title">{payload.album.title}</h1>
-              <p style={{ fontSize: "1.2rem", fontWeight: 600 }}>{payload.album.artist}</p>
-              <p className="count num">{payload.stats.mean.toFixed(1)} <span className="muted small">/10 · {payload.stats.votes} votos · dispersión {payload.stats.spread.toFixed(1)}</span></p>
-              <p className="muted">{payload.stats.summary}</p>
-              <div className="cta">
-                <Link className="btn" href={`/g/${slug}/reveal/${cycleId}`}>Ver Four Perspectives</Link>
-                <Link className="btn ghost" href={`/g/${slug}/album/${same[0].album_id}`}>Ficha del álbum</Link>
-              </div>
-            </div>
+        <div className="row" style={{ gap: 16, alignItems: "flex-end", flexWrap: "nowrap" }}>
+          <div style={{ width: "44%", maxWidth: 220, flex: "none", borderRadius: 24, overflow: "hidden", border: "2px solid var(--fg)", boxShadow: "0 18px 40px rgb(0 0 0 / .3)" }}><Cover url={payload.album.coverUrl} title={payload.album.title} /></div>
+          <div>
+            <p className="big-num" style={{ fontSize: "clamp(4.5rem, 24vw, 7rem)" }}>{fmt(payload.stats.mean)}</p>
+            <p style={{ fontWeight: 600, marginTop: 8 }}>media del grupo, {payload.stats.votes} notas</p>
+          </div>
+        </div>
+        <div>
+          <h1 className="display-m">{payload.album.title}</h1>
+          <p style={{ fontWeight: 600, fontSize: "1.1rem", marginTop: 8 }}>{payload.album.artist}{payload.album.releaseDate ? `, ${payload.album.releaseDate.slice(0, 4)}` : ""}.{pk ? ` Lo trajo ${pk.name}.` : ""}</p>
+        </div>
+        <div className="row">
+          <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 200px" }}>Ver la revelación</Link>
+          <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 160px" }}>Temas y enlaces</Link>
+        </div>
+
+        <section aria-labelledby="rev" className="stack">
+          <h2 id="rev" style={{ fontSize: "1.8rem", letterSpacing: "-0.035em" }}>Lo que dijo cada uno</h2>
+          <div className="review-grid">
+            {full.reviews.map((r: any) => (
+              <article key={r.user_id} className="review-block" style={personVars(r.avatar_color)}>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
+                  <strong style={{ fontSize: "1.2rem" }}>{r.display_name}</strong>
+                  <span className="big-num" style={{ fontSize: "3rem" }}>{fmt(Number(r.rating))}</span>
+                </div>
+                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
+                <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
+                  {REACTIONS.map(([val, label]) => {
+                    const n = reactionsFor(r.user_id).filter((x: any) => x.emoji === val).length;
+                    const mine = reactionsFor(r.user_id).some((x: any) => x.emoji === val && x.user_id === user.id);
+                    return (
+                      <form key={val} action={reactAction.bind(null, slug, cycleId, r.user_id, val)}>
+                        <button type="submit" className={`react ${mine ? "on" : ""}`} aria-pressed={mine}>{label}{n > 0 ? ` ${n}` : ""}</button>
+                      </form>
+                    );
+                  })}
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
-        <section className="stack" aria-labelledby="rev">
-          <h2 id="rev">Reseñas</h2>
-          {full.reviews.map((r: any) => (
-            <article key={r.user_id} className="card stack-s">
-              <div className="row">
-                <Avatar name={r.display_name} color={r.avatar_color} />
-                <strong className="grow">{r.display_name}</strong>
-                <span className="count num">{r.rating}<span className="muted small">/10</span></span>
-              </div>
-              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{r.body}</p>
-              <div className="row" role="group" aria-label={`Reacciones a la reseña de ${r.display_name}`}>
-                {EMOJIS.map((em) => {
-                  const n = reactionsFor(r.user_id).filter((x: any) => x.emoji === em).length;
-                  const mine = reactionsFor(r.user_id).some((x: any) => x.emoji === em && x.user_id === user.id);
-                  return (
-                    <form key={em} action={reactAction.bind(null, slug, cycleId, r.user_id, em)}>
-                      <button type="submit" className="btn ghost small" aria-pressed={mine} style={mine ? { borderColor: "var(--accent)" } : undefined}>{em}{n > 0 ? ` ${n}` : ""}</button>
-                    </form>
-                  );
-                })}
-              </div>
-            </article>
-          ))}
-        </section>
-
-        <section className="card stack" aria-labelledby="reev">
-          <h2 id="reev">Reevaluaciones</h2>
-          <p className="muted small">La nota original queda intacta; aquí puedes añadir cómo te suena ahora.</p>
+        <section className="panel stack" aria-labelledby="reev">
+          <h2 id="reev">¿Te suena distinto ahora?</h2>
+          <p className="small">Tu nota original queda intacta; esto se suma como relectura.</p>
           {full.reevaluations.map((e: any, i: number) => (
-            <p key={i}><strong>{e.display_name}</strong> · <span className="num">{e.rating}/10</span>{e.note ? ` — ${e.note}` : ""}</p>
+            <p key={i}><strong>{e.display_name}</strong>: <span className="num">{fmt(Number(e.rating))}</span>{e.note ? `. ${e.note}` : ""}</p>
           ))}
           <form action={addReevaluationAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
-            <div style={{ width: 110 }}><label htmlFor="rating">Nota</label><select id="rating" name="rating">{Array.from({ length: 10 }, (_, i) => 10 - i).map((n) => <option key={n}>{n}</option>)}</select></div>
-            <div style={{ flex: "1 1 240px" }}><label htmlFor="note">Comentario (opcional)</label><input id="note" name="note" type="text" maxLength={1000} /></div>
-            <button className="btn ghost" type="submit">Añadir</button>
+            <div style={{ width: 110 }}><label htmlFor="rating">Nota</label><select id="rating" name="rating">{Array.from({ length: 19 }, (_, i) => 10 - i * 0.5).map((n) => <option key={n} value={n}>{fmt(n)}</option>)}</select></div>
+            <div style={{ flex: "1 1 220px" }}><label htmlFor="note">Por qué (opcional)</label><input id="note" name="note" type="text" maxLength={1000} /></div>
+            <button className="btn" type="submit">Añadir</button>
           </form>
         </section>
 
-        <section className="card stack" aria-labelledby="com">
+        <section className="panel flat stack" aria-labelledby="com">
           <h2 id="com">Comentarios</h2>
-          {full.comments.length === 0 && <p className="muted">Todavía no hay comentarios. La conversación principal sigue en WhatsApp; aquí queda lo que quieras guardar.</p>}
+          {full.comments.length === 0 && <p>Nada todavía. La charla sigue en WhatsApp; aquí queda lo que quieran guardar.</p>}
           {full.comments.map((c: any) => <p key={c.id}><strong>{c.display_name}:</strong> {c.body}</p>)}
           <form action={commentAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
-            <div style={{ flex: "1 1 260px" }}><label htmlFor="body">Escribir un comentario</label><input id="body" name="body" type="text" maxLength={1000} required /></div>
-            <button className="btn ghost" type="submit">Publicar</button>
+            <div style={{ flex: "1 1 240px" }}><label htmlFor="body">Escribe algo</label><input id="body" name="body" type="text" maxLength={1000} required /></div>
+            <button className="btn" type="submit">Publicar</button>
           </form>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

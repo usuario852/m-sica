@@ -98,6 +98,7 @@ export interface Perspective {
 export interface RevealPayload {
   cycleId: string;
   album: { title: string; artist: string; coverUrl: string | null; palette: string[] | null; releaseDate: string | null };
+  picker: { name: string; color: string } | null;
   perspectives: Perspective[];
   abstained: { name: string }[];
   stats: { mean: number; min: number; max: number; spread: number; votes: number; summary: string };
@@ -138,16 +139,18 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
       WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.submitted_at`,
     [cycleId],
   );
-  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: r.rating, quote: r.quote ?? null }));
+  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null }));
   const abst = await db.query<any>(
     `SELECT u.display_name FROM cycle_exceptions e JOIN users u ON u.id=e.user_id
       WHERE e.cycle_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.cycle_id=e.cycle_id AND r.user_id=e.user_id AND r.submitted_at IS NOT NULL)`,
     [cycleId],
   );
   const a = al[0];
+  const pk = await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [c[0].picker_id]);
   return {
     cycleId,
     album: { title: a.title, artist: a.artist, coverUrl: a.cover_url, palette: a.palette ?? null, releaseDate: a.release_date },
+    picker: pk[0] ? { name: pk[0].display_name, color: pk[0].avatar_color } : null,
     perspectives,
     abstained: abst.map((x: any) => ({ name: x.display_name })),
     stats: buildStats(perspectives),

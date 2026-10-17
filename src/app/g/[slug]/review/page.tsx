@@ -7,6 +7,9 @@ import { getMyReview } from "@/lib/domain/reviews";
 import { reviewAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import QuotePicker from "@/components/QuotePicker";
+import ScorePicker from "@/components/ScorePicker";
+import { personVars } from "@/lib/people";
+import { fmtLima } from "@/lib/time";
 
 export const metadata = { title: "Mi reseña" };
 
@@ -20,45 +23,36 @@ export default async function Review({ params, searchParams }: { params: Promise
   const album = (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0];
   const mine = await getMyReview(db, user.id, cycle.id);
   return (
-    <main className="main">
-      <div className="stack" style={{ maxWidth: 720 }}>
-        <Link className="link-more" href={`/g/${slug}`}>← Volver al inicio</Link>
-        <div className="row" style={{ gap: 16, alignItems: "center", flexWrap: "nowrap" }}>
-          <div style={{ width: 88, flex: "none" }}><Cover url={album.cover_url} title={album.title} className="cover" /></div>
+    <div className="ground ground-page grain" style={personVars(user.avatarColor)}>
+      <main className="main stack" style={{ maxWidth: 720, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
+        <Link className="link-more" href={`/g/${slug}`}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
+        </Link>
+        <div className="row" style={{ gap: 14, flexWrap: "nowrap" }}>
+          <div style={{ width: 76, flex: "none", borderRadius: 18, overflow: "hidden", border: "2px solid var(--fg)" }}><Cover url={album.cover_url} title={album.title} /></div>
           <div style={{ minWidth: 0 }}>
-            <p className="eyebrow">Mi reseña</p>
-            <h1 style={{ fontSize: "1.6rem" }}>{album.title}</h1>
-            <p className="muted">{album.artist}</p>
+            <h1 style={{ fontSize: "1.7rem", letterSpacing: "-0.035em" }}>{album.title}</h1>
+            <p style={{ fontWeight: 500 }}>{album.artist}</p>
           </div>
         </div>
         <Flash e={q.e} m={q.m} />
-        <p className="privacy small">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-          <span>Privada: nadie del grupo, ni el propietario, ve tu texto ni tu nota hasta la revelación. Puedes editarla hasta ese momento.{mine.submitted && <> <strong>Ya enviaste tu reseña.</strong></>}</span>
-        </p>
-        <form action={reviewAction.bind(null, slug, cycle.id)} className="stack">
-          <div className="listen-row">
-            <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} style={{ width: 26, height: 26 }} />
-            <label htmlFor="listened" style={{ margin: 0 }}>Ya escuché el álbum completo</label>
-          </div>
-          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend style={{ fontWeight: 700, marginBottom: 10 }}>Tu nota, de 1 a 10</legend>
-            <div className="rating">
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <span key={n} style={{ position: "relative", display: "contents" }}>
-                  <input type="radio" id={`r${n}`} name="rating" value={n} defaultChecked={mine.rating === n} />
-                  <label htmlFor={`r${n}`}>{n}</label>
-                </span>
-              ))}
-            </div>
-          </fieldset>
+        <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
+          <ScorePicker initial={mine.rating} />
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} />
-          <div className="actions-bar">
-            <button className="btn" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Enviar reseña"}</button>
-            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Guardar borrador</button>}
+          <label className="toggle" style={{ alignSelf: "flex-start", margin: 0 }}>
+            <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} />
+            Lo escuché completo
+          </label>
+          <p style={{ fontWeight: 500 }}>
+            Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} o cuando entreguen todos). Antes de eso solo se ve que ya entregaste.
+            {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}
+          </p>
+          <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)" }}>
+            <button className="btn big" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Entregar reseña"}</button>
+            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Borrador</button>}
           </div>
         </form>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

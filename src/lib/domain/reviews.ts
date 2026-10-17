@@ -33,7 +33,7 @@ export async function setListened(db: Db, userId: string, cycleId: string, liste
 function parseRating(r: unknown): number | null {
   if (r === null || r === undefined || r === "") return null;
   const n = typeof r === "number" ? r : Number(r);
-  if (!Number.isInteger(n) || n < 1 || n > 10) throw invalid("La nota debe ser un número entero del 1 al 10.");
+  if (!Number.isFinite(n) || !Number.isInteger(n * 2) || n < 1 || n > 10) throw invalid("La nota va del 1 al 10, en pasos de medio punto.");
   return n;
 }
 
@@ -58,7 +58,7 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
     const l = await t.query<{ listened: boolean }>(`SELECT listened FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
     if (!l[0]?.listened) throw invalid("Marca primero que escuchaste el álbum.");
     if (!body.trim()) throw invalid("La reseña es obligatoria.");
-    if (rating === null) throw invalid("La nota es obligatoria (entero del 1 al 10).");
+    if (rating === null) throw invalid("La nota es obligatoria: del 1 al 10.");
   }
   if (existing[0]) {
     await t.query(
@@ -71,7 +71,7 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
       [cycleId, userId, body, rating, quote, submit],
     );
   }
-  if (!existing[0] || existing[0].body !== body || existing[0].rating !== rating) {
+  if (!existing[0] || existing[0].body !== body || Number(existing[0].rating) !== rating) {
     await t.query(`INSERT INTO review_revisions (cycle_id,user_id,body,rating) VALUES ($1,$2,$3,$4)`, [cycleId, userId, body, rating]);
   }
   return { submitted: submit || wasSubmitted };
@@ -97,7 +97,7 @@ export async function getMyReview(db: Db, userId: string, cycleId: string): Prom
   const l = await db.query<{ listened: boolean }>(`SELECT listened FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
   return {
     body: r[0]?.body ?? "",
-    rating: r[0]?.rating ?? null,
+    rating: r[0]?.rating == null ? null : Number(r[0].rating),
     quote: r[0]?.quote ?? null,
     submitted: !!r[0]?.submitted_at,
     listened: !!l[0]?.listened,

@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { rgbToHex } from "./color";
 
 /** Hosts desde los que el SERVIDOR descarga portadas (evita SSRF hacia redes internas). */
-const COVER_HOSTS = [/^coverartarchive\.org$/, /(^|\.)archive\.org$/, /^i\.scdn\.co$/, /^is\d-ssl\.mzstatic\.com$/];
+const COVER_HOSTS = [/(^|\.)dzcdn\.net$/, /^coverartarchive\.org$/, /(^|\.)archive\.org$/, /^i\.scdn\.co$/, /^is\d-ssl\.mzstatic\.com$/];
 
 export function isFetchableCover(url: string): boolean {
   try {

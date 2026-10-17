@@ -227,4 +227,38 @@ CREATE TABLE ai_usage (
   created_at timestamptz NOT NULL DEFAULT now()
 )`,
   },
+  {
+    id: "002_half_points",
+    sql: `
+ALTER TABLE reviews ALTER COLUMN rating TYPE real USING rating::real;
+-- split
+ALTER TABLE reviews ADD CONSTRAINT reviews_half_step CHECK (rating IS NULL OR rating * 2 = round(rating * 2));
+-- split
+ALTER TABLE review_revisions ALTER COLUMN rating TYPE real USING rating::real;
+-- split
+ALTER TABLE reevaluations ALTER COLUMN rating TYPE real USING rating::real;
+-- split
+ALTER TABLE reevaluations ADD CONSTRAINT reevaluations_half_step CHECK (rating * 2 = round(rating * 2))`,
+  },
+  {
+    id: "003_oido",
+    sql: `
+CREATE TABLE ai_outputs (
+  key text PRIMARY KEY,
+  group_id uuid REFERENCES groups(id) ON DELETE CASCADE,
+  payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- split
+CREATE TABLE ai_chat (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('user','assistant')),
+  content jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- split
+CREATE INDEX ai_chat_user_idx ON ai_chat(group_id, user_id, created_at)`,
+  },
 ];

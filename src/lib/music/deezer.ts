@@ -1,0 +1,71 @@
+import "server-only";
+import { getDb } from "../db";
+
+/**
+ * Deezer (API pública, sin clave): búsqueda rápida, portadas grandes y muestras de 30 s.
+ * Según sus pautas, las muestras de 30 s se pueden mostrar en apps de terceros; el audio nunca se guarda.
+ * Todo pasa por el servidor con caché para no depender del navegador ni repetir consultas.
+ */
+const BASE = "https://api.deezer.com";
+const TTL_SEARCH = 86_400_000;
+const TTL_ALBUM = 30 * 86_400_000;
+
+async function dz<T>(path: string, ttl: number): Promise<T> {
+  const db = await getDb();
+  const key = `dz:${path}`;
+  const cached = await db.query<any>(`SELECT payload, fetched_at FROM metadata_cache WHERE key=$1`, [key]);
+  if (cached[0] && Date.now() - new Date(cached[0].fetched_at).getTime() < ttl) return cached[0].payload as T;
+  const res = await fetch(`${BASE}${path}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Deezer respondió ${res.status}`);
+  const json = await res.json();
+  if (json?.error) throw new Error(`Deezer: ${json.error.message ?? "error"}`);
+  await db.query(`INSERT INTO metadata_cache (key, payload) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET payload=$2, fetched_at=now()`, [key, JSON.stringify(json)]);
+  return json as T;
+}
+
+export interface DzHit { id: number; title: string; artist: string; cover: string | null; tracks: number | null; type: string }
+export interface DzTrack { n: number; title: string; lengthMs: number | null; preview: string | null }
+export interface DzAlbum {
+  id: number; title: string; artist: string; cover: string | null; releaseDate: string | null; label: string | null;
+  genres: string[]; tracks: DzTrack[]; durationMin: number | null; type: string; link: string;
+}
+
+const TYPE: Record<string, string> = { album: "Álbum", ep: "EP", single: "Sencillo", compile: "Recopilatorio" };
+
+export async function searchAlbums(query: string): Promise<DzHit[]> {
+  const q = query.trim().slice(0, 120);
+  if (q.length < 2) return [];
+  const r = await dz<any>(`/search/album?q=${encodeURIComponent(q)}&limit=12`, TTL_SEARCH);
+  return (r.data ?? []).map((a: any) => ({
+    id: a.id,
+    title: a.title,
+    artist: a.artist?.name ?? "",
+    cover: a.cover_xl ?? a.cover_big ?? null,
+    tracks: typeof a.nb_tracks === "number" ? a.nb_tracks : null,
+    type: TYPE[a.record_type] ?? "Álbum",
+  }));
+}
+
+export async function getAlbum(id: number | string): Promise<DzAlbum> {
+  if (!/^\d{1,15}$/.test(String(id))) throw new Error("id no válido");
+  const a = await dz<any>(`/album/${id}`, TTL_ALBUM);
+  const tracks: DzTrack[] = (a.tracks?.data ?? []).map((t: any, i: number) => ({
+    n: i + 1,
+    title: t.title,
+    lengthMs: typeof t.duration === "number" ? t.duration * 1000 : null,
+    preview: typeof t.preview === "string" && t.preview.startsWith("https://") ? t.preview : null,
+  }));
+  return {
+    id: a.id,
+    title: a.title,
+    artist: a.artist?.name ?? "",
+    cover: a.cover_xl ?? a.cover_big ?? null,
+    releaseDate: a.release_date ?? null,
+    label: a.label ?? null,
+    genres: (a.genres?.data ?? []).map((g: any) => g.name).filter(Boolean),
+    tracks,
+    durationMin: typeof a.duration === "number" ? Math.round(a.duration / 60) : null,
+    type: TYPE[a.record_type] ?? "Álbum",
+    link: a.link ?? `https://www.deezer.com/album/${a.id}`,
+  };
+}

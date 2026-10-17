@@ -75,6 +75,13 @@ export async function prefsAction(f: FormData) {
   redirect(withMsg("/settings", "m", "Preferencias guardadas."));
 }
 
+export async function colorAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  await guarded("/settings", () => auth.setColor(db, u.id, s(f, "color")));
+  redirect(withMsg("/settings", "m", "Listo, ese es tu color."));
+}
+
 export async function passwordAction(f: FormData) {
   const u = await requireUser();
   const db = await getDb();
@@ -140,11 +147,15 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
   const db = await getDb();
   const coverUrl = s(f, "coverUrl").trim() || null;
   const palette = coverUrl ? await paletteFromUrl(coverUrl) : null;
-  const tracklist = s(f, "tracklist")
+  let tracklist: { n: number; title: string; lengthMs?: number | null }[] = s(f, "tracklist")
     .split("\n")
     .map((t) => t.trim())
     .filter(Boolean)
     .map((title, i) => ({ n: i + 1, title }));
+  try {
+    const tj = JSON.parse(s(f, "tracklistJson") || "null");
+    if (Array.isArray(tj)) tracklist = tj.slice(0, 80).map((t: any, i: number) => ({ n: i + 1, title: String(t.title ?? "").slice(0, 300), lengthMs: Number.isFinite(t.lengthMs) ? Number(t.lengthMs) : null })).filter((t) => t.title);
+  } catch { /* se queda con la lista escrita a mano */ }
   const back = `/g/${slug}/pick`;
   await guarded(back, () =>
     cycles.chooseAlbum(db, user.id, cycleId, {
@@ -163,7 +174,7 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
       ytmUrl: s(f, "ytmUrl") || null,
       ytmConfirmed: f.get("ytmConfirmed") === "on",
       altLinks: [1, 2].map((i) => ({ label: s(f, `altLabel${i}`), url: s(f, `altUrl${i}`) })).filter((l) => l.url.trim()),
-      source: s(f, "mbid") ? "musicbrainz" : "manual",
+      source: s(f, "deezerId") ? "deezer" : s(f, "mbid") ? "musicbrainz" : "manual",
     }),
   );
   redirect(`/g/${slug}`);
@@ -240,4 +251,27 @@ export async function dismissNotificationsAction(slug: string) {
   const { user, ctx } = await requireGroup(slug);
   await (await getDb()).query(`UPDATE notifications SET read_at = now() WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL`, [user.id, ctx.groupId]);
   redirect(`/g/${slug}`);
+}
+
+// ---------- Oído (IA) ----------
+export async function oidoSummaryAction(slug: string, cycleId: string) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/ai?tab=sum&c=${cycleId}`;
+  const { summarize } = await import("@/lib/ai/oido");
+  await guarded(back, async () => summarize(await getDb(), user.id, cycleId));
+  redirect(back);
+}
+export async function oidoAskAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/ai?tab=chat`;
+  const { ask } = await import("@/lib/ai/oido");
+  await guarded(back, async () => ask(await getDb(), user.id, ctx.groupId, s(f, "q")));
+  redirect(back);
+}
+export async function oidoRecsAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/ai?tab=rec`;
+  const { recommend } = await import("@/lib/ai/oido");
+  await guarded(back, async () => recommend(await getDb(), user.id, ctx.groupId));
+  redirect(back);
 }

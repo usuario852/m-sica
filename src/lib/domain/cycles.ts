@@ -107,6 +107,40 @@ async function insertAlbum(t: Db, groupId: string, a: AlbumInput) {
 }
 
 /** Solo el recomendador de turno elige el álbum del ciclo (y el propietario puede corregir metadatos después). */
+/** Normaliza para comparar títulos y artistas: minúsculas, sin tildes, sin signos ni "the"/"los" iniciales. */
+export function normKey(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\(.*?\)|\[.*?\]/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/^(the|los|las|el|la) /, "")
+    .trim();
+}
+
+export const ARTIST_COOLDOWN = 8;
+
+export interface PastAlbum { titleKey: string; artistKey: string; ordinal: number; title: string; artist: string }
+
+export async function pastAlbums(db: Db, groupId: string): Promise<PastAlbum[]> {
+  const rows = await db.query<any>(
+    `SELECT a.title, a.artist, c.ordinal FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND a.is_fixture=false`,
+    [groupId],
+  );
+  return rows.map((r: any) => ({ title: r.title, artist: r.artist, ordinal: r.ordinal, titleKey: normKey(r.title), artistKey: normKey(r.artist) }));
+}
+
+/** Reglas del grupo: un álbum no se repite nunca; un artista no vuelve antes de 8 ciclos. Devuelve el motivo o null. */
+export function repeatReason(past: PastAlbum[], ordinal: number, title: string, artist: string): string | null {
+  const t = normKey(title), a = normKey(artist);
+  const same = past.find((p) => p.titleKey === t && p.artistKey === a);
+  if (same) return `Ya lo escucharon en el ciclo ${same.ordinal}.`;
+  const recent = past.filter((p) => p.artistKey === a && ordinal - p.ordinal < ARTIST_COOLDOWN && p.ordinal !== ordinal).sort((x, y) => y.ordinal - x.ordinal)[0];
+  if (recent) return `Escucharon a ${recent.artist} en el ciclo ${recent.ordinal}. Puede volver desde el ciclo ${recent.ordinal + ARTIST_COOLDOWN}.`;
+  return null;
+}
+
 export async function chooseAlbum(db: Db, userId: string, cycleId: string, album: AlbumInput) {
   return db.tx(async (t) => {
     const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
@@ -114,6 +148,8 @@ export async function chooseAlbum(db: Db, userId: string, cycleId: string, album
     await requireMember(t, userId, c[0].group_id);
     if (c[0].picker_id !== userId) throw forbidden("Este turno no te corresponde.");
     if (c[0].status !== "awaiting_album") throw invalid("Este ciclo ya tiene álbum. Pide al propietario que corrija los datos si hace falta.");
+    const why = repeatReason(await pastAlbums(t, c[0].group_id), c[0].ordinal, album.title, album.artist);
+    if (why) throw invalid(why);
     const id = await insertAlbum(t, c[0].group_id, album);
     await t.query(`UPDATE cycles SET album_id=$2, status='listening' WHERE id=$1`, [cycleId, id]);
     const members = await activeMemberIds(t, c[0].group_id);

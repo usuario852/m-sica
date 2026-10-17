@@ -10,7 +10,7 @@ export default function Countdown({ target }: { target: string }) {
   }, []);
   if (now === null) return <span className="count" aria-hidden="true">&nbsp;</span>;
   const ms = new Date(target).getTime() - now;
-  if (ms <= 0) return <span className="count" style={{ fontSize: "1rem" }}>Fecha objetivo superada; esperando reseñas/autorización</span>;
+  if (ms <= 0) return <span className="count">Tiempo cumplido</span>;
   const d = Math.floor(ms / 86_400_000);
   const h = Math.floor((ms % 86_400_000) / 3_600_000);
   const m = Math.floor((ms % 3_600_000) / 60_000);

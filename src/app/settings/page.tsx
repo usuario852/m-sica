@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { logoutAction, passwordAction, prefsAction } from "../actions";
+import { colorAction, logoutAction, passwordAction, prefsAction } from "../actions";
+import ColorPicker from "@/components/ColorPicker";
+import { getDb } from "@/lib/db";
+import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import { homeFor, requireUser } from "@/lib/session";
 
@@ -9,14 +12,22 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const q = await searchParams;
   const user = await requireUser();
   const home = await homeFor(user);
+  const taken = Object.fromEntries(await takenColors(await getDb(), user.id));
   return (
     <main className="main">
-      <div className="topbar">
-        <Link href={home} className="brand">← mus<b>i</b>ca</Link>
-      </div>
+      <Link href={home} className="link-more" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
+      </Link>
       <div className="stack" style={{ maxWidth: 560 }}>
-        <h1>Ajustes</h1>
+        <h1 className="display-m">Ajustes</h1>
         <Flash e={q.e} m={q.m} />
+        <form action={colorAction} className="stack">
+          <div>
+            <h2>Tu color</h2>
+            <p className="muted">Te sigue por toda la app. Si alguien de tu grupo ya lo tiene, sale bloqueado.</p>
+          </div>
+          <ColorPicker current={user.avatarColor} name={user.displayName} taken={taken} />
+        </form>
         <form action={prefsAction} className="card stack">
           <h2>Preferencias</h2>
           <div>
@@ -33,7 +44,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           </div>
           <div className="row">
             <input id="autoplay" name="autoplay" type="checkbox" defaultChecked={user.autoplayReveal} style={{ width: 22, height: 22 }} />
-            <label htmlFor="autoplay" style={{ margin: 0 }}>Avance automático en Four Perspectives</label>
+            <label htmlFor="autoplay" style={{ margin: 0 }}>Que la revelación avance sola</label>
           </div>
           <button className="btn" type="submit">Guardar</button>
         </form>

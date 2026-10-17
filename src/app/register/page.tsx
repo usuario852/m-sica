@@ -1,19 +1,14 @@
 import Link from "next/link";
 import { registerAction } from "../actions";
 import { Flash } from "@/components/ui";
+import AuthShell from "@/components/AuthShell";
 
 export const metadata = { title: "Crear cuenta" };
 
 export default async function Register({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const q = await searchParams;
   return (
-    <main className="auth">
-      <div className="card stack">
-        <div>
-          <p className="brand">mus<b>i</b>ca</p>
-          <h1 style={{ fontSize: "1.8rem", marginTop: 8 }}>Crear cuenta</h1>
-          <p className="muted small" style={{ marginTop: 8 }}>Solo usuario y contraseña, sin correo.</p>
-        </div>
+    <AuthShell title="Crear cuenta" lead="Solo usuario y contraseña, sin correo.">
         <Flash e={q.e} />
         <form action={registerAction} className="stack">
           <div>
@@ -30,10 +25,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
             <input id="password" name="password" type="password" minLength={8} autoComplete="new-password" required />
             <p className="hint">Mínimo 8 caracteres.</p>
           </div>
-          <button className="btn" type="submit">Crear cuenta</button>
+          <button className="btn big" type="submit">Crear cuenta</button>
         </form>
         <p className="small muted">¿Ya tienes cuenta? <Link href="/login">Entrar</Link></p>
-      </div>
-    </main>
+    </AuthShell>
   );
 }

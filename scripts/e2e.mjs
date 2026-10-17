@@ -53,14 +53,13 @@ ok("reveal del ciclo abierto redirige y no filtra", !(await dani.content()).incl
 const r2 = await dani.goto(`${BASE}/g/${slug}/archive/${dbIds.openCycle}`);
 ok("detalle de archivo del ciclo abierto no entrega reseñas", !(await dani.content()).includes(SECRET));
 await dani.goto(`${BASE}/g/${slug}`);
-ok("miembro no propietario no ve el panel del propietario", (await dani.locator("text=Panel del propietario").count()) === 0);
+ok("miembro no propietario no ve el panel del propietario", (await dani.locator("text=Tú decides cuándo se revela").count()) === 0);
 
 // 3) Dani y Caro entregan; Ana ve el panel y revela
 await dani.goto(`${BASE}/g/${slug}/review`);
 await dani.check("#listened");
 await dani.fill("#body", "Reseña de Dani, directa y sincera sobre el disco.");
-await dani.check("#r6 + label, #r6", { force: true }).catch(() => {});
-await dani.locator('label[for="r6"]').click();
+await dani.locator("#rating-range").fill("6.5");
 await dani.click('button[value="submit"]');
 await dani.waitForURL(/m=/);
 const caroCtx = await newCtx(390, 844);
@@ -68,15 +67,15 @@ const caro = await login(caroCtx, "demo_caro");
 await caro.goto(`${BASE}/g/${slug}/review`);
 await caro.check("#listened");
 await caro.fill("#body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
-await caro.locator('label[for="r8"]').click();
+await caro.locator("#rating-range").fill("8");
 await caro.click('button[value="submit"]');
 await caro.waitForURL(/m=/);
 await ana.goto(`${BASE}/g/${slug}`);
-ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar Four Perspectives")').count()) === 1);
+ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las cuatro perspectivas")').count()) === 1);
 await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
 await caro.goto(`${BASE}/g/${slug}`);
 ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
-await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar Four Perspectives")')]);
+await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las cuatro perspectivas")')]);
 await ana.waitForTimeout(800);
 await ana.screenshot({ path: "shots/m-fp-0-open.png" });
 const names = [];
@@ -85,10 +84,10 @@ for (let i = 1; i <= 7; i++) {
   await ana.waitForTimeout(650);
   if ([1, 2, 5, 6, 7].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
 }
-const finalText = await ana.locator(".fp").innerText();
-ok("Four Perspectives llega al cierre con media y botón de compartir", /Compartir por WhatsApp/.test(finalText) && /\/10/.test(finalText));
+const finalText = await ana.locator(".fp2").innerText();
+ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar al grupo de WhatsApp/.test(finalText) && /Media/.test(finalText));
 await ana.keyboard.press("ArrowLeft");
-ok("retroceso manual funciona", (await ana.locator(".fp-inner").innerText()).length > 0);
+ok("retroceso manual funciona", (await ana.locator(".fp2-inner").innerText()).length > 0);
 
 // 4) Tras revelar, el contenido sí está en el detalle
 const after = await newCtx(390, 844).then((c) => login(c, "demo_dani"));
@@ -147,8 +146,8 @@ await small.waitForTimeout(500);
 ok("360x800 revelación sin scroll horizontal", await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 for (let i = 1; i <= 3; i++) { await small.keyboard.press("ArrowRight"); await small.waitForTimeout(550); }
 await small.screenshot({ path: "shots/m360-fp-3.png" });
-const colors = await small.evaluate(() => { const el = document.querySelector(".fp-card"); const root = document.querySelector(".fp"); return el && root ? [getComputedStyle(el).backgroundColor, getComputedStyle(el).color, getComputedStyle(root).backgroundColor] : null; });
-ok("la carta de la perspectiva existe", !!colors, JSON.stringify(colors));
+const colors = await small.evaluate(() => { const el = document.querySelector(".fp2-score"); const w = document.querySelector(".fp2-wipe"); return el && w ? [getComputedStyle(el).color, getComputedStyle(w).backgroundColor] : null; });
+ok("la nota de la persona sale sobre su color", !!colors, JSON.stringify(colors));
 
 
 // 7) Elegir álbum (Dani es quien elige en el ciclo siguiente)
@@ -160,9 +159,10 @@ await pick.screenshot({ path: "shots/m360-pick.png" });
 ok("360x800 elegir álbum sin scroll horizontal", await pick.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 const tinyPick = await pick.evaluate(() => [...document.querySelectorAll("a[href], button, input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select, summary")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.h < 44));
 ok("elegir álbum: objetivos táctiles >= 44 px", tinyPick.length === 0, tinyPick.map((x) => `${x.t}(${x.w}x${x.h})`).join(", "));
+await pick.locator("summary:has-text('Escribirlo a mano')").click();
 await pick.fill("#title", "Álbum de prueba");
 await pick.fill("#artist", "Artista de prueba (ficticio)");
-await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("button:has-text('Confirmar álbum de la semana')")]);
+await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("form[aria-label='Datos del álbum a mano'] button:has-text('Proponer para el sábado')")]);
 ok("confirmar álbum manualmente vuelve al inicio con el álbum elegido", (await pick.content()).includes("Álbum de prueba"));
 
 await browser.close();

@@ -14,12 +14,12 @@ export interface AiConfig {
 export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
-    monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 5),
+    monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 10),
     safety: 0.95,
     dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 0.25),
-    priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 0.1),
-    priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 0.5),
-    model: env.AI_MODEL || "gpt-6-luna",
+    priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 0.2),
+    priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 1.2),
+    model: env.AI_MODEL || "gpt-5.6-luna",
   };
 }
 

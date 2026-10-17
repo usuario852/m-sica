@@ -38,21 +38,21 @@ describe("ciclo y rotación", () => {
 });
 
 describe("reseñas", () => {
-  it("nota entera 1..10, texto y escucha obligatorios; edición permitida antes de revelar", async () => {
+  it("nota 1..10 en medios puntos, texto y escucha obligatorios; edición permitida antes de revelar", async () => {
     const { db, ids, cycle } = await setup();
     await withAlbum(db, cycle.id, ids[0]);
     const u = ids[1];
     await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 7 })).rejects.toThrow(/escuchaste/);
     await setListened(db, u, cycle.id, true);
-    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 0 })).rejects.toThrow(/entero/);
-    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 11 })).rejects.toThrow(/entero/);
-    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 7.5 })).rejects.toThrow(/entero/);
+    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 0 })).rejects.toThrow(/medio punto/);
+    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 11 })).rejects.toThrow(/medio punto/);
+    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 7.3 })).rejects.toThrow(/medio punto/);
     await expect(submitReview(db, u, cycle.id, { body: "   ", rating: 7 })).rejects.toThrow(/obligatoria/);
     await expect(submitReview(db, u, cycle.id, { body: "texto", rating: null })).rejects.toThrow(/obligatoria/);
     await submitReview(db, u, cycle.id, { body: "mi reseña original", rating: 7 });
-    await submitReview(db, u, cycle.id, { body: "mi reseña editada", rating: 8 });
+    await submitReview(db, u, cycle.id, { body: "mi reseña editada", rating: "8.5" });
     const mine = await getMyReview(db, u, cycle.id);
-    expect(mine).toMatchObject({ body: "mi reseña editada", rating: 8, submitted: true });
+    expect(mine).toMatchObject({ body: "mi reseña editada", rating: 8.5, submitted: true });
     const revs = await db.query(`SELECT 1 FROM review_revisions WHERE cycle_id=$1 AND user_id=$2`, [cycle.id, u]);
     expect(revs.length).toBeGreaterThanOrEqual(2);
   });
