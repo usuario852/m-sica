@@ -8,7 +8,10 @@ import { reviewAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import QuotePicker from "@/components/QuotePicker";
 import ScorePicker from "@/components/ScorePicker";
-import { screenVars } from "@/lib/albumTheme";
+import TopPicker from "@/components/TopPicker";
+import { fixText } from "@/lib/text";
+import { screenVars, screenColor } from "@/lib/albumTheme";
+import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 
@@ -23,8 +26,10 @@ export default async function Review({ params, searchParams }: { params: Promise
   if (cycle.status !== "listening") redirect(`/g/${slug}`);
   const album = (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0];
   const mine = await getMyReview(db, user.id, cycle.id);
+  const tracks: string[] = Array.isArray(album.tracklist) ? album.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
   return (
     <div className="ground ground-page grain" style={{ ...screenVars(album.palette, user.avatarColor), ["--me" as string]: user.avatarColor, ["--on-me" as string]: inkOn(user.avatarColor) }}>
+      <ScreenTint color={screenColor(album.palette, user.avatarColor)} />
       <main className="main stack" style={{ maxWidth: 720, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
         <Link className="link-more" href={`/g/${slug}`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
@@ -39,15 +44,7 @@ export default async function Review({ params, searchParams }: { params: Promise
         <Flash e={q.e} m={q.m} />
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
           <ScorePicker initial={mine.rating} />
-          {Array.isArray(album.tracklist) && album.tracklist.length > 0 && (
-            <div>
-              <label htmlFor="favTrack" style={{ fontSize: "1.1rem", fontWeight: 700 }}>Tu tema favorito (opcional)</label>
-              <select id="favTrack" name="favTrack" defaultValue={mine.favTrack ?? ""} className="fav-select">
-                <option value="">Sin elegir</option>
-                {album.tracklist.map((t: any) => <option key={t.n} value={t.title}>{t.n}. {t.title}</option>)}
-              </select>
-            </div>
-          )}
+          {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} />
           <label className="toggle" style={{ alignSelf: "flex-start", margin: 0 }}>
             <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} />

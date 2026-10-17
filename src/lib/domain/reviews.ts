@@ -7,6 +7,7 @@ export interface MyReview {
   rating: number | null;
   quote: string | null;
   favTrack: string | null;
+  top: string[];
   submitted: boolean;
   listened: boolean;
 }
@@ -38,6 +39,20 @@ function parseRating(r: unknown): number | null {
   return n;
 }
 
+/** Top de canciones: lista ordenada de títulos (sin repetir, máx. 20, cada uno hasta 200 caracteres). */
+export function parseTop(v: unknown): string[] {
+  let arr: unknown = v;
+  if (typeof v === "string") { try { arr = JSON.parse(v || "[]"); } catch { arr = []; } }
+  if (!Array.isArray(arr)) return [];
+  const out: string[] = [];
+  for (const x of arr) {
+    const t = String(x ?? "").trim().slice(0, 200);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 /** La frase destacada debe ser un fragmento literal de la propia reseña; si no lo es, se rechaza (nunca se inventa). */
 function validateQuote(body: string, quote: string | null | undefined): string | null {
   const q = quote?.trim();
@@ -47,13 +62,14 @@ function validateQuote(body: string, quote: string | null | undefined): string |
   return q;
 }
 
-async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }, submit: boolean) {
+async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }, submit: boolean) {
   await openListeningCycle(t, cycleId, userId);
   const body = input.body ?? "";
   if (body.length > 8000) throw invalid("La reseña es demasiado larga (máx. 8,000 caracteres).");
   const rating = parseRating(input.rating);
   const quote = validateQuote(body, input.quote);
-  const fav = (input.favTrack ?? "").trim().slice(0, 200) || null;
+  const top = parseTop(input.top);
+  const fav = top[0] ?? ((input.favTrack ?? "").trim().slice(0, 200) || null);
   const existing = await t.query<any>(`SELECT * FROM reviews WHERE cycle_id=$1 AND user_id=$2 FOR UPDATE`, [cycleId, userId]);
   const wasSubmitted = !!existing[0]?.submitted_at;
   if (submit || wasSubmitted) {
@@ -64,13 +80,13 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   }
   if (existing[0]) {
     await t.query(
-      `UPDATE reviews SET body=$3, rating=$4, quote=$5, fav_track=$7, updated_at=now(), submitted_at = CASE WHEN $6::boolean THEN COALESCE(submitted_at, now()) ELSE submitted_at END WHERE cycle_id=$1 AND user_id=$2`,
-      [cycleId, userId, body, rating, quote, submit, fav],
+      `UPDATE reviews SET body=$3, rating=$4, quote=$5, fav_track=$7, top=$8, updated_at=now(), submitted_at = CASE WHEN $6::boolean THEN COALESCE(submitted_at, now()) ELSE submitted_at END WHERE cycle_id=$1 AND user_id=$2`,
+      [cycleId, userId, body, rating, quote, submit, fav, JSON.stringify(top)],
     );
   } else {
     await t.query(
-      `INSERT INTO reviews (cycle_id,user_id,body,rating,quote,submitted_at,fav_track) VALUES ($1,$2,$3,$4,$5, CASE WHEN $6::boolean THEN now() END, $7)`,
-      [cycleId, userId, body, rating, quote, submit, fav],
+      `INSERT INTO reviews (cycle_id,user_id,body,rating,quote,submitted_at,fav_track,top) VALUES ($1,$2,$3,$4,$5, CASE WHEN $6::boolean THEN now() END, $7, $8)`,
+      [cycleId, userId, body, rating, quote, submit, fav, JSON.stringify(top)],
     );
   }
   if (!existing[0] || existing[0].body !== body || Number(existing[0].rating) !== rating) {
@@ -79,10 +95,10 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   return { submitted: submit || wasSubmitted };
 }
 
-export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }) =>
+export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }) =>
   db.tx((t) => saveInternal(t, cycleId, userId, input, false));
 
-export const submitReview = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null }) =>
+export const submitReview = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }) =>
   db.tx(async (t) => {
     const r = await saveInternal(t, cycleId, userId, input, true);
     const c = await t.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
@@ -95,13 +111,14 @@ export async function getMyReview(db: Db, userId: string, cycleId: string): Prom
   const c = await db.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
   if (!c[0]) throw notFound();
   await requireMember(db, userId, c[0].group_id);
-  const r = await db.query<any>(`SELECT body, rating, quote, fav_track, submitted_at FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
+  const r = await db.query<any>(`SELECT body, rating, quote, fav_track, top, submitted_at FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
   const l = await db.query<{ listened: boolean }>(`SELECT listened FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
   return {
     body: r[0]?.body ?? "",
     rating: r[0]?.rating == null ? null : Number(r[0].rating),
     quote: r[0]?.quote ?? null,
     favTrack: r[0]?.fav_track ?? null,
+    top: Array.isArray(r[0]?.top) ? r[0].top : [],
     submitted: !!r[0]?.submitted_at,
     listened: !!l[0]?.listened,
   };
@@ -149,4 +166,31 @@ export async function addReevaluation(db: Db, userId: string, cycleId: string, r
   const rating = parseRating(ratingRaw);
   if (rating === null) throw invalid("Indica una nota del 1 al 10.");
   await db.query(`INSERT INTO reevaluations (cycle_id,user_id,rating,note) VALUES ($1,$2,$3,$4)`, [cycleId, userId, rating, note.trim().slice(0, 1000) || null]);
+}
+
+/**
+ * Reseña después de la revelación: para quien no alcanzó a entregar (o se unió después).
+ * Queda marcada como tardía; no cambia la revelación ya hecha, pero entra al archivo y a las notas.
+ */
+export async function submitLateReview(db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; top?: unknown }) {
+  return db.tx(async (t) => {
+    const c = await t.query<{ group_id: string; status: string }>(`SELECT group_id, status FROM cycles WHERE id=$1`, [cycleId]);
+    if (!c[0]) throw notFound();
+    await requireMember(t, userId, c[0].group_id);
+    if (c[0].status !== "revealed") throw invalid("Este ciclo todavía no se reveló; usa la reseña normal.");
+    const ex = await t.query<any>(`SELECT submitted_at FROM reviews WHERE cycle_id=$1 AND user_id=$2 FOR UPDATE`, [cycleId, userId]);
+    if (ex[0]?.submitted_at) throw invalid("Ya tienes una reseña de este disco.");
+    const rating = parseRating(input.rating);
+    if (rating === null) throw invalid("La nota es obligatoria: del 1 al 10.");
+    const body = (input.body ?? "").trim();
+    if (!body) throw invalid("La reseña es obligatoria.");
+    if (body.length > 8000) throw invalid("La reseña es demasiado larga (máx. 8,000 caracteres).");
+    const top = parseTop(input.top);
+    await t.query(
+      `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,late) VALUES ($1,$2,$3,$4,now(),$5,$6,true)
+       ON CONFLICT (cycle_id,user_id) DO UPDATE SET body=$3, rating=$4, submitted_at=now(), fav_track=$5, top=$6, late=true, updated_at=now()`,
+      [cycleId, userId, body, rating, top[0] ?? null, JSON.stringify(top)],
+    );
+    await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at) VALUES ($1,$2,true,now()) ON CONFLICT (cycle_id,user_id) DO UPDATE SET listened=true`, [cycleId, userId]);
+  });
 }

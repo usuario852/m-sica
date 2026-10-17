@@ -6,6 +6,7 @@ import { requireMember } from "../domain/groups";
 import { getRevealedReviews, getRevealPayload } from "../domain/reveal";
 import { ensureOpenCycle, pastAlbums, repeatReason } from "../domain/cycles";
 import { searchAlbums } from "../music/deezer";
+import { plain } from "../text";
 
 /**
  * Oído: la IA del grupo (ChatGPT por la API de OpenAI; la clave solo vive en OPENAI_API_KEY del servidor).
@@ -48,7 +49,7 @@ async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c
   }
 }
 
-const VOICE = "Eres Oído, el asistente de un club privado de cuatro amigos en Lima que escucha un álbum por semana y lo puntúa del 1 al 10. Hablas en español de Perú, directo y con humor ligero, sin exagerar ni vender. Nunca inventas datos: si algo no está en lo que te doy, dices que no lo sabes.";
+const VOICE = "Escribe en texto plano, sin markdown ni asteriscos. Eres Oído, el asistente de un club privado de cuatro amigos en Lima que escucha un álbum por semana y lo puntúa del 1 al 10. Hablas en español de Perú, directo y con humor ligero, sin exagerar ni vender. Nunca inventas datos: si algo no está en lo que te doy, dices que no lo sabes.";
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -82,7 +83,7 @@ export async function summarize(db: Db, userId: string, cycleId: string): Promis
     })
     .filter(Boolean)
     .slice(0, 3);
-  const result: SummaryOut = { text: String(out.summary ?? "").slice(0, 900), cites, createdAt: new Date().toISOString() };
+  const result: SummaryOut = { text: plain(String(out.summary ?? "")).slice(0, 900), cites, createdAt: new Date().toISOString() };
   if (!result.text) throw new DomainError("AI_FAIL", "Oído no pudo resumir esta vez.");
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`sum:${cycleId}`, g[0].group_id, JSON.stringify(result)]);
   return result;

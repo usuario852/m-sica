@@ -52,7 +52,10 @@ export async function ensureOpenCycle(db: Db, groupId: string, now = new Date())
     const ordinal = last[0].ordinal + 1;
     const members = await activeMemberIds(t, groupId);
     if (members.length === 0) throw invalid("El grupo no tiene miembros activos.");
-    const picker = members[(ordinal - 1) % members.length];
+    // El turno sigue al de quien trajo el último disco, en el orden del grupo (el líder puede reordenarlo).
+    const prev = await t.query<{ picker_id: string }>(`SELECT picker_id FROM cycles WHERE group_id=$1 ORDER BY ordinal DESC LIMIT 1`, [groupId]);
+    const pi = prev[0] ? members.indexOf(prev[0].picker_id) : -1;
+    const picker = pi >= 0 ? members[(pi + 1) % members.length] : members[(ordinal - 1) % members.length];
     const anchor = new Date(g[0].anchor_at);
     const target = boundaryAtLeast(anchor, g[0].cycle_days, new Date(now.getTime() + 3 * 86_400_000));
     const r = await t.query<CycleRow>(

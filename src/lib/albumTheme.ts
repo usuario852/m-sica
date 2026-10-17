@@ -66,3 +66,8 @@ export function screenVars(palette: string[] | null | undefined, fallbackColor: 
   const soft = g.ink === "#ffffff" ? "rgba(255,255,255,.14)" : "rgba(21,17,15,.12)";
   return { "--p": g.bg, "--p2": g.bg2, "--on-p": g.ink, "--p-line": g.ink, "--p-soft": soft, "--acc": g.accent, "--on-acc": g.onAccent } as CSSProperties;
 }
+
+/** Color base de la pantalla (para pintar el fondo del documento y la barra del sistema). */
+export function screenColor(palette: string[] | null | undefined, fallbackColor: string | null | undefined): string {
+  return albumGround(palette)?.bg ?? (fallbackColor && /^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : "#17151c");
+}

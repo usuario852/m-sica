@@ -9,7 +9,8 @@ import { Cover, Flash } from "@/components/ui";
 import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
 import Disc, { type Slice } from "@/components/Disc";
-import { screenVars } from "@/lib/albumTheme";
+import { screenVars, screenColor } from "@/lib/albumTheme";
+import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
@@ -63,6 +64,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
 
   return (
     <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
+      <ScreenTint color={screenColor(album?.palette, picker.avatar_color)} />
       <main className="main stack" style={{ gap: 0 }}>
         <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} extra={<span className="pill" style={{ background: picker.avatar_color, color: inkOn(picker.avatar_color) }}>semana de {isPicker ? "ti" : picker.display_name}</span>} />
         <div style={{ marginTop: 12 }}><Flash e={q.e} m={q.m} /></div>
@@ -78,11 +80,15 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 )}
               </div>
             </div>
-            <div className="sleeve">
-              {album ? <Cover url={album.cover_url} title={album.title} priority /> : (
+            {album ? (
+              <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Ficha de ${album.title}`}>
+                <Cover url={album.cover_url} title={album.title} priority />
+              </Link>
+            ) : (
+              <div className="sleeve">
                 <div className="cover-ph" style={{ aspectRatio: "1", height: "100%", border: 0, background: "var(--p-soft)", color: "var(--fg)" }}><span>{isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`}</span></div>
-              )}
-            </div>
+              </div>
+            )}
             {progress && <span className="count-badge">{progress.submitted} de {progress.total}</span>}
           </div>
 

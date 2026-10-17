@@ -6,6 +6,7 @@ import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import AlbumSearch from "@/components/AlbumSearch";
+import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
 import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
 import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
@@ -31,6 +32,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
   const choose = chooseAlbumAction.bind(null, slug, cycle.id);
   return (
     <div className="ground ground-page grain" style={personVars(user.avatarColor)}>
+      <ScreenTint color={user.avatarColor} />
     <main className="main">
       <div className="stack" style={{ maxWidth: 760, paddingTop: "env(safe-area-inset-top)" }}>
         <div className="row" style={{ justifyContent: "space-between" }}>

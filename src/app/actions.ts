@@ -207,7 +207,7 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   const intent = s(f, "intent");
   await guarded(back, async () => {
     await reviews.setListened(db, user.id, cycleId, f.get("listened") === "on");
-    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null, favTrack: s(f, "favTrack") || null };
+    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null, favTrack: s(f, "favTrack") || null, top: s(f, "top") || "[]" };
     if (intent === "submit") await reviews.submitReview(db, user.id, cycleId, input);
     else await reviews.saveDraft(db, user.id, cycleId, input);
   });
@@ -299,4 +299,10 @@ export async function albumStoryAction(slug: string, albumId: string) {
   const { albumStory } = await import("@/lib/ai/oido");
   await guarded(back, async () => albumStory(await getDb(), user.id, albumId));
   redirect(back + "#historia");
+}
+export async function lateReviewAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => reviews.submitLateReview(await getDb(), user.id, cycleId, { body: s(f, "body"), rating: s(f, "rating") || null, top: s(f, "top") || "[]" }));
+  redirect(withMsg(back, "m", "Listo, tu reseña ya está con las demás."));
 }

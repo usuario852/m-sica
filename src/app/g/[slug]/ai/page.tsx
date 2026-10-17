@@ -5,6 +5,9 @@ import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { chatHistory, getRecs, getSummary } from "@/lib/ai/oido";
 import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
+import ScreenTint from "@/components/ScreenTint";
+import SafeImg from "@/components/SafeImg";
+import { plain } from "@/lib/text";
 import PendingButton from "@/components/PendingButton";
 import { oidoAskAction, oidoRecsAction, oidoSummaryAction } from "@/app/actions";
 import WhoWrote from "@/components/WhoWrote";
@@ -45,6 +48,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
 
   return (
     <div className="ground-page oido">
+      <ScreenTint color="#141219" />
       <div className="oido-glow" aria-hidden="true" />
       <main className="main stack" style={{ maxWidth: 720 }}>
         <TopBar slug={slug} me={{ name: user.displayName, color: user.avatarColor }} />
@@ -118,12 +122,12 @@ export default async function AiPage({ params, searchParams }: { params: Promise
               </div>
             )}
             <div className="row" style={{ flexWrap: "nowrap" }}>
-              {cur.cover_url /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={cur.cover_url} alt="" width={64} height={64} style={{ borderRadius: 14, objectFit: "cover", width: 64, height: 64 }} referrerPolicy="no-referrer" /> : null}
+              {cur.cover_url ? <SafeImg src={cur.cover_url} size={64} /> : null}
               <div><p style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "-0.02em" }}>{cur.title}</p><p className="small muted">{cur.artist}, ciclo {cur.ordinal}</p></div>
             </div>
             {summary ? (
               <>
-                <p className="oido-text rise">{summary.text}</p>
+                <p className="oido-text rise">{plain(summary.text)}</p>
                 {summary.cites.length > 0 && (
                   <div className="stack-s">
                     <p className="small muted" style={{ fontWeight: 700 }}>Citas textuales</p>

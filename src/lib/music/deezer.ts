@@ -1,5 +1,6 @@
 import "server-only";
 import { getDb } from "../db";
+import { fixText } from "../text";
 
 /**
  * Deezer (API pública, sin clave): búsqueda rápida, portadas grandes y muestras de 30 s.
@@ -24,7 +25,7 @@ async function dz<T>(path: string, ttl: number): Promise<T> {
 }
 
 export interface DzHit { id: number; title: string; artist: string; cover: string | null; tracks: number | null; type: string }
-export interface DzTrack { n: number; title: string; lengthMs: number | null; preview: string | null }
+export interface DzTrack { n: number; title: string; lengthMs: number | null; preview: string | null; id?: number }
 export interface DzAlbum {
   id: number; title: string; artist: string; cover: string | null; releaseDate: string | null; label: string | null;
   genres: string[]; tracks: DzTrack[]; durationMin: number | null; type: string; link: string;
@@ -38,8 +39,8 @@ export async function searchAlbums(query: string): Promise<DzHit[]> {
   const r = await dz<any>(`/search/album?q=${encodeURIComponent(q)}&limit=12`, TTL_SEARCH);
   return (r.data ?? []).map((a: any) => ({
     id: a.id,
-    title: a.title,
-    artist: a.artist?.name ?? "",
+    title: fixText(a.title),
+    artist: fixText(a.artist?.name ?? ""),
     cover: a.cover_xl ?? a.cover_big ?? null,
     tracks: typeof a.nb_tracks === "number" ? a.nb_tracks : null,
     type: TYPE[a.record_type] ?? "Álbum",
@@ -51,14 +52,16 @@ export async function getAlbum(id: number | string): Promise<DzAlbum> {
   const a = await dz<any>(`/album/${id}`, TTL_ALBUM);
   const tracks: DzTrack[] = (a.tracks?.data ?? []).map((t: any, i: number) => ({
     n: i + 1,
-    title: t.title,
+    title: fixText(t.title),
     lengthMs: typeof t.duration === "number" ? t.duration * 1000 : null,
-    preview: typeof t.preview === "string" && t.preview.startsWith("https://") ? t.preview : null,
+    // El enlace de Deezer vence: se pide fresco al tocar, vía /api/music/preview (redirección).
+    preview: typeof t.preview === "string" && t.preview.startsWith("https://") && typeof t.id === "number" ? `/api/music/preview?track=${t.id}` : null,
+    id: typeof t.id === "number" ? t.id : undefined,
   }));
   return {
     id: a.id,
-    title: a.title,
-    artist: a.artist?.name ?? "",
+    title: fixText(a.title),
+    artist: fixText(a.artist?.name ?? ""),
     cover: a.cover_xl ?? a.cover_big ?? null,
     releaseDate: a.release_date ?? null,
     label: a.label ?? null,

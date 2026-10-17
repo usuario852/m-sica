@@ -5,9 +5,13 @@ import { requireGroup } from "@/lib/session";
 import { getRevealPayload, getRevealedReviews } from "@/lib/domain/reveal";
 import { DomainError } from "@/lib/domain/errors";
 import { Cover, Flash } from "@/components/ui";
-import { screenVars } from "@/lib/albumTheme";
+import { screenVars, screenColor } from "@/lib/albumTheme";
+import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, commentAction, reactAction } from "@/app/actions";
+import { addReevaluationAction, commentAction, lateReviewAction, reactAction } from "@/app/actions";
+import ScorePicker from "@/components/ScorePicker";
+import TopPicker from "@/components/TopPicker";
+import { fixText } from "@/lib/text";
 
 export const metadata = { title: "Álbum revelado" };
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
@@ -30,10 +34,14 @@ export default async function Detail({ params, searchParams }: { params: Promise
     if (e instanceof DomainError) redirect(`/g/${slug}?e=${encodeURIComponent("Ese álbum aún no se reveló.")}`);
     throw e;
   }
+  const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
+  const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
+  const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
   const pk = payload.picker;
   return (
     <div className="ground ground-page grain" style={screenVars(payload.album.palette, pk?.color ?? "#3A5BFF")}>
+      <ScreenTint color={screenColor(payload.album.palette, pk?.color ?? "#3A5BFF")} />
       <main className="main stack" style={{ maxWidth: 820, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
         <Link className="link-more" href={`/g/${slug}/archive`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Archivo
@@ -64,7 +72,10 @@ export default async function Detail({ params, searchParams }: { params: Promise
                   <strong style={{ fontSize: "1.2rem" }}>{r.display_name}</strong>
                   <span className="big-num" style={{ fontSize: "3rem" }}>{fmt(Number(r.rating))}</span>
                 </div>
-                {r.fav_track && <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p>}
+                {Array.isArray(r.top) && r.top.length > 0 ? (
+                  <ol className="mini-top">{r.top.map((t: string, i: number) => <li key={t}><b>{i + 1}</b> {t}</li>)}</ol>
+                ) : r.fav_track ? <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p> : null}
+                {r.late && <p className="small" style={{ fontWeight: 700 }}>Llegó después de la revelación</p>}
                 <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
                 <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
                   {REACTIONS.map(([val, label]) => {
@@ -81,6 +92,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
             ))}
           </div>
         </section>
+
+        {!mineDone && (
+          <section className="panel stack" aria-labelledby="late-h">
+            <h2 id="late-h">Te faltó tu reseña</h2>
+            <p className="small">Puedes dejarla ahora: entra al archivo y a las notas con las demás, marcada como llegada después.</p>
+            <form action={lateReviewAction.bind(null, slug, cycleId)} className="stack">
+              <ScorePicker initial={null} />
+              {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}
+              <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Qué te dejó</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
+              <button className="btn big" type="submit">Agregar mi reseña</button>
+            </form>
+          </section>
+        )}
 
         <section className="panel stack" aria-labelledby="reev">
           <h2 id="reev">¿Te suena distinto ahora?</h2>

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c0d10" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f7" }] };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, minimumScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c0d10" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f7" }] };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();

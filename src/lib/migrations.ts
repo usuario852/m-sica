@@ -268,4 +268,13 @@ ALTER TABLE albums ADD COLUMN IF NOT EXISTS deezer_id text;
 -- split
 ALTER TABLE reviews ADD COLUMN IF NOT EXISTS fav_track text`,
   },
+  {
+    id: "005_top",
+    sql: `
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS top jsonb NOT NULL DEFAULT '[]'::jsonb;
+-- split
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS late boolean NOT NULL DEFAULT false;
+-- split
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS imported boolean NOT NULL DEFAULT false`,
+  },
 ];

@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { Cover, Flash } from "@/components/ui";
-import { screenVars } from "@/lib/albumTheme";
+import { screenVars, screenColor } from "@/lib/albumTheme";
+import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
 import { albumStoryAction, updateAlbumLinkAction } from "@/app/actions";
 import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
@@ -38,6 +39,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const minutes = tracks.reduce((acc, t) => acc + (t.lengthMs ?? 0), 0) / 60000;
   return (
     <div className="ground ground-page grain" style={screenVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
+      <ScreenTint color={screenColor(a.palette, pk?.avatar_color ?? "#3A5BFF")} />
     <main className="main">
       <div className="stack" style={{ maxWidth: 820, paddingTop: "env(safe-area-inset-top)" }}>
         <Link className="link-more" href={`/g/${slug}`}>

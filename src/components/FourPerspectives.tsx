@@ -104,6 +104,11 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   const tap = (n: number) => { if (swiped.current) { swiped.current = false; return; } manual(n); };
   const empty = ["#ffffff", "#f4f4f2"].includes(g.on.toLowerCase()) ? "rgba(255,255,255,.16)" : "rgba(21,17,15,.16)";
   const top = [...people].sort((a, b) => b.rating - a.rating)[0];
+  const groupTop = useMemo(() => {
+    const sc = new Map<string, { points: number; votes: number }>();
+    for (const p of payload.perspectives) p.top.forEach((t, i) => { const e = sc.get(t) ?? { points: 0, votes: 0 }; e.points += p.top.length - i; e.votes += 1; sc.set(t, e); });
+    return [...sc.entries()].map(([title, e]) => ({ title, ...e })).sort((a, b) => b.points - a.points || b.votes - a.votes).slice(0, 3);
+  }, [payload.perspectives]);
   const low = [...people].sort((a, b) => a.rating - b.rating)[0];
 
   return (
@@ -147,7 +152,9 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
             <div className="fp2-person">
               <p className="fp2-name">{person.name}</p>
               <p className="fp2-score big-num" aria-label={`Nota ${fmt(person.rating)} de 10`} style={{ fontSize: Number.isInteger(person.rating) ? undefined : "clamp(9rem, 56vw, 15rem)" }}>{fmt(person.rating)}</p>
-              {person.favTrack && <p className="fp2-fav">Su tema: <strong>{person.favTrack}</strong></p>}
+              {person.top.length > 0 ? (
+                <ol className="fp2-top" aria-label={`Top de ${person.name}`}>{person.top.slice(0, 5).map((t, i) => <li key={t}><b>{i + 1}</b>{t}</li>)}</ol>
+              ) : person.favTrack ? <p className="fp2-fav">Su tema: <strong>{person.favTrack}</strong></p> : null}
               {person.quote ? <blockquote className="fp2-quote">“{person.quote}”</blockquote> : <p className="fp2-quote" style={{ opacity: 0.85 }}>No dejó frase. Su reseña completa está al final.</p>}
             </div>
           )}
@@ -165,6 +172,12 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
                   </div>
                 ))}
               </div>
+              {groupTop.length > 0 && (
+                <div className="fp2-gtop">
+                  <p style={{ fontWeight: 800 }}>El top del grupo</p>
+                  <ol>{groupTop.map((t, i) => <li key={t.title}><b>{i + 1}</b>{t.title}<span className="small"> {t.votes} de {people.length}</span></li>)}</ol>
+                </div>
+              )}
               {people.length >= 2 && top.rating !== low.rating && <p style={{ fontWeight: 600 }}>La más alta fue de {top.name}; la más baja, de {low.name}.</p>}
               {payload.abstained.length > 0 && <p className="small">Sin reseña, con permiso del propietario: {payload.abstained.map((a) => a.name).join(", ")}.</p>}
               {aiSummary}

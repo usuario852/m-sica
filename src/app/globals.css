@@ -563,3 +563,27 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .who-opt:active { transform: scale(0.97); }
 .who-opt.ok { background: #17a864; border-color: #17a864; color: #15110f; }
 .who-opt.bad { background: #d42a42; border-color: #d42a42; color: #fff; }
+
+/* sin "página blanca" al arrastrar más allá del borde; sin brillos en el vinilo */
+html, body { overscroll-behavior-y: none; overflow-x: hidden; }
+.vinyl > div::before, .sleeve::after { display: none; }
+a.sleeve { display: block; text-decoration: none; }
+a.sleeve:active { transform: scale(0.98); }
+.toppick { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.toppick-chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.toppick-chosen li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 18px; background: var(--fg); color: var(--p, var(--bg)); animation: rise 250ms both; }
+.toppick-rank { font-weight: 800; font-size: 1.4rem; letter-spacing: -0.04em; min-width: 26px; }
+.toppick-mini { width: 44px; height: 44px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--p, var(--bg)) 18%, transparent); color: inherit; display: grid; place-items: center; cursor: pointer; flex: none; }
+.toppick-mini[disabled] { opacity: 0.35; }
+.toppick-all { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.toppick-track { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 16px; border: 1.5px solid color-mix(in srgb, var(--fg) 30%, transparent); background: transparent; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; transition: background 150ms, transform 120ms; }
+.toppick-track:active { transform: scale(0.98); }
+.toppick-track.on { background: var(--acc, var(--fg)); color: var(--on-acc, var(--p)); border-color: transparent; font-weight: 800; }
+.toppick-track[disabled] { opacity: 0.45; }
+.toppick-n { min-width: 22px; font-weight: 800; opacity: 0.8; }
+.fp2-top, .fp2-gtop ol { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 1.05rem; font-weight: 600; animation: rise 560ms 260ms both; }
+.fp2-top b, .fp2-gtop b { display: inline-block; min-width: 24px; font-weight: 800; }
+.fp2-gtop { padding: 12px 14px; border-radius: 20px; border: 2px solid currentColor; }
+.fp2-gtop ol { margin-top: 6px; }
+.mini-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
+.mini-top b { display: inline-block; min-width: 18px; }

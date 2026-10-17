@@ -12,7 +12,7 @@ export default async function Stats({ params }: { params: Promise<{ slug: string
   const db = await getDb();
   const s = await groupStats(db, user.id, ctx.groupId);
   const last = (await db.query<any>(`SELECT c.id, a.title, a.artist, a.cover_url FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
-  const lastRows = last ? await db.query<any>(`SELECT u.display_name, u.avatar_color, r.rating, r.fav_track FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.rating DESC`, [last.id]) : [];
+  const lastRows = last ? await db.query<any>(`SELECT u.display_name, u.avatar_color, r.rating, r.fav_track, r.top FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.rating DESC`, [last.id]) : [];
   const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const ranked = [...s.perMember].filter((m) => m.mean !== null).sort((a, b) => (b.mean as number) - (a.mean as number));
   const unrated = s.perMember.filter((m) => m.mean === null);
@@ -42,7 +42,7 @@ export default async function Stats({ params }: { params: Promise<{ slug: string
                       <span className="big-num" style={{ fontSize: "2.6rem" }}>{f1(Number(r.rating))}</span>
                     </div>
                     <div className="bar-track"><span style={{ width: `${Number(r.rating) * 10}%`, background: r.avatar_color }} /></div>
-                    {r.fav_track && <p className="small muted">Su tema: {r.fav_track}</p>}
+                    {Array.isArray(r.top) && r.top.length > 0 ? <p className="small muted">Su top: {r.top.slice(0, 3).map((t: string, i: number) => `${i + 1}. ${t}`).join("  ")}</p> : r.fav_track ? <p className="small muted">Su tema: {r.fav_track}</p> : null}
                   </div>
                 ))}
                 <Link className="link-more" href={`/g/${slug}/archive/${last.id}`}>Leer lo que escribió cada uno</Link>
