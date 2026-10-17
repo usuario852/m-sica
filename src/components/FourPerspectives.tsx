@@ -153,7 +153,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
               <p className="fp2-name">{person.name}</p>
               <p className="fp2-score big-num" aria-label={`Nota ${fmt(person.rating)} de 10`} style={{ fontSize: Number.isInteger(person.rating) ? undefined : "clamp(9rem, 56vw, 15rem)" }}>{fmt(person.rating)}</p>
               {person.top.length > 0 ? (
-                <ol className="fp2-top" aria-label={`Top de ${person.name}`}>{person.top.slice(0, 5).map((t, i) => <li key={t}><b>{i + 1}</b>{t}</li>)}</ol>
+                <ol className="fp2-ptop" aria-label={`Top de ${person.name}`}>{person.top.slice(0, 5).map((t, i) => <li key={t}><b>{i + 1}</b>{t}</li>)}</ol>
               ) : person.favTrack ? <p className="fp2-fav">Su tema: <strong>{person.favTrack}</strong></p> : null}
               {person.quote ? <blockquote className="fp2-quote">“{person.quote}”</blockquote> : <p className="fp2-quote" style={{ opacity: 0.85 }}>No dejó frase. Su reseña completa está al final.</p>}
             </div>

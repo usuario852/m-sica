@@ -3,6 +3,7 @@ import { requireGroup } from "@/lib/session";
 import NavLinks from "@/components/NavLinks";
 import { Avatar } from "@/components/ui";
 import Disc, { BRAND_SLICES } from "@/components/Disc";
+import PullToRefresh from "@/components/PullToRefresh";
 
 export default async function GroupLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -26,6 +27,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
         {children}
       </div>
       <NavLinks slug={slug} variant="bottom" />
+      <PullToRefresh />
     </div>
   );
 }
