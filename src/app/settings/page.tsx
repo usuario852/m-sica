@@ -1,3 +1,4 @@
+import SoundToggle from "@/components/SoundToggle";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { colorAction, logoutAction, passwordAction, prefsAction } from "../actions";
@@ -22,6 +23,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="stack" style={{ maxWidth: 560 }}>
         <h1 className="display-m">Ajustes</h1>
         <InstallApp />
+        <SoundToggle />
         <Flash e={q.e} m={q.m} />
         <form action={colorAction} className="stack">
           <div>

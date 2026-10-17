@@ -12,6 +12,8 @@ import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
 import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
 import PendingButton from "@/components/PendingButton";
+import FichaTabs from "@/components/FichaTabs";
+import CoverMorph from "@/components/CoverMorph";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getStory, captionLine, storyInBackground, STORY_VERSION } from "@/lib/ai/oido";
@@ -76,8 +78,61 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         ) : <span style={{ width: 44 }} />}
       </header>
     <main className="main mag-main">
-      <article className="stack mag" style={{ maxWidth: 760, margin: "0 auto" }}>
+      <article className="stack" style={{ maxWidth: 760, margin: "0 auto", gap: 14 }}>
         <Flash e={q.e} m={q.m} />
+        <header className="lp-head rise">
+          <CoverMorph name={`cover-${a.id}`}><span className="lp-cover"><Cover url={a.cover_url} title={a.title} priority /></span></CoverMorph>
+          <span className="lp-meta">
+            <h1 className="lp-title">{a.title}</h1>
+            <span>{selfTitled ? "Disco homónimo" : a.artist}{year ? ` · ${year}` : ""}{a.label ? ` · ${a.label}` : ""}</span>
+            {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
+          </span>
+        </header>
+        <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", "La historia"]} panes={[
+          <div key="t">
+<div className="stack" style={{ gap: 18 }}>
+        <div className="row">
+          {a.ytm_url && <a className="btn big" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 220px" }}><img src="/ytm-icon.png" alt="" width={24} height={24} style={{ borderRadius: "50%" }} />Escuchar en YouTube Music</a>}
+          {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
+        </div>
+        {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
+        {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
+
+        {tracks.length > 0 && (
+          <section className="stack-s mag-sec" aria-labelledby="h-tracks">
+            <div className="lp-side"><span>{tracks.length} temas{minutes > 1 ? ` · ${Math.round(minutes)} min` : ""}</span><span>{dz ? "Toca para 30 s" : "Sin muestras"}</span></div>
+            <TrackPlayer tracks={tracks} />
+          </section>
+        )}
+
+        {story && story.creditos.length > 0 && (
+          <p className="lp-credits">{story.creditos.map((c, i) => <span key={i}>{c.role}: <b>{c.name}</b>{i < story.creditos.length - 1 ? ". " : "."}</span>)}</p>
+        )}
+        {qr && (
+          <details className="panel flat">
+            <summary style={{ fontWeight: 700 }}>Abrir en otro celular (QR)</summary>
+            <div style={{ background: "#fff", padding: 8, borderRadius: 12, width: "fit-content", marginTop: 10 }} role="img" aria-label="Código QR que abre el enlace de YouTube Music" dangerouslySetInnerHTML={{ __html: qr }} />
+          </details>
+        )}
+        {canEdit && (
+          <details className="panel flat"><summary style={{ fontWeight: 700 }}>Corregir enlaces</summary>
+          <form action={updateAlbumLinkAction.bind(null, slug, a.id)} className="stack" style={{ marginTop: 10 }}>
+                        <div><label htmlFor="ytmUrl">Enlace de YouTube Music</label><input id="ytmUrl" name="ytmUrl" type="url" defaultValue={a.ytm_url ?? ""} /></div>
+            <div className="row"><input id="ytmConfirmed" name="ytmConfirmed" type="checkbox" style={{ width: 22, height: 22 }} /><label htmlFor="ytmConfirmed" style={{ margin: 0 }}>Confirmo que abre el álbum correcto</label></div>
+            {[0, 1].map((i) => (
+              <div key={i} className="row" style={{ alignItems: "end" }}>
+                <div style={{ flex: "1 1 120px" }}><label htmlFor={`altLabel${i + 1}`}>Alternativo {i + 1}</label><input id={`altLabel${i + 1}`} name={`altLabel${i + 1}`} type="text" defaultValue={a.alt_links?.[i]?.label ?? ""} /></div>
+                <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
+              </div>
+            ))}
+            <button className="btn ghost" type="submit">Guardar enlaces</button>
+          </form>
+          </details>
+        )}
+</div>
+          </div>,
+          <div key="h">
+<div className="stack mag">
         {heroPhoto ? (
           <figure className="mag-hero rise">
             <div className="mag-hero-img">
@@ -98,27 +153,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           {story?.entradilla && <p className="mag-dek">{story.entradilla}</p>}
         </header>
 
-        <div className="mag-byline rise d2">
-          {heroPhoto && <span className="mag-byline-cover"><Cover url={a.cover_url} title={a.title} /></span>}
-          <span className="mag-byline-text">
-            <strong>{a.title}</strong>
-            <span>{selfTitled ? "Disco homónimo" : `de ${a.artist}`}{a.label ? ` · ${a.label}` : ""}</span>
-            {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
-          </span>
-        </div>
-
         {facts.length > 0 && (
           <dl className="mag-facts rise d3">
             {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
           </dl>
         )}
-
-        <div className="row">
-          {a.ytm_url && <a className="btn big" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 220px" }}><img src="/ytm-icon.png" alt="" width={24} height={24} style={{ borderRadius: "50%" }} />Escuchar en YouTube Music</a>}
-          {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
-        </div>
-        {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
-        {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
         <section id="historia" className="stack mag-body" aria-label="La historia del disco">
           {!story ? (
@@ -176,35 +215,9 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           )}
         </section>
 
-        {tracks.length > 0 && (
-          <section className="stack-s mag-sec" aria-labelledby="h-tracks">
-            <h2 id="h-tracks" className="mag-h"><span>{num()}</span>Los temas</h2>
-            {dz ? <p className="small">Toca un tema para escuchar 30 s. Muestras de Deezer.</p> : <p className="small">No encontré muestras de este disco.</p>}
-            <TrackPlayer tracks={tracks} />
-          </section>
-        )}
-
-        {qr && (
-          <details className="panel flat">
-            <summary style={{ fontWeight: 700 }}>Abrir en otro celular (QR)</summary>
-            <div style={{ background: "#fff", padding: 8, borderRadius: 12, width: "fit-content", marginTop: 10 }} role="img" aria-label="Código QR que abre el enlace de YouTube Music" dangerouslySetInnerHTML={{ __html: qr }} />
-          </details>
-        )}
-        {canEdit && (
-          <details className="panel flat"><summary style={{ fontWeight: 700 }}>Corregir enlaces</summary>
-          <form action={updateAlbumLinkAction.bind(null, slug, a.id)} className="stack" style={{ marginTop: 10 }}>
-                        <div><label htmlFor="ytmUrl">Enlace de YouTube Music</label><input id="ytmUrl" name="ytmUrl" type="url" defaultValue={a.ytm_url ?? ""} /></div>
-            <div className="row"><input id="ytmConfirmed" name="ytmConfirmed" type="checkbox" style={{ width: 22, height: 22 }} /><label htmlFor="ytmConfirmed" style={{ margin: 0 }}>Confirmo que abre el álbum correcto</label></div>
-            {[0, 1].map((i) => (
-              <div key={i} className="row" style={{ alignItems: "end" }}>
-                <div style={{ flex: "1 1 120px" }}><label htmlFor={`altLabel${i + 1}`}>Alternativo {i + 1}</label><input id={`altLabel${i + 1}`} name={`altLabel${i + 1}`} type="text" defaultValue={a.alt_links?.[i]?.label ?? ""} /></div>
-                <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
-              </div>
-            ))}
-            <button className="btn ghost" type="submit">Guardar enlaces</button>
-          </form>
-          </details>
-        )}
+</div>
+          </div>,
+        ]} />
       </article>
     </main>
     </div>

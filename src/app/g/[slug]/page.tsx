@@ -8,7 +8,9 @@ import { listMembers } from "@/lib/domain/groups";
 import { Cover, Flash } from "@/components/ui";
 import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
-import Disc, { type Slice } from "@/components/Disc";
+import Disc, { type Slice, BRAND_SLICES } from "@/components/Disc";
+import CoverMorph from "@/components/CoverMorph";
+import NavAccessory from "@/components/NavAccessory";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
@@ -26,6 +28,8 @@ export const maxDuration = 90;
 const limaParts = (d: Date | string) => new Date(new Date(d).getTime() - 5 * 3600_000).toISOString();
 const limaDate = (d: Date | string) => limaParts(d).slice(0, 10);
 const limaTime = (d: Date | string) => limaParts(d).slice(11, 16);
+
+const Arrow = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
 
 function albumLength(tracklist: any): string | null {
   if (!Array.isArray(tracklist) || tracklist.length === 0) return null;
@@ -60,7 +64,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const ai = aiEnabled();
   // La ficha se arma sola en segundo plano en cuanto hay disco (o se actualiza si es de una versión anterior).
   if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => storyInBackground(db, user.id, album.id));
-  const teaserPhoto = story?.fotos?.[0] ?? null;
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
@@ -70,14 +73,25 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const missingNames = who.filter((w) => !w.done).map((w) => w.name);
   const doneNames = who.filter((w) => w.done).map((w) => w.name);
   const join = (a: string[]) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} y ${a[a.length - 1]}`);
-  const len = album ? albumLength(album.tracklist) : null;
+  const tl: any[] = Array.isArray(album?.tracklist) ? album.tracklist : [];
+  const trackCount = tl.length;
+  const totalMs = tl.reduce((acc: number, t: any) => acc + (Number(t?.lengthMs ?? t?.length ?? t?.ms ?? 0) || 0), 0);
+  const year = album?.release_date?.slice(0, 4) ?? null;
+  const selfTitled = album ? normKey(album.title) === normKey(album.artist) : false;
+  const facts = album ? ([
+    year && { k: "Año", v: year },
+    countryName(album.country) && { k: "País", v: countryName(album.country) as string },
+    (album.genres ?? [])[0] && { k: "Género", v: String(album.genres[0]) },
+    totalMs > 60000 ? { k: "Dura", v: `${Math.round(totalMs / 60000)} min` } : trackCount ? { k: "Temas", v: String(trackCount) } : null,
+  ].filter(Boolean) as { k: string; v: string }[]) : [];
 
   return (
     <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
       <ScreenTint color={screenColor(album?.palette, picker.avatar_color)} />
       <main className="main stack" style={{ gap: 0 }}>
-        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} extra={<span className="pill" style={{ background: picker.avatar_color, color: inkOn(picker.avatar_color) }}>semana de {isPicker ? "ti" : picker.display_name}</span>} />
-        <div style={{ marginTop: 12 }}><Flash e={q.e} m={q.m} /></div>
+        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} />
+        <p className="week-line"><i style={{ background: picker.avatar_color }} aria-hidden="true" />{isPicker ? "Tu semana" : `La semana de ${picker.display_name}`}</p>
+        <div style={{ marginTop: 8 }}><Flash e={q.e} m={q.m} /></div>
 
         <section aria-labelledby="hero-title">
           <div className="sleeve-stage">
@@ -91,27 +105,41 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               </div>
             </div>
             {album ? (
-              <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Ficha de ${album.title}`}>
-                <Cover url={album.cover_url} title={album.title} priority />
-              </Link>
+              <CoverMorph name={`cover-${album.id}`}>
+                <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Lista de canciones de ${album.title}`}>
+                  <Cover url={album.cover_url} title={album.title} priority />
+                </Link>
+              </CoverMorph>
             ) : (
               <div className="sleeve">
                 <div className="cover-ph" style={{ aspectRatio: "1", height: "100%", border: 0, background: "var(--p-soft)", color: "var(--fg)" }}><span>{isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`}</span></div>
               </div>
             )}
-            {progress && <span className="count-badge">{progress.submitted} de {progress.total}</span>}
           </div>
 
           {album ? (
             <>
-              <h1 id="hero-title" className="display rise d1" style={{ marginTop: 18 }}>{album.title}</h1>
-              <p className="artist rise d2" style={{ marginTop: 10 }}>{normKey(album.title) === normKey(album.artist) ? <>Disco homónimo{album.release_date ? `, ${album.release_date.slice(0, 4)}` : ""}</> : album.artist}</p>
-              <div className="tags rise d3" style={{ marginTop: 12 }}>
-                {album.release_date && normKey(album.title) !== normKey(album.artist) && <span className="tag">{album.release_date.slice(0, 4)}</span>}
-                {(album.genres ?? []).slice(0, 2).map((g: string) => <span key={g} className="tag">{g}</span>)}
-                {len && <span className="tag">{len}</span>}
-                {countryName(album.country) && <span className="tag">{countryName(album.country)}</span>}
+              <h1 id="hero-title" className="display rise d1" style={{ marginTop: 16 }}>{album.title}</h1>
+              <p className="artist rise d2" style={{ marginTop: 8 }}>{selfTitled ? <>Disco homónimo{year ? `, ${year}` : ""}</> : album.artist}</p>
+              {facts.length > 0 && (
+                <dl className="ficha-mini rise d3" aria-label="Ficha del álbum">
+                  {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
+                </dl>
+              )}
+              <div className="home-desc rise d3">
+                {story && (story.resumen || story.entradilla) ? (
+                  <>
+                    <p>{story.resumen || story.entradilla}</p>
+                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con {story.fuentes.map((f) => (f.title.includes("Discogs") ? "Discogs" : "Wikipedia")).filter((x, i, arr) => arr.indexOf(x) === i).join(" y ")}</span>
+                  </>
+                ) : (
+                  <p className="small">{ai ? "Oído está armando la descripción del disco con Wikipedia y Discogs. Aparece aquí en un minuto." : "Aquí va la descripción del disco cuando Oído esté conectado."}</p>
+                )}
               </div>
+              <nav className="home-links rise d4" aria-label="Del disco">
+                <Link href={`/g/${slug}/album/${album.id}`}><span>Lista de canciones</span><span className="hl-r">{trackCount ? `${trackCount} temas` : ""}<Arrow /></span></Link>
+                <Link href={`/g/${slug}/album/${album.id}?tab=historia`}><span>La ficha completa</span><span className="hl-r"><Arrow /></span></Link>
+              </nav>
             </>
           ) : (
             <>
@@ -122,30 +150,29 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             </>
           )}
 
-          {album && (
-            <Link className="teaser rise d3" href={`/g/${slug}/album/${album.id}`}>
-              {teaserPhoto && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="teaser-img" src={teaserPhoto.url} alt="" referrerPolicy="no-referrer" loading="lazy" />
-              )}
-              <span className="teaser-body">
-                <span className="teaser-kicker">La ficha del disco</span>
-                {story ? (
-                  <>
-                    {story.titular && story.titular !== album.title && <strong className="teaser-title">{story.titular}</strong>}
-                    <span className="teaser-text">{story.resumen || [story.entradilla, story.queEs].filter(Boolean).join(" ")}</span>
-                  </>
-                ) : (
-                  <>
-                    <strong className="teaser-title">Su historia, en una página</strong>
-                    <span className="teaser-text">{ai ? "Oído la está armando con Wikipedia y Discogs, con fotos reales. Mientras, ya puedes escuchar 30 s de cada tema." : "Con los temas y 30 s de cada uno."}</span>
-                  </>
-                )}
-                <span className="teaser-more">Leer la ficha completa<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
-              </span>
-            </Link>
+          <div className="home-clock rise d4">
+            <div>
+              <p className="small" style={{ fontWeight: 700 }}>Cierra el {fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
+              <strong className="home-count"><Countdown target={new Date(cycle.target_at).toISOString()} /></strong>
+            </div>
+            {progress && (
+              <div className="dots4" role="list" aria-label="Quién entregó">
+                {who.map((w, i) => (
+                  <span key={i} role="listitem" className={w.done ? "ok" : ""} style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined} title={w.name}>
+                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}<span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {progress && (
+            <p className="small" style={{ marginTop: 8, fontWeight: 600 }}>
+              {missingNames.length === 0 ? "Entregaron todos. Ya se puede revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
+            </p>
           )}
-          <div className="cta-dock">
+          {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
+
+          <div className="cta-dock home-dock">
             {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
             {listening && <Link className="btn big" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver o editar mi reseña" : "Escribir mi reseña"}</Link>}
             {album?.ytm_url && (
@@ -154,25 +181,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               </a>
             )}
           </div>
-          <div className="panel rise d4" style={{ marginTop: 24 }}>
-            <p style={{ fontWeight: 600 }}><span className="live-dot" aria-hidden="true" />Cierra el {fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
-            <Countdown target={new Date(cycle.target_at).toISOString()} />
-            {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
-            {progress && (
-              <>
-                <div className="who-row" role="list" aria-label="Quién entregó">
-                  {who.map((w, i) => (
-                    <span key={i} role="listitem" className={`who ${w.done ? "done" : ""}`} style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined}>
-                      {w.name}<span className="sr">{w.done ? ", entregó" : ", falta"}</span>
-                    </span>
-                  ))}
-                </div>
-                <p style={{ marginTop: 12, fontWeight: 600 }}>
-                  {missingNames.length === 0 ? "Entregaron todos. Ya puedes revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
-                </p>
-              </>
-            )}
-          </div>
+          {listening && album && <NavAccessory href={`/g/${slug}/review`} label={mine?.submitted ? "Mi reseña" : "Escribir mi reseña"} cover={album.cover_url} />}
 
           {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
         </section>

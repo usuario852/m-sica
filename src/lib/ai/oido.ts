@@ -213,6 +213,14 @@ export async function resetStory(db: Db, userId: string, albumId: string) {
   await db.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[STORY_KEY(albumId), ...OLD_KEYS(albumId)]]);
 }
 
+/** Quita del resumen del Inicio las frases que nombran canciones del disco (el Inicio no habla de temas). */
+export function noSongs(text: string, tracks: string[]): string {
+  const names = tracks.map((x) => x.toLowerCase().replace(/\s*[([].*$/, "").trim()).filter((x) => x.length >= 4);
+  const parts = text.split(/(?<=[.!?])\s+/);
+  const keep = parts.filter((p) => !names.some((n) => p.toLowerCase().includes(n)));
+  return (keep.length ? keep : parts).join(" ").trim();
+}
+
 /** Pie de foto + crédito sin puntos dobles. */
 export function captionLine(caption: string, credit: string): string {
   const c = caption.trim().replace(/[.\s]+$/, "");
@@ -259,7 +267,7 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
     .filter((p, i, arr) => arr.findIndex((x) => x.url === p.url) === i).slice(0, 18);
   const tracks: string[] = Array.isArray(a.tracklist) ? a.tracklist.map((t: any) => String(t.title ?? "")).filter(Boolean) : [];
   const out = await callOpenAI(db, userId, a.group_id, "story", {
-    system: `${VOICE} Armas la ficha de un álbum como un artículo de revista, SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia y notas y créditos de Discogs). Si un dato no está en las fuentes, no lo pongas. No uses calificativos que las fuentes no digan (debut, primero, único, el mejor, el más vendido). Si el álbum y el artista se llaman igual, no lo repitas como si fueran dos cosas. Devuelve JSON {"titular": string (máx. 7 palabras, con gancho, sin repetir el nombre del disco), "entradilla": string (1 frase), "resumen": string (2 o 3 frases: qué es el disco, cómo suena según las fuentes y por qué importa; sin recomendar canciones), "que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "dato": string (el dato más llamativo de las fuentes, 1 frase), "linea_tiempo": [{"año": "AAAA", "hecho": string}], "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}, "fotos": [{"id": string, "pie": string}]}. Textos de 1 a 3 frases, en español. "linea_tiempo": 3 a 6 hitos con año que aparezca en las fuentes, en orden. "influido_por"/"influyo_a": solo artistas nombrados en las fuentes. "fotos": elige y ordena hasta 5 de las candidatas que muestren a los músicos, el lugar o el disco (la primera será la grande; prefiere una de los músicos); el "pie" describe lo que se ve según la descripción de la foto, sin inventar, en una frase corta sin punto final. Si una sección no tiene datos, devuelve "" o [].`,
+    system: `${VOICE} Armas la ficha de un álbum como un artículo de revista, SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia y notas y créditos de Discogs). Si un dato no está en las fuentes, no lo pongas. No uses calificativos que las fuentes no digan (debut, primero, único, el mejor, el más vendido). Si el álbum y el artista se llaman igual, no lo repitas como si fueran dos cosas. Devuelve JSON {"titular": string (máx. 7 palabras, con gancho, sin repetir el nombre del disco), "entradilla": string (1 frase), "resumen": string (3 o 4 líneas, unas 45 a 60 palabras: qué es el disco, cómo suena según las fuentes y por qué importa; no menciones canciones ni temas por su nombre), "que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "dato": string (el dato más llamativo de las fuentes, 1 frase), "linea_tiempo": [{"año": "AAAA", "hecho": string}], "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}, "fotos": [{"id": string, "pie": string}]}. Textos de 1 a 3 frases, en español. "linea_tiempo": 3 a 6 hitos con año que aparezca en las fuentes, en orden. "influido_por"/"influyo_a": solo artistas nombrados en las fuentes. "fotos": elige y ordena hasta 5 de las candidatas que muestren a los músicos, el lugar o el disco (la primera será la grande; prefiere una de los músicos); el "pie" describe lo que se ve según la descripción de la foto, sin inventar, en una frase corta sin punto final. Si una sección no tiene datos, devuelve "" o [].`,
     user: JSON.stringify({
       album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, temas: tracks,
       fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 8000 : 3500) })),
@@ -278,7 +286,7 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   const titular = t(out.titular, 90);
   const story: Story = {
     v: STORY_VERSION,
-    titular: titular || a.title, entradilla: t(out.entradilla, 240), resumen: t(out.resumen, 420),
+    titular: titular || a.title, entradilla: t(out.entradilla, 240), resumen: noSongs(t(out.resumen, 420), tracks.filter((x) => x.toLowerCase().trim() !== String(a.title).toLowerCase().trim() && x.toLowerCase().trim() !== String(a.artist).toLowerCase().trim())),
     queEs: t(out.que_es), comoSeCreo: t(out.como_se_creo), contexto: t(out.contexto), influencia: t(out.influencia),
     dato: t(out.dato, 240),
     lineaTiempo: (Array.isArray(out.linea_tiempo) ? out.linea_tiempo : []).map((x: any) => ({ year: String(x?.año ?? x?.year ?? "").slice(0, 4), text: t(x?.hecho, 200) })).filter((x: any) => /^\d{4}$/.test(x.year) && all.includes(x.year) && x.text).sort((x: any, y: any) => Number(x.year) - Number(y.year)).slice(0, 6),
