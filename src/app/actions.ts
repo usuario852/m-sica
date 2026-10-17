@@ -364,8 +364,8 @@ export async function importDiscardAction(slug: string) {
 export async function albumStoryResetAction(slug: string, albumId: string) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}/album/${albumId}`;
-  const { resetStory, albumStory } = await import("@/lib/ai/oido");
-  await guarded(back, async () => { const db = await getDb(); await resetStory(db, user.id, albumId); await albumStory(db, user.id, albumId); });
+  const { albumStory } = await import("@/lib/ai/oido");
+  await guarded(back, async () => albumStory(await getDb(), user.id, albumId, { force: true }));
   redirect(back + "#historia");
 }
 export async function triviaAction(slug: string, albumId: string) {

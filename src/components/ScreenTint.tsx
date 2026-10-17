@@ -16,5 +16,6 @@ export default function ScreenTint({ color }: { color: string }) {
     meta.content = color;
     return () => { html.style.backgroundColor = prev; document.body.style.backgroundColor = ""; meta?.remove(); };
   }, [color]);
-  return null;
+  // Franja bajo la hora y la batería: el contenido pasa por detrás sin chocar con la barra del sistema.
+  return <div className="sb-scrim" style={{ background: color }} aria-hidden="true" />;
 }

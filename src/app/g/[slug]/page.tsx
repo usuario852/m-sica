@@ -14,10 +14,14 @@ import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
-import { getStory } from "@/lib/ai/oido";
+import { getStory, storyInBackground, STORY_VERSION } from "@/lib/ai/oido";
+import { aiEnabled } from "@/lib/ai/budget";
+import { normKey } from "@/lib/domain/cycles";
+import { after } from "next/server";
 import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
+export const maxDuration = 90;
 
 const limaParts = (d: Date | string) => new Date(new Date(d).getTime() - 5 * 3600_000).toISOString();
 const limaDate = (d: Date | string) => limaParts(d).slice(0, 10);
@@ -53,6 +57,10 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   );
   const members = await listMembers(db, ctx.groupId);
   const story = album ? await getStory(db, album.id) : null;
+  const ai = aiEnabled();
+  // La ficha se arma sola en segundo plano en cuanto hay disco (o se actualiza si es de una versión anterior).
+  if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => storyInBackground(db, user.id, album.id));
+  const teaserPhoto = story?.fotos?.[0] ?? null;
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
@@ -97,9 +105,9 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           {album ? (
             <>
               <h1 id="hero-title" className="display rise d1" style={{ marginTop: 18 }}>{album.title}</h1>
-              <p className="artist rise d2" style={{ marginTop: 10 }}>{album.artist}</p>
+              <p className="artist rise d2" style={{ marginTop: 10 }}>{normKey(album.title) === normKey(album.artist) ? <>Disco homónimo{album.release_date ? `, ${album.release_date.slice(0, 4)}` : ""}</> : album.artist}</p>
               <div className="tags rise d3" style={{ marginTop: 12 }}>
-                {album.release_date && <span className="tag">{album.release_date.slice(0, 4)}</span>}
+                {album.release_date && normKey(album.title) !== normKey(album.artist) && <span className="tag">{album.release_date.slice(0, 4)}</span>}
                 {(album.genres ?? []).slice(0, 2).map((g: string) => <span key={g} className="tag">{g}</span>)}
                 {len && <span className="tag">{len}</span>}
                 {countryName(album.country) && <span className="tag">{countryName(album.country)}</span>}
@@ -115,16 +123,27 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           )}
 
           {album && (
-            <Link className="ficha-link rise d3" href={`/g/${slug}/album/${album.id}`}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v3M21 12h-3" /></svg>
-              <span><strong>Ficha del álbum</strong><span className="small" style={{ display: "block" }}>Su historia, de dónde viene y 30 s de cada tema</span></span>
+            <Link className="teaser rise d3" href={`/g/${slug}/album/${album.id}`}>
+              {teaserPhoto && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="teaser-img" src={teaserPhoto.url} alt="" referrerPolicy="no-referrer" loading="lazy" />
+              )}
+              <span className="teaser-body">
+                <span className="teaser-kicker">La ficha del disco</span>
+                {story ? (
+                  <>
+                    {story.titular && story.titular !== album.title && <strong className="teaser-title">{story.titular}</strong>}
+                    <span className="teaser-text">{story.resumen || [story.entradilla, story.queEs].filter(Boolean).join(" ")}</span>
+                  </>
+                ) : (
+                  <>
+                    <strong className="teaser-title">Su historia, en una página</strong>
+                    <span className="teaser-text">{ai ? "Oído la está armando con Wikipedia y Discogs, con fotos reales. Mientras, ya puedes escuchar 30 s de cada tema." : "Con los temas y 30 s de cada uno."}</span>
+                  </>
+                )}
+                <span className="teaser-more">Leer la ficha completa<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+              </span>
             </Link>
-          )}
-          {listening && story && story.escucha.length > 0 && (
-            <div className="panel flat rise d4" style={{ marginTop: 12 }}>
-              <p style={{ fontWeight: 800 }}>Para entrarle</p>
-              <ol className="mini-top" style={{ marginTop: 6, gap: 6 }}>{story.escucha.map((e, i) => <li key={i}><b>{i + 1}</b> <strong>{e.track}</strong>: <span className="small">{e.why}</span></li>)}</ol>
-            </div>
           )}
           <div className="cta-dock">
             {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}

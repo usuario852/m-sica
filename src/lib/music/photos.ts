@@ -69,10 +69,16 @@ export async function discogsRelease(title: string, artist: string): Promise<{ p
   return cached(`discogs:${artist.toLowerCase()}:${title.toLowerCase()}`, async () => {
     const h = { Authorization: `Discogs token=${token}`, "User-Agent": UA() };
     const s = await fetch(`https://api.discogs.com/database/search?type=master&artist=${encodeURIComponent(artist)}&release_title=${encodeURIComponent(title)}&per_page=3`, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json());
-    const hit = s?.results?.[0];
+    let hit = s?.results?.[0];
+    if (!hit) {
+      const r2 = await fetch(`https://api.discogs.com/database/search?type=release&artist=${encodeURIComponent(artist)}&release_title=${encodeURIComponent(title)}&per_page=3`, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+      hit = r2?.results?.[0];
+    }
     if (!hit) return null;
-    const master = hit.master_id ? await fetch(`https://api.discogs.com/masters/${hit.master_id}`, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json()) : null;
-    const relId = master?.main_release ?? hit.id;
+    const masterId = hit.master_id || (hit.type === "master" ? hit.id : null);
+    const master = masterId ? await fetch(`https://api.discogs.com/masters/${masterId}`, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json()) : null;
+    const relId = master?.main_release ?? (hit.type === "release" ? hit.id : null);
+    if (!relId) return null;
     const rel = await fetch(`https://api.discogs.com/releases/${relId}`, { headers: h, signal: AbortSignal.timeout(8000) }).then((r) => r.json());
     const photos: Photo[] = (rel?.images ?? []).slice(0, 8).map((im: any, i: number) => ({
       id: `dg:${relId}:${i}`, url: im.uri, caption: im.type === "primary" ? "Portada original" : "Imagen del lanzamiento original (contraportada, vinilo o inserto)", credit: "Imagen de Discogs", source: "Discogs" as const, width: im.width, height: im.height,

@@ -14,10 +14,13 @@ import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
 import PendingButton from "@/components/PendingButton";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
-import { getStory } from "@/lib/ai/oido";
+import { getStory, captionLine, storyInBackground, STORY_VERSION } from "@/lib/ai/oido";
+import { normKey } from "@/lib/domain/cycles";
+import { after } from "next/server";
 import { findAlbum, getAlbum } from "@/lib/music/deezer";
 
 export const metadata = { title: "Ficha del álbum" };
+export const maxDuration = 90;
 
 export default async function AlbumPage({ params, searchParams }: { params: Promise<{ slug: string; albumId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug, albumId } = await params;
@@ -44,94 +47,138 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const photos = await Promise.all(names.map((nm) => artistPhoto(nm).catch(() => null)));
   const photoOf = (nm: string) => photos[names.indexOf(nm)]?.url ?? null;
   const minutes = tracks.reduce((acc, t) => acc + (t.lengthMs ?? 0), 0) / 60000;
+  const selfTitled = normKey(a.title) === normKey(a.artist);
+  const year = a.release_date?.slice(0, 4) ?? null;
+  const country = countryName(a.country);
+  const oldStory = !!story && story.v !== STORY_VERSION;
+  if (ai && !a.is_fixture && (!story || oldStory)) after(() => storyInBackground(db, user.id, a.id));
+  const facts = [
+    year && { k: "Año", v: year },
+    tracks.length > 0 && { k: "Temas", v: String(tracks.length) },
+    minutes > 1 && { k: "Minutos", v: String(Math.round(minutes)) },
+    country && { k: "País", v: country },
+  ].filter(Boolean) as { k: string; v: string }[];
+  const kicker = ["La ficha", ...(a.genres ?? []).slice(0, 1)].join(" · ");
+  let n = 0;
+  const num = () => String(++n).padStart(2, "0");
   return (
     <div className="ground ground-page grain" style={screenVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(a.palette, pk?.avatar_color ?? "#3A5BFF")} />
-    <main className="main">
-      <div className="stack" style={{ maxWidth: 820, paddingTop: "env(safe-area-inset-top)" }}>
-        <Link className="link-more" href={`/g/${slug}`}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
+      <header className="mag-bar">
+        <Link className="mag-bar-btn" href={`/g/${slug}`} aria-label="Volver al inicio">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </Link>
+        <span className="mag-bar-title">{a.title}</span>
+        {a.ytm_url ? (
+          <a className="mag-bar-btn solid" href={a.ytm_url} target="_blank" rel="noopener noreferrer" aria-label="Escuchar en YouTube Music">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+          </a>
+        ) : <span style={{ width: 44 }} />}
+      </header>
+    <main className="main mag-main">
+      <article className="stack mag" style={{ maxWidth: 760, margin: "0 auto" }}>
         <Flash e={q.e} m={q.m} />
         {heroPhoto ? (
           <figure className="mag-hero rise">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={heroPhoto.url} alt={heroPhoto.caption} referrerPolicy="no-referrer" />
-            <figcaption className="small">{heroPhoto.caption}. {heroPhoto.credit}</figcaption>
+            <div className="mag-hero-img">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={heroPhoto.url} alt={heroPhoto.caption} referrerPolicy="no-referrer" />
+            </div>
+            <figcaption>{captionLine(heroPhoto.caption, heroPhoto.credit)}</figcaption>
           </figure>
-        ) : null}
-        <header className="mag-head">
-          <Link href={`/g/${slug}/album/${a.id}`} className="mag-cover" aria-label={`Portada de ${a.title}`}><Cover url={a.cover_url} title={a.title} /></Link>
-          <div style={{ minWidth: 0 }}>
-            <h1 className="mag-title">{story?.titular || a.title}</h1>
-            <p className="artist" style={{ marginTop: 6, fontSize: "1.2rem" }}>{a.title}, de {a.artist}</p>
+        ) : (
+          <div className="mag-hero-cover rise">
+            <Cover url={a.cover_url} title={a.title} priority />
           </div>
+        )}
+
+        <header className="mag-headline rise d1">
+          <p className="mag-kicker">{kicker}</p>
+          <h1 className="mag-title">{story?.titular && story.titular !== a.title ? story.titular : a.title}</h1>
+          {story?.entradilla && <p className="mag-dek">{story.entradilla}</p>}
         </header>
-        {story?.entradilla && <p className="mag-dek">{story.entradilla}</p>}
-        <div className="tags">
-          {[a.release_date?.slice(0, 4), countryName(a.country), a.label, tracks.length ? `${tracks.length} temas${minutes > 1 ? `, ${Math.round(minutes)} min` : ""}` : null, ...(a.genres ?? []).slice(0, 3), pk ? `Lo trajo ${pk.display_name}` : null].filter(Boolean).map((v) => <span key={v as string} className="tag">{v}</span>)}
+
+        <div className="mag-byline rise d2">
+          {heroPhoto && <span className="mag-byline-cover"><Cover url={a.cover_url} title={a.title} /></span>}
+          <span className="mag-byline-text">
+            <strong>{a.title}</strong>
+            <span>{selfTitled ? "Disco homónimo" : `de ${a.artist}`}{a.label ? ` · ${a.label}` : ""}</span>
+            {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
+          </span>
         </div>
+
+        {facts.length > 0 && (
+          <dl className="mag-facts rise d3">
+            {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
+          </dl>
+        )}
+
         <div className="row">
           {a.ytm_url && <a className="btn big" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 220px" }}><img src="/ytm-icon.png" alt="" width={24} height={24} style={{ borderRadius: "50%" }} />Escuchar en YouTube Music</a>}
           {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
         </div>
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
-        {a.context && <blockquote className="panel flat" style={{ margin: 0 }}><strong>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}:</strong> {a.context}</blockquote>}
+        {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
-        <section id="historia" className="stack mag" aria-label="La historia del disco">
+        <section id="historia" className="stack mag-body" aria-label="La historia del disco">
           {!story ? (
             ai ? (
-              <form action={albumStoryAction.bind(null, slug, a.id)} className="panel stack-s">
-                <h2 style={{ fontSize: "1.6rem" }}>La historia del disco</h2>
-                <p>Oído lee lo publicado sobre el disco (Wikipedia, Discogs) y arma la ficha con fotos reales y sus fuentes a la vista.</p>
-                <PendingButton pendingText="Oído está leyendo y buscando fotos">Armar la ficha</PendingButton>
+              <form action={albumStoryAction.bind(null, slug, a.id)} className="mag-empty stack-s">
+                <p className="mag-kicker">La historia del disco</p>
+                <p className="mag-empty-t">Oído la está armando con Wikipedia y Discogs.</p>
+                <p className="small">Tarda alrededor de un minuto. Si no aparece al volver, ármala aquí.</p>
+                <PendingButton pendingText="Oído está leyendo y buscando fotos">Armar la ficha ahora</PendingButton>
               </form>
-            ) : <p className="panel flat">Cuando Oído esté conectado, aquí aparece la historia del disco con fotos y fuentes.</p>
+            ) : <p className="mag-empty">Cuando Oído esté conectado, aquí aparece la historia del disco con fotos y fuentes.</p>
           ) : (
             <>
-              {story.queEs && <div className="mag-sec"><h2>Qué es</h2><p className="mag-lead">{story.queEs}</p></div>}
-              {story.dato && <p className="mag-pull">{story.dato}</p>}
-              {story.comoSeCreo && <div className="mag-sec"><h2>Cómo se hizo</h2><p>{story.comoSeCreo}</p></div>}
+              {oldStory && ai && (
+                <form action={albumStoryResetAction.bind(null, slug, a.id)} className="mag-update">
+                  <span>Hay una versión nueva de esta ficha, con créditos y fotos de Discogs.</span>
+                  <PendingButton pendingText="Rehaciendo" className="btn small">Actualizar</PendingButton>
+                </form>
+              )}
+              {story.queEs && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Qué es</h2><p className="mag-lead">{story.queEs}</p></div>}
+              {story.dato && <blockquote className="mag-pull"><span aria-hidden="true">“</span>{story.dato}</blockquote>}
+              {story.comoSeCreo && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Cómo se hizo</h2><p>{story.comoSeCreo}</p></div>}
               {inlinePhotos[0] && <MagPhoto p={inlinePhotos[0]} />}
               {story.lineaTiempo.length > 0 && (
-                <div className="mag-sec"><h2>En el tiempo</h2>
+                <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>En el tiempo</h2>
                   <ol className="mag-time">{story.lineaTiempo.map((x, i) => <li key={i}><span className="mag-year">{x.year}</span><span>{x.text}</span></li>)}</ol>
                 </div>
               )}
-              {story.contexto && <div className="mag-sec"><h2>Su momento</h2><p>{story.contexto}</p></div>}
+              {story.contexto && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Su momento</h2><p>{story.contexto}</p></div>}
               {inlinePhotos[1] && <MagPhoto p={inlinePhotos[1]} />}
-              {story.escucha.length > 0 && (
-                <div className="mag-sec"><h2>Para entrarle</h2>
-                  <p className="small">Tres temas clave y en qué fijarte. Toca para escuchar 30 s.</p>
-                  <TrackPlayer tracks={story.escucha.map((e, i) => { const t = tracks.find((x) => x.title === e.track); return { n: t?.n ?? i + 1, title: `${e.track}: ${e.why}`, lengthMs: null, preview: t?.preview ?? null }; })} />
-                </div>
-              )}
-              {story.influencia && <div className="mag-sec"><h2>Lo que dejó</h2><p>{story.influencia}</p></div>}
+              {story.influencia && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Lo que dejó</h2><p>{story.influencia}</p></div>}
               {(story.influidoPor.length > 0 || story.influyoA.length > 0) && (
-                <div className="mag-sec"><h2>De dónde viene y a quién marcó</h2>
-                  {story.influidoPor.length > 0 && <><h3>Lo influyeron</h3><div className="mag-people">{story.influidoPor.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
-                  {story.influyoA.length > 0 && <><h3 style={{ marginTop: 14 }}>Influyó a</h3><div className="mag-people">{story.influyoA.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
-                  <p className="small" style={{ marginTop: 8 }}>Solo artistas que las fuentes nombran.</p>
+                <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>De dónde viene y a quién marcó</h2>
+                  {story.influidoPor.length > 0 && <><h3 className="mag-h3">Lo influyeron</h3><div className="mag-people">{story.influidoPor.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
+                  {story.influyoA.length > 0 && <><h3 className="mag-h3" style={{ marginTop: 16 }}>Influyó a</h3><div className="mag-people">{story.influyoA.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
+                  <p className="mag-note">Solo artistas que las fuentes nombran.</p>
                 </div>
               )}
-              {story.genero && <div className="mag-sec"><h2>El género: {story.genero.nombre}</h2><p>{story.genero.explicacion}</p></div>}
+              {story.genero && <div className="mag-sec mag-genre"><h2 className="mag-h"><span>{num()}</span>El género</h2><p className="mag-genre-name">{story.genero.nombre}</p><p>{story.genero.explicacion}</p></div>}
               {story.creditos.length > 0 && (
-                <div className="mag-sec"><h2>Créditos</h2>
+                <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Quién hizo qué</h2>
                   <dl className="mag-credits">{story.creditos.map((c, i) => <div key={i}><dt>{c.role}</dt><dd>{c.name}</dd></div>)}</dl>
                 </div>
               )}
               {inlinePhotos.length > 2 && (
-                <div className="mag-gallery" aria-label="Más fotos">{inlinePhotos.slice(2).map((p) => <MagPhoto key={p.id} p={p} />)}</div>
+                <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Más fotos</h2>
+                  <div className="mag-gallery">{inlinePhotos.slice(2).map((p) => <MagPhoto key={p.id} p={p} />)}</div>
+                </div>
               )}
-              <p className="small">Escrito por Oído solo con estas fuentes: {story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>)}. Fotos reales con su crédito.</p>
-              <form action={albumStoryResetAction.bind(null, slug, a.id)}><button className="btn ghost small" type="submit">Rehacer la ficha</button></form>
+              <footer className="mag-sources">
+                <p>Escrito por Oído solo con estas fuentes: {story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>)}. Fotos reales, cada una con su crédito.</p>
+                {!oldStory && <form action={albumStoryResetAction.bind(null, slug, a.id)}><PendingButton pendingText="Rehaciendo" className="btn ghost small">Rehacer la ficha</PendingButton></form>}
+              </footer>
             </>
           )}
         </section>
 
         {tracks.length > 0 && (
-          <section className="stack-s" aria-labelledby="h-tracks">
-            <h2 id="h-tracks" className="section-h">Temas</h2>
+          <section className="stack-s mag-sec" aria-labelledby="h-tracks">
+            <h2 id="h-tracks" className="mag-h"><span>{num()}</span>Los temas</h2>
             {dz ? <p className="small">Toca un tema para escuchar 30 s. Muestras de Deezer.</p> : <p className="small">No encontré muestras de este disco.</p>}
             <TrackPlayer tracks={tracks} />
           </section>
@@ -158,7 +205,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           </form>
           </details>
         )}
-      </div>
+      </article>
     </main>
     </div>
   );
@@ -169,7 +216,7 @@ function MagPhoto({ p }: { p: StoryPhoto }) {
     <figure className="mag-photo">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={p.url} alt={p.caption} loading="lazy" referrerPolicy="no-referrer" />
-      <figcaption className="small">{p.caption}. <span style={{ opacity: 0.8 }}>{p.credit}</span></figcaption>
+      <figcaption>{captionLine(p.caption, p.credit)}</figcaption>
     </figure>
   );
 }
