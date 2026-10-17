@@ -4,7 +4,7 @@ import { memberContext } from "@/lib/domain/groups";
 import { buildDraft } from "@/lib/domain/importer";
 import { DomainError } from "@/lib/domain/errors";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /** Recibe SOLO el texto del chat (el zip se abre en el navegador; fotos y audios no se suben). */
 export async function POST(req: Request) {

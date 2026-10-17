@@ -47,7 +47,7 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
     system: `Ayudas a pasar el historial de un club de música de WhatsApp a una app. Cada semana alguien recomienda un álbum (casi siempre con un enlace de YouTube Music) y el sábado siguiente cada uno da su reseña, una nota sobre 10 y un top de canciones. Te paso SOLO mensajes musicales con su número de mensaje entre corchetes. Devuelve JSON {"cycles":[{"date":"YYYY-MM-DD (día en que se recomendó)","picker":"nombre tal cual en el chat","album":"título","artist":"artista","link_msg":número o null,"reviews":[{"who":"nombre tal cual","rating_msg":número o null,"rating":número o null,"top":["canción", "..."],"msgs":[números de los mensajes que forman su reseña]}]}]}. Reglas: no inventes nada; si no sabes el título o el artista, déjalo como "" ; la nota solo si está escrita en un mensaje de esa persona (rating_msg); "msgs" solo mensajes de esa misma persona sobre ese álbum; un álbum "bonus" o una segunda sugerencia de la misma persona no cuenta como ciclo; ordena los ciclos por fecha.`,
     user: lines,
     maxOut: 6000,
-  }, 55_000);
+  }, 240_000);
   // solo se aceptan mensajes del conjunto musical que vio la IA (nunca otro texto del chat)
   const byId = new Map<number, WaMsg>(music.map((m) => [m.id, m]));
   const allById = new Map<number, WaMsg>(all.map((m) => [m.id, m]));
