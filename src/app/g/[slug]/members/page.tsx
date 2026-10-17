@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { currentInvite, listMembers, pendingRequests } from "@/lib/domain/groups";
@@ -92,6 +93,12 @@ export default async function Members({ params, searchParams }: { params: Promis
           </section>
         )}
 
+        {owner && (
+          <Link className="ficha-link" href={`/g/${slug}/import`}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+            <span><strong>Traer el historial del chat</strong><span className="small" style={{ display: "block" }}>Sube el zip de WhatsApp y aprueba cada semana</span></span>
+          </Link>
+        )}
         {owner && (
           <section className="stack-s" aria-labelledby="bk" style={{ marginTop: 18 }}>
             <h2 id="bk">Respaldo</h2>

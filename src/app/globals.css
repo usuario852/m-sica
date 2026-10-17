@@ -587,3 +587,8 @@ a.sleeve:active { transform: scale(0.98); }
 .fp2-gtop ol { margin-top: 6px; }
 .mini-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
 .mini-top b { display: inline-block; min-width: 18px; }
+.import-c.imported { box-shadow: inset 0 6px 0 #17a864; }
+.import-c.skipped { opacity: 0.55; }
+.import-r summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; cursor: pointer; }
+.import-r summary input[type=checkbox] { width: 24px; height: 24px; }
+.import-rating { width: 84px !important; min-height: 44px !important; margin-left: auto; text-align: center; }

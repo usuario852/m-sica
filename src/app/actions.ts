@@ -306,3 +306,58 @@ export async function lateReviewAction(slug: string, cycleId: string, f: FormDat
   await guarded(back, async () => reviews.submitLateReview(await getDb(), user.id, cycleId, { body: s(f, "body"), rating: s(f, "rating") || null, top: s(f, "top") || "[]" }));
   redirect(withMsg(back, "m", "Listo, tu reseña ya está con las demás."));
 }
+
+// ---------- importador del chat ----------
+export async function importMappingAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/import`;
+  const { updateDraft } = await import("@/lib/domain/importer");
+  const members = await groups.listMembers(await getDb(), ctx.groupId);
+  await guarded(back, async () => updateDraft(await getDb(), user.id, ctx.groupId, (d) => {
+    for (const p of d.people) {
+      const v = s(f, `map:${p.name}`);
+      d.mapping[p.name] = members.some((m) => m.user_id === v) ? v : null;
+    }
+  }));
+  redirect(withMsg(back, "m", "Guardé quién es quién."));
+}
+export async function importEditAction(slug: string, key: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/import#${key}`;
+  const { updateDraft } = await import("@/lib/domain/importer");
+  await guarded(back, async () => updateDraft(await getDb(), user.id, ctx.groupId, (d) => {
+    const c = d.cycles.find((x) => x.key === key);
+    if (!c) return;
+    c.title = s(f, "title").trim().slice(0, 200);
+    c.artist = s(f, "artist").trim().slice(0, 200);
+    c.picker = s(f, "picker") || c.picker;
+    const y = s(f, "ytm").trim();
+    c.ytm = /^https:\/\/(music\.)?youtube\.com\/playlist\?list=OLAK5uy_[A-Za-z0-9_-]+/.test(y) ? `https://music.youtube.com/playlist?list=${/list=(OLAK5uy_[A-Za-z0-9_-]+)/.exec(y)![1]}` : null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s(f, "date"))) c.date = s(f, "date");
+    c.reviews.forEach((r, i) => {
+      const raw = s(f, `rating:${i}`).replace(",", ".");
+      const v = Number(raw);
+      r.rating = raw && Number.isFinite(v) ? Math.min(10, Math.max(1, Math.round(v * 2) / 2)) : null;
+      r.include = f.get(`include:${i}`) === "on";
+    });
+    if (s(f, "skip") === "1") c.status = "skipped";
+  }));
+  redirect(back.replace(/#.*/, "") + `?m=${encodeURIComponent("Cambios guardados.")}#${key}`);
+}
+export async function importApproveAction(slug: string, key: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/import`;
+  const { approveCycle } = await import("@/lib/domain/importer");
+  const { findAlbum } = await import("@/lib/music/deezer");
+  let note = "";
+  await guarded(back, async () => {
+    note = await approveCycle(await getDb(), user.id, ctx.groupId, key, { findAlbum, palette: paletteFromUrl });
+  });
+  redirect(withMsg(back, "m", `Importado: ${note}`) + `#${key}`);
+}
+export async function importDiscardAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const { discardDraft } = await import("@/lib/domain/importer");
+  await guarded(`/g/${slug}/import`, async () => discardDraft(await getDb(), user.id, ctx.groupId));
+  redirect(`/g/${slug}/import`);
+}

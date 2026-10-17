@@ -17,7 +17,7 @@ import { plain } from "../text";
 
 interface Call { system: string; user: string; maxOut: number }
 
-async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c: Call): Promise<any> {
+export async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c: Call, timeoutMs = 45_000): Promise<any> {
   if (!aiEnabled()) throw new DomainError("AI_OFF", "Oído todavía no está conectado: falta la clave en el servidor.");
   const cfg = aiConfig();
   const estIn = Math.ceil((c.system.length + c.user.length) / 3.5);
@@ -32,7 +32,7 @@ async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c
         response_format: { type: "json_object" },
         max_completion_tokens: c.maxOut,
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const j = await res.json().catch(() => null);
     if (!res.ok || !j) {
@@ -49,7 +49,7 @@ async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c
   }
 }
 
-const VOICE = "Escribe en texto plano, sin markdown ni asteriscos. Eres Oído, el asistente de un club privado de cuatro amigos en Lima que escucha un álbum por semana y lo puntúa del 1 al 10. Hablas en español de Perú, directo y con humor ligero, sin exagerar ni vender. Nunca inventas datos: si algo no está en lo que te doy, dices que no lo sabes.";
+export const VOICE = "Escribe en texto plano, sin markdown ni asteriscos. Eres Oído, el asistente de un club privado de cuatro amigos en Lima que escucha un álbum por semana y lo puntúa del 1 al 10. Hablas en español de Perú, directo y con humor ligero, sin exagerar ni vender. Nunca inventas datos: si algo no está en lo que te doy, dices que no lo sabes.";
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
