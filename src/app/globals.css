@@ -508,3 +508,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .dots3 i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: blink 1s infinite; }
 .dots3 i:nth-child(2) { animation-delay: 150ms; } .dots3 i:nth-child(3) { animation-delay: 300ms; }
 @media (prefers-reduced-motion: reduce) { .oido-glow, .bubble, .dots3 i { animation: none !important; } }
+@media (min-width: 900px) {
+  .sleeve-stage { max-width: 440px; height: 340px; }
+  .top .wordmark { display: none; }
+  .top { justify-content: flex-end; }
+  .ground-page > .main { max-width: 980px; }
+}
