@@ -5,17 +5,17 @@ import { requireMember } from "./groups";
  * Juegos de la tribu, calculados solo con álbumes ya revelados (sin IA y sin inventar nada):
  * premios del mes, duelo de gustos y "¿quién escribió esto?" con frases reales de las reseñas.
  */
-export interface Row { cycleId: string; title: string; revealedAt: Date; userId: string; name: string; color: string; rating: number; body: string; quote: string | null }
+export interface Row { cycleId: string; title: string; artist: string; cover: string | null; revealedAt: Date; userId: string; name: string; color: string; rating: number; body: string; quote: string | null }
 
 export async function revealedRows(db: Db, userId: string, groupId: string): Promise<Row[]> {
   await requireMember(db, userId, groupId);
   const r = await db.query<any>(
-    `SELECT c.id AS cycle_id, a.title, c.revealed_at, u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
+    `SELECT c.id AS cycle_id, a.title, a.artist, a.cover_url, c.revealed_at, u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL JOIN users u ON u.id=r.user_id
       WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC`,
     [groupId],
   );
-  return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
+  return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, artist: x.artist, cover: x.cover_url ?? null, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
 }
 
 const limaMonth = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7);
@@ -90,4 +90,15 @@ export function whoWrote(rows: Row[], n = 6, seed = Date.now()): WhoQ[] {
     out.push({ text: pool[i].s, album: pool[i].r.title, answer: pool[i].r.name, options: [...names].sort(() => rnd() - 0.5) });
   }
   return out;
+}
+
+/** Para "Adivina la nota": cada nota revelada es una pregunta. */
+export function guessQs(rows: Row[]) {
+  return rows.map((r) => ({ title: r.title, artist: r.artist, cover: r.cover, name: r.name, color: r.color, rating: r.rating }));
+}
+/** Para "¿Más alto o más bajo?": la media de cada disco revelado. */
+export function hiloAlbums(rows: Row[]) {
+  const by = new Map<string, Row[]>();
+  for (const r of rows) (by.get(r.cycleId) ?? by.set(r.cycleId, []).get(r.cycleId)!).push(r);
+  return [...by.values()].map((l) => ({ title: l[0].title, artist: l[0].artist, cover: l[0].cover, mean: Math.round((l.reduce((a, r) => a + r.rating, 0) / l.length) * 10) / 10 }));
 }

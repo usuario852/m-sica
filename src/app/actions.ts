@@ -225,6 +225,13 @@ export async function addReevaluationAction(slug: string, cycleId: string, f: Fo
 export async function revealAction(slug: string, cycleId: string) {
   const { user } = await requireGroup(slug);
   await guarded(`/g/${slug}`, async () => reveal.revealCycle(await getDb(), user.id, cycleId));
+  try {
+    const { aiEnabled } = await import("@/lib/ai/budget");
+    if (aiEnabled()) {
+      const { after } = await import("next/server");
+      after(async () => { const db = await getDb(); const { loadWrapped } = await import("@/lib/domain/wrapped"); const w = await loadWrapped(db, cycleId); const { wrappedInBackground } = await import("@/lib/ai/oido"); await wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null); });
+    }
+  } catch { /* la escena se arma al abrir la revelación */ }
   redirect(`/g/${slug}/reveal/${cycleId}`);
 }
 

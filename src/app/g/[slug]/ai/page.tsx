@@ -12,7 +12,8 @@ import PendingButton from "@/components/PendingButton";
 import { oidoAskAction, oidoRecsAction, oidoSummaryAction, triviaAction } from "@/app/actions";
 import Trivia from "@/components/Trivia";
 import WhoWrote from "@/components/WhoWrote";
-import { duel, monthAwards, revealedRows, whoWrote } from "@/lib/domain/games";
+import { duel, monthAwards, revealedRows, whoWrote, guessQs, hiloAlbums } from "@/lib/domain/games";
+import GamesHub from "@/components/GamesHub";
 import { listMembers } from "@/lib/domain/groups";
 
 export const metadata = { title: "Oído" };
@@ -67,17 +68,17 @@ export default async function AiPage({ params, searchParams }: { params: Promise
 
         {tab === "play" && (
           <div className="stack" style={{ gap: 30 }}>
-            {triviaAlbum && (
-              <section id="trivia" className="stack" aria-labelledby="g-tr">
-                <h2 id="g-tr" className="section-h">Trivia de {triviaAlbum.title}</h2>
+            <GamesHub who={who} guess={guessQs(rows)} hilo={hiloAlbums(rows)} trivia={triviaAlbum ? (
+              <div id="trivia" className="stack">
+                <h2 className="section-h" style={{ marginTop: 0 }}>Trivia de {triviaAlbum.title}</h2>
                 {trivia ? <Trivia qs={trivia} album={triviaAlbum.title} /> : on ? (
                   <form action={triviaAction.bind(null, slug, triviaAlbum.id)} className="stack-s">
                     <p>Seis preguntas con datos reales del disco de esta semana. Sirve para escucharlo con otros oídos.</p>
                     <PendingButton pendingText="Oído está armando las preguntas">Armar la trivia</PendingButton>
                   </form>
                 ) : null}
-              </section>
-            )}
+              </div>
+            ) : <p>Cuando haya un disco esta semana, aquí aparece su trivia.</p>} />
 
             <section className="stack" aria-labelledby="g-aw">
               <h2 id="g-aw" className="section-h">Premios de {awards ? monthLabel(awards.month) : "este mes"}</h2>
@@ -119,10 +120,6 @@ export default async function AiPage({ params, searchParams }: { params: Promise
               )}
             </section>
 
-            <section className="stack" aria-labelledby="g-who">
-              <h2 id="g-who" className="section-h">¿Quién escribió esto?</h2>
-              <WhoWrote qs={who} />
-            </section>
             <p className="small muted">Todo esto se calcula con las notas y reseñas ya reveladas; las frases son textuales.</p>
           </div>
         )}

@@ -79,15 +79,16 @@ await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Rev
 await ana.waitForTimeout(800);
 await ana.screenshot({ path: "shots/m-fp-0-open.png" });
 const names = [];
-for (let i = 1; i <= 7; i++) {
+for (let i = 1; i <= 16; i++) {
   await ana.keyboard.press("ArrowRight");
   await ana.waitForTimeout(650);
-  if ([1, 2, 5, 6, 7].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
+  if ([1, 2, 5, 6, 7, 8, 9].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
 }
-const finalText = await ana.locator(".fp2").innerText();
+const finalText = await ana.locator(".wr").innerText();
 ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar al grupo de WhatsApp/.test(finalText) && /Media/.test(finalText));
 await ana.keyboard.press("ArrowLeft");
-ok("retroceso manual funciona", (await ana.locator(".fp2-inner").innerText()).length > 0);
+await ana.waitForTimeout(600);
+ok("retroceso manual funciona", (await ana.locator(".wr-scene").innerText()).length > 0);
 
 // 4) Tras revelar, el contenido sí está en el detalle
 const after = await newCtx(390, 844).then((c) => login(c, "demo_dani"));
@@ -144,9 +145,10 @@ await small.screenshot({ path: "shots/m360-home.png" });
 await small.goto(`${BASE}/g/${slug}/reveal/${dbIds.openCycle}`);
 await small.waitForTimeout(500);
 ok("360x800 revelación sin scroll horizontal", await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-for (let i = 1; i <= 3; i++) { await small.keyboard.press("ArrowRight"); await small.waitForTimeout(550); }
+for (let i = 1; i <= 3; i++) { await small.keyboard.press("ArrowRight"); await small.waitForTimeout(300); }
+await small.waitForTimeout(1600);
 await small.screenshot({ path: "shots/m360-fp-3.png" });
-const colors = await small.evaluate(() => { const el = document.querySelector(".fp2-score"); const w = document.querySelector(".fp2-wipe"); return el && w ? [getComputedStyle(el).color, getComputedStyle(w).backgroundColor] : null; });
+const colors = await small.evaluate(() => { const el = document.querySelector(".wr-num"); const w = document.querySelector(".wr-wave"); return el && w ? [getComputedStyle(el).color, getComputedStyle(w).backgroundColor] : null; });
 ok("la nota de la persona sale sobre su color", !!colors, JSON.stringify(colors));
 
 

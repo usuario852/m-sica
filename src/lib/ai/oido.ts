@@ -385,3 +385,51 @@ export async function waMessage(db: Db, userId: string, cycleId: string): Promis
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`wa:${cycleId}`, g[0].group_id, JSON.stringify({ text })]);
   return text;
 }
+
+// ---------- 8. la revelación tipo Wrapped: en qué coincidieron (citas verificadas) ----------
+export interface WrappedAI { coinciden: { tema: string; citas: { name: string; frase: string }[] } | null; pregunta: string | null; createdAt: string }
+const WR_KEY = (id: string) => `wrapped:${id}`;
+const squash = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[“”"«»'’]/g, "").replace(/\s+/g, " ").trim();
+
+export async function getWrappedAI(db: Db, cycleId: string): Promise<WrappedAI | null> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [WR_KEY(cycleId)]);
+  return r[0]?.payload ?? null;
+}
+
+/** Oído lee las reseñas reveladas y encuentra una opinión compartida. Cada cita debe estar escrita tal cual en la reseña de esa persona. */
+export async function wrappedAI(db: Db, userId: string, cycleId: string, choque: { a: string; b: string } | null): Promise<WrappedAI> {
+  const c = (await db.query<any>(`SELECT c.group_id, c.status, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.id=$1`, [cycleId]))[0];
+  if (!c || c.status !== "revealed") throw invalid("La revelación aún no ocurrió.");
+  await requireMember(db, userId, c.group_id);
+  const rows = await db.query<any>(`SELECT u.display_name, r.body, r.quote FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL`, [cycleId]);
+  if (rows.length < 2) throw invalid("Hacen falta al menos dos reseñas.");
+  const out = await callOpenAI(db, userId, c.group_id, "wrapped", {
+    system: `${VOICE} Lees las reseñas de un álbum que el club ya reveló. Encuentra UNA opinión que compartan al menos dos personas (sobre el sonido, la voz, el ánimo, la producción, lo que sea), y si te doy dos nombres que chocaron, resume su desacuerdo en una pregunta corta. Devuelve JSON {"coinciden": {"tema": string (una afirmación de máximo 12 palabras), "citas": [{"nombre": string, "frase": string}]} | null, "pregunta": string | null (máximo 8 palabras, con signos de pregunta)}. Cada "frase" debe estar copiada LITERAL de la reseña de esa persona (máximo 20 palabras, sin cambiar ni una letra). Si no hay una coincidencia clara, "coinciden" es null. No inventes.`,
+    user: JSON.stringify({ album: c.title, artista: c.artist, reseñas: rows.map((r: any) => ({ nombre: r.display_name, texto: String(r.body ?? "").slice(0, 2500) })), chocaron: choque }),
+    maxOut: 500,
+  }, 40_000);
+  const byName = new Map(rows.map((r: any) => [squash(r.display_name), squash(`${r.body ?? ""} ${r.quote ?? ""}`)]));
+  const citas = (Array.isArray(out?.coinciden?.citas) ? out.coinciden.citas : [])
+    .map((x: any) => ({ name: String(x?.nombre ?? "").trim(), frase: plain(String(x?.frase ?? "")).replace(/^[“"«]|[”"»]$/g, "").trim() }))
+    .filter((x: any, i: number, arr: any[]) => x.frase.length >= 8 && x.frase.split(/\s+/).length <= 24 && (byName.get(squash(x.name)) ?? "").includes(squash(x.frase)) && arr.findIndex((y) => squash(y.name) === squash(x.name)) === i)
+    .slice(0, 3);
+  const tema = plain(String(out?.coinciden?.tema ?? "")).slice(0, 110);
+  const res: WrappedAI = {
+    coinciden: citas.length >= 2 && tema ? { tema, citas: citas.map((x: any) => ({ name: rows.find((r: any) => squash(r.display_name) === squash(x.name))?.display_name ?? x.name, frase: x.frase })) } : null,
+    pregunta: choque && typeof out?.pregunta === "string" && out.pregunta.length <= 70 ? plain(out.pregunta) : null,
+    createdAt: new Date().toISOString(),
+  };
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [WR_KEY(cycleId), c.group_id, JSON.stringify(res)]);
+  return res;
+}
+
+/** En segundo plano, una sola vez por revelación (con candado), para que la escena esté lista al verla. */
+export async function wrappedInBackground(db: Db, userId: string, cycleId: string, choque: { a: string; b: string } | null): Promise<void> {
+  const lock = `wrappedlock:${cycleId}`;
+  const r = await db.query<any>(`SELECT created_at FROM ai_outputs WHERE key=$1`, [lock]);
+  if (r[0] && Date.now() - new Date(r[0].created_at).getTime() < 10 * 60_000) return;
+  const g = (await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]))[0];
+  if (!g) return;
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,'{}') ON CONFLICT (key) DO UPDATE SET created_at=now()`, [lock, g.group_id]);
+  try { await wrappedAI(db, userId, cycleId, choque); } catch { /* sin coincidencias o sin presupuesto: la escena simplemente no aparece */ }
+}

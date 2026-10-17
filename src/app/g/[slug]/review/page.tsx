@@ -44,7 +44,7 @@ export default async function Review({ params, searchParams }: { params: Promise
         </div>
         <Flash e={q.e} m={q.m} />
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
-          <ScorePicker initial={mine.rating} />
+          <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
           <label className="toggle" style={{ alignSelf: "flex-start", margin: 0 }}>

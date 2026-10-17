@@ -110,7 +110,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
             <h2 id="late-h">Te faltó tu reseña</h2>
             <p className="small">Puedes dejarla ahora: entra al archivo y a las notas con las demás, marcada como llegada después.</p>
             <form action={lateReviewAction.bind(null, slug, cycleId)} className="stack">
-              <ScorePicker initial={null} />
+              <ScorePicker initial={null} color={user.avatarColor} />
               {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}
               <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Qué te dejó</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
               <button className="btn big" type="submit">Agregar mi reseña</button>
