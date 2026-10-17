@@ -592,3 +592,35 @@ a.sleeve:active { transform: scale(0.98); }
 .import-r summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; cursor: pointer; }
 .import-r summary input[type=checkbox] { width: 24px; height: 24px; }
 .import-rating { width: 84px !important; min-height: 44px !important; margin-left: auto; text-align: center; }
+
+/* ---------- ficha revista ---------- */
+.mag-hero { margin: 0 calc(-1 * var(--s4)); position: relative; }
+.mag-hero img { width: 100%; max-height: 62dvh; object-fit: cover; display: block; }
+.mag-hero figcaption { padding: 6px var(--s4) 0; opacity: 0.85; }
+.mag-head { display: flex; gap: 14px; align-items: flex-end; }
+.mag-cover { width: 34%; max-width: 180px; flex: none; border-radius: 18px; overflow: hidden; border: 2px solid var(--fg); box-shadow: 0 14px 30px rgb(0 0 0 / 0.3); display: block; }
+.mag-hero + .mag-head { margin-top: -64px; position: relative; }
+.mag-title { font-size: clamp(2.2rem, 9.5vw, 3.6rem); line-height: 0.95; letter-spacing: -0.045em; font-weight: 800; text-wrap: balance; overflow-wrap: anywhere; }
+.mag-dek { font-size: 1.3rem; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.mag { gap: 26px; }
+.mag-sec h2 { font-size: 1.5rem; letter-spacing: -0.035em; margin-bottom: 6px; }
+.mag-sec h3 { font-size: 1.05rem; margin-bottom: 8px; }
+.mag-sec p { font-size: 1.12rem; line-height: 1.5; }
+.mag-lead::first-letter { float: left; font-size: 3.6em; line-height: 0.82; font-weight: 800; margin: 4px 8px 0 0; color: var(--acc, var(--fg)); }
+.mag-pull { font-size: clamp(1.6rem, 7vw, 2.2rem); line-height: 1.12; font-weight: 800; letter-spacing: -0.03em; padding: 18px 0; border-top: 3px solid var(--acc, var(--fg)); border-bottom: 3px solid var(--acc, var(--fg)); text-wrap: balance; }
+.mag-photo { margin: 0; }
+.mag-photo img { width: 100%; border-radius: 20px; display: block; object-fit: cover; max-height: 70dvh; border: 2px solid var(--fg); }
+.mag-photo figcaption { margin-top: 6px; }
+.mag-time { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; border-left: 3px solid var(--acc, var(--fg)); padding-left: 14px; }
+.mag-time li { display: flex; flex-direction: column; gap: 2px; font-size: 1.05rem; }
+.mag-year { font-weight: 800; font-size: 1.5rem; letter-spacing: -0.03em; line-height: 1; }
+.mag-people { display: flex; flex-wrap: wrap; gap: 10px; }
+.mag-artist { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 30px; border: 1.5px solid var(--fg); font-weight: 700; min-height: 48px; background: var(--p-soft); }
+.mag-artist img, .mag-artist-ph { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--fg); color: var(--p); font-weight: 800; }
+.mag-credits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px 16px; margin: 0; }
+.mag-credits div { border-bottom: 1px solid color-mix(in srgb, var(--fg) 25%, transparent); padding-bottom: 6px; }
+.mag-credits dt { font-size: 0.85rem; opacity: 0.85; }
+.mag-credits dd { margin: 0; font-weight: 700; }
+.mag-gallery { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); scrollbar-width: none; }
+.mag-gallery .mag-photo { flex: 0 0 82%; scroll-snap-align: start; }
+@media (min-width: 900px) { .mag-hero { margin: 0; border-radius: 28px; overflow: hidden; } .mag-gallery { margin: 0; padding: 0; } .mag-gallery .mag-photo { flex-basis: 46%; } }

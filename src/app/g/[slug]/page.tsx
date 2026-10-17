@@ -14,6 +14,7 @@ import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
+import { getStory } from "@/lib/ai/oido";
 import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
@@ -51,6 +52,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
     [user.id, ctx.groupId, ctx.role === "owner"],
   );
   const members = await listMembers(db, ctx.groupId);
+  const story = album ? await getStory(db, album.id) : null;
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
@@ -117,6 +119,12 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v3M21 12h-3" /></svg>
               <span><strong>Ficha del álbum</strong><span className="small" style={{ display: "block" }}>Su historia, de dónde viene y 30 s de cada tema</span></span>
             </Link>
+          )}
+          {listening && story && story.escucha.length > 0 && (
+            <div className="panel flat rise d4" style={{ marginTop: 12 }}>
+              <p style={{ fontWeight: 800 }}>Para entrarle</p>
+              <ol className="mini-top" style={{ marginTop: 6, gap: 6 }}>{story.escucha.map((e, i) => <li key={i}><b>{i + 1}</b> <strong>{e.track}</strong>: <span className="small">{e.why}</span></li>)}</ol>
+            </div>
           )}
           <div className="cta-dock">
             {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}

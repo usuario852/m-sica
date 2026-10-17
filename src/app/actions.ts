@@ -361,3 +361,24 @@ export async function importDiscardAction(slug: string) {
   await guarded(`/g/${slug}/import`, async () => discardDraft(await getDb(), user.id, ctx.groupId));
   redirect(`/g/${slug}/import`);
 }
+export async function albumStoryResetAction(slug: string, albumId: string) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/album/${albumId}`;
+  const { resetStory, albumStory } = await import("@/lib/ai/oido");
+  await guarded(back, async () => { const db = await getDb(); await resetStory(db, user.id, albumId); await albumStory(db, user.id, albumId); });
+  redirect(back + "#historia");
+}
+export async function triviaAction(slug: string, albumId: string) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/ai?tab=play`;
+  const { albumTrivia } = await import("@/lib/ai/oido");
+  await guarded(back, async () => albumTrivia(await getDb(), user.id, albumId));
+  redirect(back + "#trivia");
+}
+export async function waMessageAction(slug: string, cycleId: string) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  const { waMessage } = await import("@/lib/ai/oido");
+  await guarded(back, async () => waMessage(await getDb(), user.id, cycleId));
+  redirect(back + "#wa");
+}

@@ -7,6 +7,7 @@ import { getMyReview } from "@/lib/domain/reviews";
 import { reviewAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import QuotePicker from "@/components/QuotePicker";
+import { aiEnabled } from "@/lib/ai/budget";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
@@ -45,7 +46,7 @@ export default async function Review({ params, searchParams }: { params: Promise
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
           <ScorePicker initial={mine.rating} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
-          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} />
+          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
           <label className="toggle" style={{ alignSelf: "flex-start", margin: 0 }}>
             <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} />
             Lo escuché completo

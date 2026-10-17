@@ -173,46 +173,155 @@ export async function recommend(db: Db, userId: string, groupId: string): Promis
   );
 }
 
-// ---------- 4. la historia del disco (ficha) ----------
+// ---------- 4. la ficha revista del disco ----------
+export interface StoryPhoto { id: string; url: string; caption: string; credit: string; source: string }
 export interface Story {
+  titular: string; entradilla: string;
   queEs: string; comoSeCreo: string; contexto: string; influencia: string;
+  dato: string;
+  lineaTiempo: { year: string; text: string }[];
+  escucha: { track: string; why: string }[];
   influidoPor: string[]; influyoA: string[];
   genero: { nombre: string; explicacion: string } | null;
+  fotos: StoryPhoto[];
+  creditos: { role: string; name: string }[];
   fuentes: { title: string; url: string }[];
   createdAt: string;
 }
 
+const STORY_KEY = (id: string) => `story2:${id}`;
+
 export async function getStory(db: Db, albumId: string): Promise<Story | null> {
-  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [`story:${albumId}`]);
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [STORY_KEY(albumId)]);
   return r[0]?.payload ?? null;
+}
+
+export async function resetStory(db: Db, userId: string, albumId: string) {
+  const a = (await db.query<any>(`SELECT group_id FROM albums WHERE id=$1`, [albumId]))[0];
+  if (!a) throw invalid("Álbum no encontrado.");
+  await requireMember(db, userId, a.group_id);
+  await db.query(`DELETE FROM ai_outputs WHERE key=$1`, [STORY_KEY(albumId)]);
 }
 
 export async function albumStory(db: Db, userId: string, albumId: string): Promise<Story> {
   const cachedStory = await getStory(db, albumId);
   if (cachedStory) return cachedStory;
-  const a = (await db.query<any>(`SELECT id, group_id, title, artist, release_date, genres FROM albums WHERE id=$1`, [albumId]))[0];
+  const a = (await db.query<any>(`SELECT id, group_id, title, artist, release_date, genres, tracklist FROM albums WHERE id=$1`, [albumId]))[0];
+  if (!a) throw invalid("Álbum no encontrado.");
+  await requireMember(db, userId, a.group_id);
+  const { albumSources } = await import("../music/wikipedia");
+  const { wikiPhotos, artistPhoto, discogsRelease } = await import("../music/photos");
+  const sources = await albumSources(a.title, a.artist);
+  const dg = await discogsRelease(a.title, a.artist);
+  if (sources.length === 0 && !dg?.notes) throw new DomainError("NO_SOURCES", "No encontré fuentes confiables sobre este disco, así que Oído prefiere no inventar. Puedes contarlo tú en la ficha.");
+  const photoLists = await Promise.all([
+    ...sources.map((s) => wikiPhotos(s.lang, s.title, 6)),
+    artistPhoto(a.artist).then((p) => (p ? [p] : [])),
+  ]);
+  const candidates = [...photoLists.flat(), ...(dg?.photos ?? []).filter((p) => !/Portada original/.test(p.caption))]
+    .filter((p, i, arr) => arr.findIndex((x) => x.url === p.url) === i).slice(0, 18);
+  const tracks: string[] = Array.isArray(a.tracklist) ? a.tracklist.map((t: any) => String(t.title ?? "")).filter(Boolean) : [];
+  const out = await callOpenAI(db, userId, a.group_id, "story", {
+    system: `${VOICE} Armas la ficha de un álbum como un artículo de revista, SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia y notas de Discogs). Si un dato no está en las fuentes, no lo pongas. Devuelve JSON {"titular": string (máx. 8 palabras, con gancho), "entradilla": string (1 frase), "que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "dato": string (el dato más llamativo de las fuentes, 1 frase), "linea_tiempo": [{"año": "AAAA", "hecho": string}], "escucha_guiada": [{"tema": "título EXACTO de la lista de temas", "por_que": string}], "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}, "fotos": [{"id": string, "pie": string}]}. Textos de 1 a 3 frases, en español. "linea_tiempo": 3 a 6 hitos con año que aparezca en las fuentes. "escucha_guiada": 3 temas clave y en qué fijarse, sin opinar por el grupo. "influido_por"/"influyo_a": solo artistas nombrados en las fuentes. "fotos": elige y ordena hasta 5 de las candidatas (la primera será la grande); el "pie" describe lo que se ve según la descripción de la foto, sin inventar. Si una sección no tiene datos, devuelve "" o [].`,
+    user: JSON.stringify({
+      album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, temas: tracks,
+      fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 8000 : 3500) })),
+      discogs: dg ? { pais: dg.country, año: dg.year, notas: dg.notes, creditos: dg.credits.slice(0, 20) } : null,
+      fotos_candidatas: candidates.map((p) => ({ id: p.id, fuente: p.source, descripcion: p.caption })),
+    }),
+    maxOut: 1600,
+  }, 55_000);
+  const all = [...sources.map((s) => s.text), dg?.notes ?? ""].join("\n").toLowerCase();
+  const keep = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => String(x).trim()).filter((x: string) => x.length > 1 && all.includes(x.toLowerCase())).slice(0, 8);
+  const t = (x: any, max = 600) => plain(String(x ?? "")).slice(0, max);
+  const fotos: StoryPhoto[] = (Array.isArray(out.fotos) ? out.fotos : [])
+    .map((f: any) => { const p = candidates.find((c) => c.id === String(f?.id)); return p ? { id: p.id, url: p.url, caption: t(f?.pie, 200) || p.caption, credit: p.credit, source: p.source } : null; })
+    .filter(Boolean).slice(0, 5) as StoryPhoto[];
+  if (fotos.length === 0) fotos.push(...candidates.slice(0, 3).map((p) => ({ id: p.id, url: p.url, caption: p.caption, credit: p.credit, source: p.source })));
+  const story: Story = {
+    titular: t(out.titular, 90) || a.title, entradilla: t(out.entradilla, 240),
+    queEs: t(out.que_es), comoSeCreo: t(out.como_se_creo), contexto: t(out.contexto), influencia: t(out.influencia),
+    dato: t(out.dato, 240),
+    lineaTiempo: (Array.isArray(out.linea_tiempo) ? out.linea_tiempo : []).map((x: any) => ({ year: String(x?.año ?? x?.year ?? "").slice(0, 4), text: t(x?.hecho, 200) })).filter((x: any) => /^\d{4}$/.test(x.year) && all.includes(x.year) && x.text).slice(0, 6),
+    escucha: (Array.isArray(out.escucha_guiada) ? out.escucha_guiada : []).map((x: any) => ({ track: String(x?.tema ?? ""), why: t(x?.por_que, 240) })).filter((x: any) => tracks.includes(x.track) && x.why).slice(0, 4),
+    influidoPor: keep(out.influido_por), influyoA: keep(out.influyo_a),
+    genero: out.genero?.nombre ? { nombre: t(out.genero.nombre, 60), explicacion: t(out.genero.explicacion) } : null,
+    fotos,
+    creditos: (dg?.credits ?? []).slice(0, 14),
+    fuentes: [...sources.map((s) => ({ title: `${s.title} (Wikipedia${s.lang === "es" ? " en español" : ""})`, url: s.url })), ...(dg ? [{ title: "Discogs", url: "https://www.discogs.com" }] : [])],
+    createdAt: new Date().toISOString(),
+  };
+  if (!story.queEs && !story.comoSeCreo) throw new DomainError("AI_FAIL", "Oído no pudo armar la ficha esta vez.");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [STORY_KEY(albumId), a.group_id, JSON.stringify(story)]);
+  return story;
+}
+
+// ---------- 5. ayuda para reseñar (solo ordena tus palabras) ----------
+export async function polishReview(db: Db, userId: string, groupId: string, text: string): Promise<string> {
+  await requireMember(db, userId, groupId);
+  const t = text.trim().slice(0, 4000);
+  if (t.length < 15) throw invalid("Escribe primero algunas ideas, aunque sean sueltas.");
+  const out = await callOpenAI(db, userId, groupId, "polish", {
+    system: `${VOICE} Ordenas las ideas sueltas de una reseña para que se lea bien, SIN agregar opiniones, datos ni adjetivos nuevos y SIN cambiar lo que la persona piensa. Mantén su forma de hablar, sus jerga y sus palabras. No pongas nota. Devuelve JSON {"texto": string}.`,
+    user: t,
+    maxOut: 700,
+  });
+  const r = plain(String(out.texto ?? "")).slice(0, 6000);
+  if (!r) throw new DomainError("AI_FAIL", "Oído no pudo ordenar el texto esta vez.");
+  return r;
+}
+
+// ---------- 6. trivia del disco (con fuentes) ----------
+export interface TriviaQ { q: string; options: string[]; answer: number; why: string }
+
+export async function getTrivia(db: Db, albumId: string): Promise<TriviaQ[] | null> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [`trivia:${albumId}`]);
+  return r[0]?.payload?.qs ?? null;
+}
+
+export async function albumTrivia(db: Db, userId: string, albumId: string): Promise<TriviaQ[]> {
+  const c = await getTrivia(db, albumId);
+  if (c) return c;
+  const a = (await db.query<any>(`SELECT group_id, title, artist FROM albums WHERE id=$1`, [albumId]))[0];
   if (!a) throw invalid("Álbum no encontrado.");
   await requireMember(db, userId, a.group_id);
   const { albumSources } = await import("../music/wikipedia");
   const sources = await albumSources(a.title, a.artist);
-  if (sources.length === 0) throw new DomainError("NO_SOURCES", "No encontré fuentes confiables sobre este disco, así que Oído prefiere no inventar. Puedes contarlo tú en la ficha.");
-  const out = await callOpenAI(db, userId, a.group_id, "story", {
-    system: `${VOICE} Escribe la ficha de un álbum SOLO con lo que dicen las fuentes que te paso (artículos de Wikipedia). Si un dato no está en las fuentes, no lo pongas. Devuelve JSON {"que_es": string, "como_se_creo": string, "contexto": string, "influencia": string, "influido_por": string[], "influyo_a": string[], "genero": {"nombre": string, "explicacion": string}}. Cada texto de 1 a 3 frases, en español. "influido_por" y "influyo_a": nombres de artistas que las fuentes mencionan explícitamente como influencia del disco o del artista, y como influidos por él; lista vacía si no hay. Si una sección no tiene datos, devuelve "".`,
-    user: JSON.stringify({ album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 9000 : 4000) })) }),
-    maxOut: 900,
+  if (!sources.length) throw new DomainError("NO_SOURCES", "No hay fuentes suficientes para armar una trivia de este disco.");
+  const out = await callOpenAI(db, userId, a.group_id, "trivia", {
+    system: `${VOICE} Arma una trivia de 6 preguntas sobre un álbum, SOLO con datos de las fuentes. Que enseñe algo: historia, grabación, músicos, contexto, influencia. Devuelve JSON {"preguntas":[{"pregunta": string, "opciones": [4 strings], "correcta": índice 0-3, "por_que": string (1 frase con el dato de la fuente)}]}. Opciones incorrectas plausibles pero claramente falsas según las fuentes.`,
+    user: JSON.stringify({ album: a.title, artista: a.artist, fuentes: sources.map((s) => s.text.slice(0, 6000)) }),
+    maxOut: 1400,
   });
-  // Los artistas tienen que aparecer, tal cual, en el texto de alguna fuente.
-  const all = sources.map((s) => s.text.toLowerCase()).join("\n");
-  const keep = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => String(x).trim()).filter((x: string) => x.length > 1 && all.includes(x.toLowerCase())).slice(0, 8);
-  const t = (x: any) => String(x ?? "").trim().slice(0, 600);
-  const story: Story = {
-    queEs: t(out.que_es), comoSeCreo: t(out.como_se_creo), contexto: t(out.contexto), influencia: t(out.influencia),
-    influidoPor: keep(out.influido_por), influyoA: keep(out.influyo_a),
-    genero: out.genero?.nombre ? { nombre: t(out.genero.nombre).slice(0, 60), explicacion: t(out.genero.explicacion) } : null,
-    fuentes: sources.map((s) => ({ title: `${s.title} (Wikipedia${s.lang === "es" ? " en español" : ""})`, url: s.url })),
-    createdAt: new Date().toISOString(),
-  };
-  if (!story.queEs && !story.comoSeCreo) throw new DomainError("AI_FAIL", "Oído no pudo armar la historia esta vez.");
-  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`story:${albumId}`, a.group_id, JSON.stringify(story)]);
-  return story;
+  const qs: TriviaQ[] = (Array.isArray(out.preguntas) ? out.preguntas : []).map((x: any) => ({
+    q: plain(String(x?.pregunta ?? "")).slice(0, 240),
+    options: (Array.isArray(x?.opciones) ? x.opciones : []).map((o: any) => plain(String(o)).slice(0, 120)).slice(0, 4),
+    answer: Number(x?.correcta),
+    why: plain(String(x?.por_que ?? "")).slice(0, 300),
+  })).filter((q: TriviaQ) => q.q && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4).slice(0, 6);
+  if (qs.length < 3) throw new DomainError("AI_FAIL", "Oído no pudo armar la trivia esta vez.");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`trivia:${albumId}`, a.group_id, JSON.stringify({ qs })]);
+  return qs;
+}
+
+// ---------- 7. mensaje para WhatsApp al revelar ----------
+export async function getWaMessage(db: Db, cycleId: string): Promise<string | null> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [`wa:${cycleId}`]);
+  return r[0]?.payload?.text ?? null;
+}
+
+export async function waMessage(db: Db, userId: string, cycleId: string): Promise<string> {
+  const c = await getWaMessage(db, cycleId);
+  if (c) return c;
+  const payload = await getRevealPayload(db, userId, cycleId);
+  const g = await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
+  const out = await callOpenAI(db, userId, g[0].group_id, "wa", {
+    system: `${VOICE} Escribe un mensaje corto para el grupo de WhatsApp anunciando cómo quedó el disco de la semana: media, quién lo amó, quién no, y el top del grupo si lo hay. Máximo 6 líneas, con humor ligero, sin emojis, sin inventar nada que no esté en los datos. Devuelve JSON {"mensaje": string}.`,
+    user: JSON.stringify({ album: payload.album.title, artista: payload.album.artist, trajo: payload.picker?.name ?? null, media: payload.stats.mean, notas: payload.perspectives.map((p) => ({ quien: p.name, nota: p.rating, top: p.top.slice(0, 3), frase: p.quote })) }),
+    maxOut: 400,
+  });
+  const text = plain(String(out.mensaje ?? "")).slice(0, 900);
+  if (!text) throw new DomainError("AI_FAIL", "Oído no pudo armar el mensaje esta vez.");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`wa:${cycleId}`, g[0].group_id, JSON.stringify({ text })]);
+  return text;
 }

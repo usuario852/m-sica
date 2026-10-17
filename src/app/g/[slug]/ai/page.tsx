@@ -2,14 +2,15 @@ import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
-import { chatHistory, getRecs, getSummary } from "@/lib/ai/oido";
+import { chatHistory, getRecs, getSummary, getTrivia } from "@/lib/ai/oido";
 import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
 import ScreenTint from "@/components/ScreenTint";
 import SafeImg from "@/components/SafeImg";
 import { plain } from "@/lib/text";
 import PendingButton from "@/components/PendingButton";
-import { oidoAskAction, oidoRecsAction, oidoSummaryAction } from "@/app/actions";
+import { oidoAskAction, oidoRecsAction, oidoSummaryAction, triviaAction } from "@/app/actions";
+import Trivia from "@/components/Trivia";
 import WhoWrote from "@/components/WhoWrote";
 import { duel, monthAwards, revealedRows, whoWrote } from "@/lib/domain/games";
 import { listMembers } from "@/lib/domain/groups";
@@ -43,6 +44,8 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const dbb = members.find((m) => m.user_id === q.b && m.user_id !== da)?.user_id ?? members.find((m) => m.user_id !== da)?.user_id;
   const du = tab === "play" && da && dbb ? duel(rows, da, dbb) : null;
   const who = tab === "play" ? whoWrote(rows, 6) : [];
+  const triviaAlbum = tab === "play" ? (await db.query<any>(`SELECT a.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 ORDER BY c.ordinal DESC LIMIT 1`, [ctx.groupId]))[0] : null;
+  const trivia = triviaAlbum ? await getTrivia(db, triviaAlbum.id) : null;
   const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const monthLabel = (k: string) => { const [y, m] = k.split("-").map(Number); return new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 15))); };
 
@@ -64,6 +67,18 @@ export default async function AiPage({ params, searchParams }: { params: Promise
 
         {tab === "play" && (
           <div className="stack" style={{ gap: 30 }}>
+            {triviaAlbum && (
+              <section id="trivia" className="stack" aria-labelledby="g-tr">
+                <h2 id="g-tr" className="section-h">Trivia de {triviaAlbum.title}</h2>
+                {trivia ? <Trivia qs={trivia} album={triviaAlbum.title} /> : on ? (
+                  <form action={triviaAction.bind(null, slug, triviaAlbum.id)} className="stack-s">
+                    <p>Seis preguntas con datos reales del disco de esta semana. Sirve para escucharlo con otros oídos.</p>
+                    <PendingButton pendingText="Oído está armando las preguntas">Armar la trivia</PendingButton>
+                  </form>
+                ) : null}
+              </section>
+            )}
+
             <section className="stack" aria-labelledby="g-aw">
               <h2 id="g-aw" className="section-h">Premios de {awards ? monthLabel(awards.month) : "este mes"}</h2>
               {!awards || awards.awards.length === 0 ? <p className="muted">Aparecen cuando haya al menos un disco revelado con notas de dos personas.</p> : (
