@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Disc, { BRAND_SLICES } from "./Disc";
 
-const THRESHOLD = 86;
+const FULL = 96; // px de jalón (ya amortiguado) para llenar las cuatro porciones
 
 /**
  * Jalar hacia abajo para actualizar, cuando la app está instalada (ahí el navegador no lo ofrece).
+ * Las cuatro porciones del disco se llenan mientras jalas; con las cuatro llenas, al soltar actualiza.
  * Nunca bloquea el scroll: solo escucha, y actúa si la página ya estaba arriba del todo.
  */
 export default function PullToRefresh() {
@@ -15,6 +16,7 @@ export default function PullToRefresh() {
   const [busy, setBusy] = useState(false);
   const start = useRef<number | null>(null);
   const pullRef = useRef(0);
+  const filledRef = useRef(0);
 
   useEffect(() => {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true;
@@ -27,18 +29,20 @@ export default function PullToRefresh() {
       if (start.current === null) return;
       const dy = e.touches[0].clientY - start.current;
       if (dy <= 0 || window.scrollY > 0) { pullRef.current = 0; setPull(0); return; }
-      pullRef.current = Math.min(140, dy * 0.55);
+      pullRef.current = Math.min(130, dy * 0.55);
+      const n = Math.min(4, Math.floor((pullRef.current / FULL) * 4));
+      if (n > filledRef.current) { try { navigator.vibrate?.(6); } catch {} }
+      filledRef.current = n;
       setPull(pullRef.current);
     };
     const onEnd = () => {
       if (start.current === null) return;
       start.current = null;
-      if (pullRef.current >= THRESHOLD * 0.55 + 20) {
-        setBusy(true); setPull(64);
-        try { navigator.vibrate?.(8); } catch {}
+      if (filledRef.current >= 4) {
+        setBusy(true); setPull(70);
         router.refresh();
-        setTimeout(() => { setBusy(false); setPull(0); pullRef.current = 0; }, 900);
-      } else { setPull(0); pullRef.current = 0; }
+        setTimeout(() => { setBusy(false); setPull(0); pullRef.current = 0; filledRef.current = 0; }, 1000);
+      } else { setPull(0); pullRef.current = 0; filledRef.current = 0; }
     };
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
@@ -53,11 +57,11 @@ export default function PullToRefresh() {
   }, [router, busy]);
 
   if (pull <= 0 && !busy) return null;
-  const ready = pull >= THRESHOLD * 0.55 + 20;
+  const n = busy ? 4 : Math.min(4, Math.floor((pull / FULL) * 4));
   return (
-    <div className={`ptr ${busy ? "busy" : ""}`} style={{ transform: `translate(-50%, ${pull - 52}px)` }} role="status" aria-live="polite">
-      <span style={{ transform: `rotate(${pull * 4}deg) scale(${ready || busy ? 1 : 0.8})` }}><Disc slices={BRAND_SLICES} size={34} /></span>
-      <span className="sr">{busy ? "Actualizando" : ready ? "Suelta para actualizar" : "Jala para actualizar"}</span>
+    <div className={`ptr ${busy ? "busy" : ""}`} style={{ transform: `translate(-50%, ${pull * 0.6 - 52}px)` }} role="status" aria-live="polite">
+      <span><Disc slices={BRAND_SLICES.map((s, i) => ({ ...s, filled: i < n }))} size={34} ink="#f5efe0" hole="#15110f" empty="rgba(255,255,255,.16)" /></span>
+      <span className="sr">{busy ? "Actualizando" : n >= 4 ? "Suelta para actualizar" : "Jala para actualizar"}</span>
     </div>
   );
 }

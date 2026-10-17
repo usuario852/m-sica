@@ -1,3 +1,4 @@
+import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
@@ -36,6 +37,7 @@ export default async function Members({ params, searchParams }: { params: Promis
           <h1 className="display-m" style={{ marginTop: 10 }}>Grupo</h1>
           <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem" }}>Cada semana trae un álbum quien le toca, en este orden.{lastC ? ` A la derecha, la nota de cada uno al último disco.` : ""}</p>
         </div>
+        <InstallApp />
         <Flash e={q.e} m={q.m} />
         <ol className="bands" aria-label="Orden de turnos" style={{ listStyle: "none", padding: 0 }}>
           {rotation.map((m, k) => {

@@ -1,3 +1,4 @@
+import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { colorAction, logoutAction, passwordAction, prefsAction } from "../actions";
 import ColorPicker from "@/components/ColorPicker";
@@ -20,6 +21,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       </Link>
       <div className="stack" style={{ maxWidth: 560 }}>
         <h1 className="display-m">Ajustes</h1>
+        <InstallApp />
         <Flash e={q.e} m={q.m} />
         <form action={colorAction} className="stack">
           <div>
