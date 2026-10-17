@@ -101,7 +101,7 @@ describe("privacidad antes de la revelación", () => {
     expect(asOwner.submitted).toBe(1);
     expect(asOwner.missing?.length).toBe(3);
     expect(asMember.submitted).toBe(1);
-    expect(asMember.missing).toBeUndefined();
+    expect(asMember.missing?.length).toBe(3);
   });
 
   it("un usuario de otro grupo (o sin grupo) no accede a nada, aunque conozca el id del ciclo", async () => {

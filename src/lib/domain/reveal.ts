@@ -81,7 +81,7 @@ export async function revealCycle(db: Db, ownerId: string, cycleId: string, now 
     ]);
     await t.query(`UPDATE cycles SET status='revealed', revealed_at=$2, revealed_by=$3 WHERE id=$1`, [cycleId, now, ownerId]);
     await audit(t, c[0].group_id, ownerId, "revealed", { cycle: cycleId, voters: r.submitted.length, abstained: r.excepted.length });
-    await notify(t, c[0].group_id, r.required, "revealed", "¡Ya se reveló el álbum! Ábrelo para ver Four Perspectives.");
+    await notify(t, c[0].group_id, r.required, "revealed", "Ya se reveló el álbum. Entra a ver qué dijo cada uno.");
     return { already: false, groupId: c[0].group_id };
   });
   if (!result.already) await ensureOpenCycle(db, result.groupId, now); // activa el siguiente turno, fuera de la revelación

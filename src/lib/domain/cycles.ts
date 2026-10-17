@@ -64,6 +64,35 @@ export async function ensureOpenCycle(db: Db, groupId: string, now = new Date())
   });
 }
 
+/** Hora de Lima (UTC-5, sin horario de verano) a instante UTC. */
+export function limaToUtc(date: string, time: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const t = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!d || !t) return null;
+  const [y, m, dd] = [Number(d[1]), Number(d[2]), Number(d[3])];
+  const [h, mi] = [Number(t[1]), Number(t[2])];
+  if (m < 1 || m > 12 || dd < 1 || dd > 31 || h > 23 || mi > 59) return null;
+  return new Date(Date.UTC(y, m - 1, dd, h + 5, mi));
+}
+
+/** El propietario cambia la hora de cierre del ciclo abierto. No revela nada por sí sola. */
+export async function setTarget(db: Db, ownerId: string, cycleId: string, target: Date, now = new Date()) {
+  return db.tx(async (t) => {
+    const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
+    if (!c[0]) throw notFound("Ciclo no encontrado.");
+    await requireOwner(t, ownerId, c[0].group_id);
+    if (c[0].status === "revealed") throw invalid("Ese ciclo ya se reveló.");
+    if (!(target instanceof Date) || isNaN(target.getTime())) throw invalid("Fecha u hora no válida.");
+    if (target.getTime() < now.getTime() + 5 * 60_000) throw invalid("La hora de cierre tiene que ser al menos 5 minutos en el futuro.");
+    if (target.getTime() > now.getTime() + 60 * 86_400_000) throw invalid("Como máximo, 60 días desde hoy.");
+    await t.query(`UPDATE cycles SET target_at=$2 WHERE id=$1`, [cycleId, target]);
+    const members = await activeMemberIds(t, c[0].group_id);
+    const when = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(target);
+    await notify(t, c[0].group_id, members.filter((m) => m !== ownerId), "deadline_changed", `Nueva hora de cierre: ${when}.`);
+    await audit(t, c[0].group_id, ownerId, "deadline_changed", { cycle: cycleId, from: c[0].target_at, to: target.toISOString() });
+  });
+}
+
 function validateAlbum(a: AlbumInput) {
   const title = a.title?.trim();
   const artist = a.artist?.trim();
@@ -153,7 +182,7 @@ export async function chooseAlbum(db: Db, userId: string, cycleId: string, album
     const id = await insertAlbum(t, c[0].group_id, album);
     await t.query(`UPDATE cycles SET album_id=$2, status='listening' WHERE id=$1`, [cycleId, id]);
     const members = await activeMemberIds(t, c[0].group_id);
-    await notify(t, c[0].group_id, members.filter((m) => m !== userId), "album_chosen", `Álbum de la semana: ${album.title.trim()} — ${album.artist.trim()}.`);
+    await notify(t, c[0].group_id, members.filter((m) => m !== userId), "album_chosen", `Ya hay álbum: ${album.title.trim()}, de ${album.artist.trim()}.`);
     await audit(t, c[0].group_id, userId, "album_chosen", { album: id });
     return id;
   });

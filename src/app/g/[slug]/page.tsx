@@ -11,9 +11,13 @@ import TopBar from "@/components/TopBar";
 import Disc, { type Slice } from "@/components/Disc";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
-import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction } from "@/app/actions";
+import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
+
+const limaParts = (d: Date | string) => new Date(new Date(d).getTime() - 5 * 3600_000).toISOString();
+const limaDate = (d: Date | string) => limaParts(d).slice(0, 10);
+const limaTime = (d: Date | string) => limaParts(d).slice(11, 16);
 
 function albumLength(tracklist: any): string | null {
   if (!Array.isArray(tracklist) || tracklist.length === 0) return null;
@@ -38,29 +42,18 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const ready = listening && isOwner ? await readiness(db, cycle.id) : null;
   const exceptions = listening && isOwner ? await db.query<any>(`SELECT e.user_id, u.display_name, e.reason FROM cycle_exceptions e JOIN users u ON u.id=e.user_id WHERE e.cycle_id=$1`, [cycle.id]) : [];
   const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
-  const notes = await db.query<any>(`SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL ORDER BY created_at DESC LIMIT 5`, [user.id, ctx.groupId]);
+  // Avisos: el líder ve todos; los demás solo lo esencial (hay álbum, se reveló, cambió la hora, te aceptaron).
+  const notes = await db.query<any>(
+    `SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL AND ($3::boolean OR kind IN ('album_chosen','revealed','deadline_changed','join_approved')) ORDER BY created_at DESC LIMIT 5`,
+    [user.id, ctx.groupId, ctx.role === "owner"],
+  );
   const members = await listMembers(db, ctx.groupId);
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
-  // Progreso como disco. El propietario ve quién entregó (ya ve los nombres de quienes faltan);
-  // el resto ve solo cuántos, más su propia porción en su color.
+  // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
-  let slices: Slice[] = [];
-  let who: { name: string; done: boolean; color: string }[] = [];
-  if (progress) {
-    if (isOwner) {
-      who = members.map((m) => ({ name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id), color: m.avatar_color }));
-      slices = who.map((w) => ({ color: w.color, filled: w.done }));
-    } else {
-      let others = progress.submitted - (mine?.submitted ? 1 : 0);
-      slices = members.map((m) => {
-        if (m.user_id === user.id) return { color: user.avatarColor, filled: !!mine?.submitted };
-        const filled = others > 0;
-        if (filled) others--;
-        return { color: picker.avatar_color, filled };
-      });
-    }
-  }
+  const who = progress ? members.map((m) => ({ name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id), color: m.avatar_color })) : [];
+  const slices: Slice[] = who.map((w) => ({ color: w.color, filled: w.done }));
   const missingNames = who.filter((w) => !w.done).map((w) => w.name);
   const doneNames = who.filter((w) => w.done).map((w) => w.name);
   const join = (a: string[]) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} y ${a[a.length - 1]}`);
@@ -123,7 +116,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             <p style={{ fontWeight: 600 }}><span className="live-dot" aria-hidden="true" />Cierra el {fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
             <Countdown target={new Date(cycle.target_at).toISOString()} />
             {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
-            {progress && isOwner && (
+            {progress && (
               <>
                 <div className="who-row" role="list" aria-label="Quién entregó">
                   {who.map((w, i) => (
@@ -136,11 +129,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   {missingNames.length === 0 ? "Entregaron todos. Ya puedes revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
                 </p>
               </>
-            )}
-            {progress && !isOwner && (
-              <p style={{ marginTop: 12, fontWeight: 600 }}>
-                {progress.submitted} de {progress.total} entregaron. {mine?.submitted ? "La tuya ya está." : "Falta la tuya."}
-              </p>
             )}
           </div>
 
@@ -159,6 +147,22 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             </details>
           )}
 
+          {isOwner && (
+            <details className="panel flat" open={q.deadline === "1"}>
+              <summary style={{ fontWeight: 700 }}>Cambiar la hora de cierre</summary>
+              <form action={setTargetAction.bind(null, slug, cycle.id)} className="stack-s" style={{ marginTop: 10 }}>
+                <p className="small">Hora de Lima. Solo cambia la fecha de cierre; la revelación sigue esperando a que entreguen todos y tú la autorices.</p>
+                <div className="row" style={{ alignItems: "end" }}>
+                  <div style={{ flex: "1 1 150px" }}><label htmlFor="dl-date">Día</label><input id="dl-date" name="date" type="date" required defaultValue={limaDate(cycle.target_at)} /></div>
+                  <div style={{ flex: "1 1 120px" }}><label htmlFor="dl-time">Hora</label><input id="dl-time" name="time" type="time" required defaultValue={limaTime(cycle.target_at)} /></div>
+                </div>
+                <div className="row">
+                  <button className="btn" type="submit">Guardar hora</button>
+                  <button className="btn ghost" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
+                </div>
+              </form>
+            </details>
+          )}
           {listening && isOwner && ready && (
             <section className="panel stack" aria-labelledby="owner-h">
               <h2 id="owner-h">Tú decides cuándo se revela</h2>

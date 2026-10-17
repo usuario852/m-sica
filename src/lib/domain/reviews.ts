@@ -109,11 +109,11 @@ export interface Progress {
   submitted: number;
   listened: number;
   excepted: number;
-  /** Solo el propietario recibe los nombres de quienes faltan. */
-  missing?: { userId: string; name: string; listened: boolean }[];
+  /** Quiénes faltan (todo el grupo lo ve; nunca notas ni texto). */
+  missing: { userId: string; name: string; listened: boolean }[];
 }
 
-/** Conteos para todos los miembros; los nombres de pendientes solo para el propietario (nunca notas ni texto). */
+/** Conteos y quién falta, para todos los miembros (decisión del grupo, oct. 2026). Nunca notas ni texto. */
 export async function progressFor(db: Db, userId: string, cycleId: string): Promise<Progress> {
   const c = await db.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
   if (!c[0]) throw notFound();
@@ -128,14 +128,13 @@ export async function progressFor(db: Db, userId: string, cycleId: string): Prom
       WHERE m.group_id=$1 AND m.status='active' ORDER BY m.position`,
     [c[0].group_id, cycleId],
   );
-  const own = await db.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND role='owner' AND status='active'`, [c[0].group_id, userId]);
   const p: Progress = {
     total: rows.length,
     submitted: rows.filter((r: any) => r.submitted).length,
     listened: rows.filter((r: any) => r.listened).length,
     excepted: rows.filter((r: any) => r.excepted && !r.submitted).length,
+    missing: rows.filter((r: any) => !r.submitted).map((r: any) => ({ userId: r.id, name: r.display_name, listened: r.listened })),
   };
-  if (own[0]) p.missing = rows.filter((r: any) => !r.submitted).map((r: any) => ({ userId: r.id, name: r.display_name, listened: r.listened }));
   return p;
 }
 

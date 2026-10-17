@@ -275,3 +275,15 @@ export async function oidoRecsAction(slug: string) {
   await guarded(back, async () => recommend(await getDb(), user.id, ctx.groupId));
   redirect(back);
 }
+
+export async function setTargetAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}`;
+  const today = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
+  const when = s(f, "preset") === "tonight" ? cycles.limaToUtc(today, "22:00") : cycles.limaToUtc(s(f, "date"), s(f, "time"));
+  await guarded(back, async () => {
+    if (!when) throw new DomainError("INVALID", "Pon una fecha y una hora válidas.");
+    await cycles.setTarget(await getDb(), user.id, cycleId, when);
+  });
+  redirect(withMsg(back, "m", "Listo, cambié la hora de cierre."));
+}
