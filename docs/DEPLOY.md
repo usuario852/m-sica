@@ -21,3 +21,8 @@ Abrir la URL → Crear cuenta → crear el grupo → generar invitación en «Gr
 ## 5. Pruebas con los 4 celulares
 - Android: Chrome → menú → Instalar app.
 - iPhone: Safari → Compartir → Añadir a pantalla de inicio (necesario para avisos en iOS ≥ 16.4).
+
+## Oído (IA con ChatGPT)
+- Variable en Vercel: `OPENAI_API_KEY` (solo servidor; nunca en el chat ni en el código).
+- Opcionales: `AI_MODEL` (por defecto `gpt-5.6-luna`), `AI_MONTHLY_BUDGET_USD` (10), `AI_DAILY_USER_CAP_USD` (0.25), `AI_PRICE_INPUT_PER_M` (0.2), `AI_PRICE_OUTPUT_PER_M` (1.2). Revisa las tarifas vigentes en OpenAI y pon también un tope de gasto en tu cuenta de OpenAI.
+- Tras crear o cambiar variables: Deployments → ⋯ → Redeploy.
