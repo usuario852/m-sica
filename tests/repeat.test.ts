@@ -11,14 +11,9 @@ describe("reglas de repetición", () => {
     expect(normKey("The Beach House")).toBe(normKey("beach house"));
     expect(normKey("Canción (Remastered 2011)")).toBe("cancion");
   });
-  it("bloquea un álbum ya escuchado, aunque cambie la escritura", () => {
-    expect(repeatReason(past, 12, "BLOOM", "beach house")).toMatch(/ciclo 1/);
-  });
-  it("bloquea al mismo artista antes de 8 ciclos y lo permite después", () => {
-    expect(repeatReason(past, 6, "OK Computer", "Radiohead")).toMatch(/desde el ciclo 11/);
-    expect(repeatReason(past, 11, "OK Computer", "Radiohead")).toBeNull();
-  });
-  it("deja pasar lo nuevo", () => {
-    expect(repeatReason(past, 4, "Blue", "Joni Mitchell")).toBeNull();
+  it("muestra etiqueta informativa de repetición como curiosidad histórica", () => {
+    expect(repeatReason(past, 12, "BLOOM", "beach house")).toBe("Ya se escuchó en la semana 1");
+    expect(repeatReason(past, 4, "OK Computer", "Radiohead")).toContain("Radiohead ya sonó en la semana 3");
+    expect(repeatReason(past, 5, "Blue", "Joni Mitchell")).toBeNull();
   });
 });

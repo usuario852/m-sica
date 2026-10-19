@@ -12,6 +12,7 @@ export interface ArchiveItem {
   year: number | null;
   mean: number | null;
   votes: number;
+  dispersion: number;
   revealedAt: Date;
   pickerName: string;
   pickerId: string;
@@ -33,7 +34,8 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
     `SELECT c.id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
             u.display_name AS picker_name, u.id AS picker_id, u.avatar_color AS picker_color,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
-            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes
+            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes,
+            (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS dispersion
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
       WHERE c.group_id=$1 AND c.status='revealed'`,
     [groupId],
@@ -49,6 +51,7 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
     year: r.release_date ? parseInt(String(r.release_date).slice(0, 4), 10) || null : null,
     mean: r.mean,
     votes: r.votes,
+    dispersion: r.dispersion ?? 0,
     revealedAt: new Date(r.revealed_at),
     pickerName: r.picker_name,
     pickerId: r.picker_id,
@@ -58,7 +61,18 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
   if (f.artist) items = items.filter((i) => i.artist.toLowerCase().includes(f.artist!.toLowerCase()));
   if (f.year) items = items.filter((i) => i.year === f.year);
   if (f.picker) items = items.filter((i) => i.pickerId === f.picker);
-  items.sort((a, b) => (f.sort === "rating" ? (b.mean ?? 0) - (a.mean ?? 0) || b.revealedAt.getTime() - a.revealedAt.getTime() : b.revealedAt.getTime() - a.revealedAt.getTime()));
+  items.sort((a, b) => {
+    if (f.sort === "rating") {
+      const diff = (b.mean ?? 0) - (a.mean ?? 0);
+      if (Math.abs(diff) > 0.0001) return diff;
+      // Desempate 1: Menor dispersión primero (más consenso entre miembros)
+      const dispDiff = (a.dispersion ?? 0) - (b.dispersion ?? 0);
+      if (Math.abs(dispDiff) > 0.0001) return dispDiff;
+      // Desempate 2: Más reciente
+      return b.revealedAt.getTime() - a.revealedAt.getTime();
+    }
+    return b.revealedAt.getTime() - a.revealedAt.getTime();
+  });
   return items;
 }
 
@@ -144,4 +158,66 @@ export async function exportGroup(db: Db, groupId: string) {
     audit: await q(`SELECT action, actor_id, detail, at FROM audit_events WHERE group_id=$1 ORDER BY at`),
     note: "Las reseñas de ciclos aún no revelados NO se incluyen en el respaldo para no romper la reserva.",
   };
+}
+
+/** Exportación del archivo en formato CSV compatible con Microsoft Excel y Google Sheets. */
+export async function exportGroupCsv(db: Db, groupId: string): Promise<string> {
+  const rows = await db.query<any>(
+    `SELECT c.ordinal, a.title, a.artist, left(a.release_date, 4) AS year,
+            p.display_name AS picker, c.revealed_at,
+            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
+            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes,
+            u.display_name AS reviewer, r.rating, r.fav_track, r.body
+       FROM cycles c
+       JOIN albums a ON a.id = c.album_id
+       JOIN users p ON p.id = c.picker_id
+       LEFT JOIN reviews r ON r.cycle_id = c.id AND r.submitted_at IS NOT NULL
+       LEFT JOIN users u ON u.id = r.user_id
+      WHERE c.group_id = $1 AND c.status = 'revealed'
+      ORDER BY c.ordinal DESC, r.rating DESC NULLS LAST`,
+    [groupId],
+  );
+
+  const escapeCsv = (val: any) => {
+    if (val == null) return "";
+    const s = String(val).replace(/"/g, '""');
+    return `"${s}"`;
+  };
+
+  const headers = [
+    "Ciclo",
+    "Disco",
+    "Artista",
+    "Año",
+    "Traído Por",
+    "Fecha Revelado",
+    "Promedio Álbum",
+    "Votos Totales",
+    "Miembro",
+    "Nota",
+    "Tema Favorito",
+    "Reseña",
+  ];
+
+  const lines = [headers.join(",")];
+  for (const r of rows) {
+    const revealedDate = r.revealed_at ? new Date(r.revealed_at).toISOString().slice(0, 10) : "";
+    lines.push([
+      r.ordinal,
+      escapeCsv(r.title),
+      escapeCsv(r.artist),
+      escapeCsv(r.year),
+      escapeCsv(r.picker),
+      revealedDate,
+      r.mean != null ? Number(r.mean).toFixed(1) : "",
+      r.votes ?? 0,
+      escapeCsv(r.reviewer ?? ""),
+      r.rating != null ? Number(r.rating).toFixed(1) : "",
+      escapeCsv(r.fav_track ?? ""),
+      escapeCsv(r.body ?? ""),
+    ].join(","));
+  }
+
+  // Prepend UTF-8 BOM so Excel opens Spanish accents cleanly
+  return "\uFEFF" + lines.join("\r\n");
 }

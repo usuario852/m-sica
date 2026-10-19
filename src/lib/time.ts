@@ -26,6 +26,8 @@ export function firstTarget(now: Date): Date {
 }
 
 export function fmtLima(d: Date | string, opts: Intl.DateTimeFormatOptions = {}): string {
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return "";
   return new Intl.DateTimeFormat("es-PE", {
     timeZone: "America/Lima",
     weekday: "long",
@@ -34,5 +36,5 @@ export function fmtLima(d: Date | string, opts: Intl.DateTimeFormatOptions = {})
     hour: "2-digit",
     minute: "2-digit",
     ...opts,
-  }).format(new Date(d));
+  }).format(dt);
 }

@@ -27,13 +27,17 @@ async function api(lang: string, params: Record<string, string>) {
 
 export interface Source { lang: string; title: string; url: string; text: string; kind: "album" | "artist" }
 
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const stripBrackets = (s: string) => s.replace(/\(.*?\)|\[.*?\]/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s: string) => stripBrackets(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
 async function findPage(lang: string, query: string, mustInclude: string, kind: "album" | "artist"): Promise<Source | null> {
   const s = await api(lang, { action: "query", list: "search", srsearch: query, srlimit: "5" });
   const hits: any[] = s?.query?.search ?? [];
   const want = norm(mustInclude);
-  const hit = hits.find((h) => norm(h.title).includes(want));
+  const hit = hits.find((h) => {
+    const nh = norm(h.title);
+    return nh.includes(want) || (want.length >= 4 && nh.length >= 4 && want.includes(nh));
+  });
   if (!hit) return null;
   const e = await api(lang, { action: "query", prop: "extracts", explaintext: "1", exchars: kind === "album" ? "14000" : "6000", titles: hit.title, redirects: "1" });
   const page = e?.query?.pages?.[0];
@@ -43,11 +47,12 @@ async function findPage(lang: string, query: string, mustInclude: string, kind: 
 }
 
 export async function albumSources(title: string, artist: string): Promise<Source[]> {
+  const cleanTitle = stripBrackets(title) || title;
   return cached(`wiki:${norm(artist)}:${norm(title)}`, async () => {
     const out: Source[] = [];
     for (const [lang, word] of [["en", "album"], ["es", "álbum"]] as const) {
       try {
-        const p = await findPage(lang, `"${title}" ${artist} ${word}`, title, "album");
+        const p = await findPage(lang, `"${cleanTitle}" ${artist} ${word}`, cleanTitle, "album");
         if (p && norm(p.text).includes(norm(artist).split(" ")[0])) out.push(p);
       } catch { /* sin esa fuente */ }
     }

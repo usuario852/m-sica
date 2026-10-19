@@ -8,7 +8,13 @@ const SECRET = "MARCA-SECRETA-" + Math.floor(Math.random() * 1e6);
 const results = [];
 const ok = (name, cond, extra = "") => { results.push({ name, pass: !!cond, extra }); console.log((cond ? "PASS " : "FAIL ") + name + (extra ? " — " + extra : "")); };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--no-sandbox"] });
+const launchOpts = { args: ["--no-sandbox"] };
+if (process.env.CHROME_PATH) {
+  launchOpts.executablePath = process.env.CHROME_PATH;
+} else if (process.platform === "linux" && fs.existsSync("/opt/pw-browsers/chromium-1194/chrome-linux/chrome")) {
+  launchOpts.executablePath = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+}
+const browser = await chromium.launch(launchOpts);
 
 async function login(ctx, user) {
   const page = await ctx.newPage();

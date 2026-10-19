@@ -91,7 +91,7 @@ export function computeWrapped(ps: WPerson[], ctx: { title: string; artist: stri
   return out;
 }
 
-const limaMonth = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7);
+const limaMonth = (d: Date) => (isNaN(d.getTime()) ? "" : new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7));
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** Junta lo necesario de la base y calcula. El acceso ya lo verificó quien llama (getRevealPayload). */
@@ -108,14 +108,14 @@ export async function loadWrapped(db: Db, cycleId: string): Promise<WrappedData>
   );
   const idx = means.findIndex((m: any) => m.id === cycleId);
   const prev = idx > 0 ? means[idx - 1] : null;
-  const month = limaMonth(new Date(c.revealed_at));
-  const inMonth = means.filter((m: any) => limaMonth(new Date(m.revealed_at)) === month).sort((a: any, b: any) => b.mean - a.mean);
+  const month = c.revealed_at ? limaMonth(new Date(c.revealed_at)) : "";
+  const inMonth = month ? means.filter((m: any) => m.revealed_at && limaMonth(new Date(m.revealed_at)) === month).sort((a: any, b: any) => b.mean - a.mean) : [];
   const rank = inMonth.findIndex((m: any) => m.id === cycleId) + 1;
   const tracks: string[] = Array.isArray(c.tracklist) ? c.tracklist.map((t: any) => String(t?.title ?? "")).filter(Boolean) : [];
   return computeWrapped(ps, {
     title: c.title, artist: c.artist, tracks,
     picker: pk ? { userId: pk.id, name: pk.display_name, color: pk.avatar_color } : null,
     prev: prev ? { title: prev.title, cover: prev.cover_url, mean: Number(prev.mean) } : null,
-    month: inMonth.length >= 2 && rank > 0 ? { rank, of: inMonth.length, name: MONTHS[Number(month.slice(5, 7)) - 1] } : null,
+    month: inMonth.length >= 2 && rank > 0 && month ? { rank, of: inMonth.length, name: MONTHS[Number(month.slice(5, 7)) - 1] ?? "" } : null,
   });
 }

@@ -430,19 +430,50 @@ export async function getWaMessage(db: Db, cycleId: string): Promise<string | nu
   return r[0]?.payload?.text ?? null;
 }
 
+export function buildDeterministicWaMessage(payload: any, slug: string, cycleId: string): string {
+  const reviews = [...payload.perspectives].sort((a: any, b: any) => b.rating - a.rating);
+  const highest = reviews[0];
+  const lowest = reviews[reviews.length - 1];
+
+  let text = `🎵 *${payload.album.title}* — *${payload.album.artist}*${payload.picker ? ` (propuesto por ${payload.picker.name})` : ""}\n`;
+  text += `📊 *Promedio del club: ${Number(payload.stats.mean).toFixed(1)}/10* (${payload.stats.votes} ${payload.stats.votes === 1 ? "voto" : "votos"})\n`;
+  if (reviews.length >= 2 && highest && lowest) {
+    text += `⭐ *Nota más alta:* ${Number(highest.rating).toFixed(1)} (${highest.name})\n`;
+    text += `📉 *Nota más baja:* ${Number(lowest.rating).toFixed(1)} (${lowest.name})\n`;
+  }
+  const appHost = process.env.NEXT_PUBLIC_APP_URL || (slug ? "https://musica-club.vercel.app" : "");
+  if (appHost && slug) {
+    const base = appHost.replace(/\/$/, "");
+    const url = base.startsWith("http") ? base : `https://${base}`;
+    text += `🔗 *Ver la revelación:* ${url}/g/${slug}/reveal/${cycleId}`;
+  }
+  return text.trim();
+}
+
 export async function waMessage(db: Db, userId: string, cycleId: string): Promise<string> {
   const c = await getWaMessage(db, cycleId);
   if (c) return c;
   const payload = await getRevealPayload(db, userId, cycleId);
-  const g = await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
-  const out = await callOpenAI(db, userId, g[0].group_id, "wa", {
-    system: `${VOICE} Escribe un mensaje corto para el grupo de WhatsApp anunciando cómo quedó el disco de la semana: media, quién lo amó, quién no, y el top del grupo si lo hay. Máximo 6 líneas, con humor ligero, sin emojis, sin inventar nada que no esté en los datos. Devuelve JSON {"mensaje": string}.`,
-    user: JSON.stringify({ album: payload.album.title, artista: payload.album.artist, trajo: payload.picker?.name ?? null, media: payload.stats.mean, notas: payload.perspectives.map((p) => ({ quien: p.name, nota: p.rating, top: p.top.slice(0, 3), frase: p.quote })) }),
-    maxOut: 400,
-  });
-  const text = plain(String(out.mensaje ?? "")).slice(0, 900);
-  if (!text) throw new DomainError("AI_FAIL", "Oído no pudo armar el mensaje esta vez.");
-  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`wa:${cycleId}`, g[0].group_id, JSON.stringify({ text })]);
+  const g = (await db.query<any>(`SELECT c.group_id, gr.slug FROM cycles c JOIN groups gr ON gr.id=c.group_id WHERE c.id=$1`, [cycleId]))[0];
+  const baseMessage = buildDeterministicWaMessage(payload, g?.slug ?? "", cycleId);
+
+  let text = baseMessage;
+  const { aiEnabled } = await import("./budget");
+  if (aiEnabled()) {
+    try {
+      const out = await callOpenAI(db, userId, g.group_id, "wa", {
+        system: `${VOICE} Escribe un cierre ingenioso de máximo 2 frases para compartir por WhatsApp junto a las notas de un álbum. Menciona con humor ligero cómo quedó el grupo (si hubo choque o consenso). Devuelve JSON {"cierre": string}.`,
+        user: JSON.stringify({ album: payload.album.title, artista: payload.album.artist, trajo: payload.picker?.name ?? null, media: payload.stats.mean, notas: payload.perspectives.map((p) => ({ quien: p.name, nota: p.rating, frase: p.quote })) }),
+        maxOut: 200,
+      });
+      const cierre = plain(String(out.cierre ?? "")).slice(0, 300);
+      if (cierre) text = `${baseMessage}\n\n💬 ${cierre}`;
+    } catch {
+      // Si la IA falla o no hay presupuesto, se usa el mensaje base limpio sin error
+    }
+  }
+
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [`wa:${cycleId}`, g.group_id, JSON.stringify({ text })]);
   return text;
 }
 
@@ -501,16 +532,31 @@ export async function wrappedInBackground(db: Db, userId: string, cycleId: strin
  */
 export async function aiInBackground(db: Db, groupId: string, key: string, fn: () => Promise<unknown>, lockMin = 4): Promise<void> {
   const lock = `lock:${key}`;
-  const r = await db.query<any>(`SELECT key, created_at FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, `fail:${key}`]]);
-  const fresh = (k: string, min: number) => { const x = r.find((y: any) => y.key === k); return x && Date.now() - new Date(x.created_at).getTime() < min * 60_000; };
-  if (fresh(lock, lockMin) || fresh(`fail:${key}`, 60)) return;
-  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,'{}') ON CONFLICT (key) DO UPDATE SET created_at=now()`, [lock, groupId]);
+  const fail = `fail:${key}`;
+  const already = await db.query(`SELECT 1 FROM ai_outputs WHERE key = $1`, [key]);
+  if (already[0]) return;
+  const failed = await db.query(`SELECT 1 FROM ai_outputs WHERE key = $1 AND created_at > now() - interval '60 minutes'`, [fail]);
+  if (failed[0]) return;
+  const acquired = await db.query<{ key: string }>(
+    `INSERT INTO ai_outputs (key, group_id, payload, created_at)
+     VALUES ($1, $2, '{}', now())
+     ON CONFLICT (key) DO UPDATE
+       SET created_at = now()
+       WHERE ai_outputs.created_at < now() - ($3 || ' minutes')::interval
+     RETURNING key`,
+    [lock, groupId, String(lockMin)],
+  );
+  if (!acquired[0]) return;
   try {
     await fn();
-    await db.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, `fail:${key}`]]);
+    await db.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, fail]]);
   } catch (e: any) {
     const msg = e instanceof DomainError ? e.message : "Oído no pudo escribir esto ahora; lo vuelve a intentar en un rato.";
-    await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [`fail:${key}`, groupId, JSON.stringify({ message: msg })]);
+    await db.query(
+      `INSERT INTO ai_outputs (key, group_id, payload, created_at) VALUES ($1,$2,$3, now()) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`,
+      [fail, groupId, JSON.stringify({ message: msg })],
+    );
+    await db.query(`DELETE FROM ai_outputs WHERE key = $1`, [lock]);
   }
 }
 /** Si lo último que intentó Oído para esta clave falló, el motivo (para mostrarlo en vez de esperar). */

@@ -4,8 +4,8 @@
  */
 export interface WaMsg { id: number; at: string; date: string; who: string; text: string }
 
-const IOS = /^‎?\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\]\s([^:]+):\s?([\s\S]*)$/i;
-const ANDROID = /^‎?(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\s*-\s([^:]+):\s?([\s\S]*)$/i;
+const IOS = /^‎?\[(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\]\s([^:]+):\s?([\s\S]*)$/i;
+const ANDROID = /^‎?(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\s*-\s([^:]+):\s?([\s\S]*)$/i;
 
 export function parseChat(raw: string): WaMsg[] {
   const lines = raw.replace(/\r\n?/g, "\n").split("\n");
@@ -14,10 +14,19 @@ export function parseChat(raw: string): WaMsg[] {
     const clean = line.replace(/[  ]/g, " ");
     const m = IOS.exec(clean) ?? ANDROID.exec(clean);
     if (m) {
-      const [, d, mo, yRaw, hRaw, mi, , ap, who, text] = m;
+      const [, p1, p2, p3, hRaw, mi, , ap, who, text] = m;
       let h = Number(hRaw);
       if (ap) { const pm = ap.toLowerCase() === "p"; if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
-      const y = yRaw.length === 2 ? 2000 + Number(yRaw) : Number(yRaw);
+      let y: number, mo: number, d: number;
+      if (p1.length === 4) {
+        y = Number(p1); mo = Number(p2); d = Number(p3);
+      } else {
+        y = p3.length === 2 ? 2000 + Number(p3) : Number(p3);
+        const n1 = Number(p1), n2 = Number(p2);
+        if (n1 > 12 && n2 <= 12) { d = n1; mo = n2; }
+        else if (n2 > 12 && n1 <= 12) { mo = n1; d = n2; }
+        else { d = n1; mo = n2; }
+      }
       const date = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       out.push({ id: out.length, at: `${date}T${String(h).padStart(2, "0")}:${mi}`, date, who: who.trim(), text: text.replace(/‎/g, "").trim() });
     } else if (out.length) {
@@ -36,7 +45,7 @@ export function musicOnly(msgs: WaMsg[]): WaMsg[] {
     if (SYSTEM.test(m.text) && m.text.length < 120) return false;
     if (/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(m.text)) return false;
     if (/OLAK5uy|music\.youtube\.com|open\.spotify\.com\/album/.test(m.text)) return true;
-    if (/\d+(?:[.,]\d+)?\s*\/\s*10/.test(m.text)) return true;
+    if (/(?:^|[^\w/])(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*\/\s*10(?!\s*[\/\d])/i.test(m.text)) return true;
     if (m.text.length >= 140) return true;
     if (MUSIC.test(m.text) && m.text.length >= 25) return true;
     if (/^\s*(\d+[.)-]|-|•)\s*\S/m.test(m.text) && m.text.split("\n").length >= 3) return true; // listas tipo top

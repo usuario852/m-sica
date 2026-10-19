@@ -157,9 +157,18 @@ export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, gr
       if (!st || !c) return;
       setWave({ x: c.left - st.left + c.width / 2, y: c.top - st.top + c.height / 2, out: false }); sfx.whoosh(0.5);
     }, reduce.current ? 0 : 650);
-    const t2 = setTimeout(() => setWave((w) => (w ? { ...w, out: true } : w)), reduce.current ? 3800 : scene.dur - 700);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    return () => clearTimeout(t1);
   }, [scene]);
+
+  // En modo automático (playing = true), prepara la salida de la ola antes de pasar a la siguiente escena.
+  useEffect(() => {
+    if (!playing || scene.kind !== "person") {
+      setWave((w) => (w && w.out ? { ...w, out: false } : w));
+      return;
+    }
+    const t2 = setTimeout(() => setWave((w) => (w ? { ...w, out: true } : w)), reduce.current ? 3800 : scene.dur - 700);
+    return () => clearTimeout(t2);
+  }, [scene, playing]);
   useEffect(() => {
     const label = scene.kind === "intro" ? "Inicio" : scene.kind === "person" ? `Nota de ${scene.p!.name}: ${fmt(scene.p!.rating)}` : scene.kind === "avg" ? `Media del grupo: ${fmt(payload.stats.mean)}` : scene.kind === "end" ? "Cierre" : "Lo que dijeron";
     setStatus(`Escena ${idx + 1} de ${scenes.length}: ${label}`);

@@ -4,7 +4,13 @@ import sharp from "sharp";
 import fs from "node:fs";
 const BASE = process.env.BASE ?? "http://localhost:3100";
 const ids = JSON.parse(fs.readFileSync("shots/ids.json", "utf8"));
-const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome", args: ["--no-sandbox"] });
+const launchOpts = { args: ["--no-sandbox"] };
+if (process.env.CHROME_PATH) {
+  launchOpts.executablePath = process.env.CHROME_PATH;
+} else if (process.platform === "linux" && fs.existsSync("/opt/pw-browsers/chromium-1194/chrome-linux/chrome")) {
+  launchOpts.executablePath = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
+}
+const b = await chromium.launch(launchOpts);
 async function session(user) {
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: "dark" });
   const p = await c.newPage();

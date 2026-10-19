@@ -33,7 +33,9 @@ export async function sendTo(db: Db, userId: string, msg: { title: string; body:
   const subs = await db.query<any>(`SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id=$1`, [userId]);
   if (!subs.length) return 0;
   const k = await vapid(db);
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://musica-club.vercel.app", k.publicKey, k.privateKey);
+  const rawSub = process.env.VAPID_SUBJECT;
+  const subject = rawSub ? (rawSub.includes("@") && !rawSub.startsWith("mailto:") ? `mailto:${rawSub}` : rawSub) : "https://musica-club.vercel.app";
+  webpush.setVapidDetails(subject, k.publicKey, k.privateKey);
   let ok = 0;
   for (const s of subs) {
     try {
@@ -47,6 +49,7 @@ export async function sendTo(db: Db, userId: string, msg: { title: string; body:
 }
 
 const fmtWhen = (d: Date, now: Date) => {
+  if (isNaN(d.getTime())) return "";
   const lima = (x: Date) => new Date(x.getTime() - 5 * 3600_000);
   const day = (x: Date) => lima(x).toISOString().slice(0, 10);
   const h = lima(d).getUTCHours(), m = lima(d).getUTCMinutes();
@@ -56,22 +59,51 @@ const fmtWhen = (d: Date, now: Date) => {
   return `${dname} a las ${hour}`;
 };
 
-/** A quien todavía no entregó su reseña, un aviso cuando faltan menos de ~36 horas para revelar. Una vez por ciclo. */
+/** A quien todavía no entregó su reseña, un aviso suave ~24 horas antes y otro de recta final ~4 horas antes de revelar. */
 export async function remindMissing(db: Db, now = new Date()): Promise<{ sent: number; checked: number }> {
   const rows = await db.query<any>(
-    `SELECT c.id AS cycle_id, c.target_at, g.slug, a.title, m.user_id
+    `SELECT c.id AS cycle_id, c.target_at, g.slug, a.title, m.user_id,
+            EXTRACT(EPOCH FROM (c.target_at - $1::timestamptz)) / 3600.0 AS hours_left
        FROM cycles c JOIN groups g ON g.id=c.group_id JOIN albums a ON a.id=c.album_id
        JOIN memberships m ON m.group_id=c.group_id AND m.status='active'
-      WHERE c.status='listening' AND c.target_at > $1 AND c.target_at < $1::timestamptz + interval '36 hours'
+      WHERE c.status='listening' AND c.target_at > $1::timestamptz AND c.target_at < $1::timestamptz + interval '28 hours'
         AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.cycle_id=c.id AND r.user_id=m.user_id AND r.submitted_at IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM push_sent s WHERE s.cycle_id=c.id AND s.user_id=m.user_id AND s.kind='missing')
         AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id=m.user_id)`,
     [now.toISOString()],
   );
   let sent = 0;
   for (const r of rows) {
-    const n = await sendTo(db, r.user_id, { title: `Te falta tu reseña de ${r.title}`, body: `Se revela ${fmtWhen(new Date(r.target_at), now)}. Escríbela antes para que cuente.`, url: `/g/${r.slug}/review`, tag: `missing-${r.cycle_id}` });
-    if (n > 0) { sent++; await db.query(`INSERT INTO push_sent (cycle_id, user_id, kind) VALUES ($1,$2,'missing') ON CONFLICT DO NOTHING`, [r.cycle_id, r.user_id]); }
+    const hours = Number(r.hours_left);
+    let kind: string | null = null;
+    let body = "";
+    if (hours <= 4.5) {
+      kind = "missing_4h";
+      body = `¡Quedan pocas horas! Se revela ${fmtWhen(new Date(r.target_at), now)}. Deja tu nota para no quedarte fuera.`;
+    } else if (hours <= 26) {
+      kind = "missing_24h";
+      body = `Mañana se revela el disco (${fmtWhen(new Date(r.target_at), now)}). Tómate un rato para escucharlo y dejar tu reseña.`;
+    }
+    if (!kind) continue;
+
+    const already = await db.query<any>(
+      `SELECT 1 FROM push_sent WHERE cycle_id=$1 AND user_id=$2 AND (kind=$3 OR (kind='missing' AND $3='missing_24h'))`,
+      [r.cycle_id, r.user_id, kind],
+    );
+    if (already.length > 0) continue;
+
+    const n = await sendTo(db, r.user_id, {
+      title: `Te falta tu reseña de ${r.title}`,
+      body,
+      url: `/g/${r.slug}/review`,
+      tag: `${kind}-${r.cycle_id}`,
+    });
+    if (n > 0) {
+      sent++;
+      await db.query(
+        `INSERT INTO push_sent (cycle_id, user_id, kind) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [r.cycle_id, r.user_id, kind],
+      );
+    }
   }
   return { sent, checked: rows.length };
 }

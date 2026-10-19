@@ -192,5 +192,56 @@ export async function submitLateReview(db: Db, userId: string, cycleId: string, 
       [cycleId, userId, body, rating, top[0] ?? null, JSON.stringify(top)],
     );
     await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at) VALUES ($1,$2,true,now()) ON CONFLICT (cycle_id,user_id) DO UPDATE SET listened=true`, [cycleId, userId]);
+    await t.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[`sum:${cycleId}`, `wa:${cycleId}`, `wrapped:${cycleId}`]]);
+  });
+}
+
+/**
+ * Permite al líder reasignar una reseña existente de un usuario a otro miembro activo.
+ */
+export async function reassignReview(db: Db, ownerId: string, cycleId: string, fromUserId: string, toUserId: string) {
+  if (fromUserId === toUserId) return;
+  return db.tx(async (t) => {
+    const c = await t.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
+    if (!c[0]) throw notFound("Ciclo no encontrado.");
+    const { requireOwner } = await import("./groups");
+    await requireOwner(t, ownerId, c[0].group_id);
+    const toMember = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [c[0].group_id, toUserId]);
+    if (!toMember[0]) throw notFound("El destinatario no es un miembro activo del grupo.");
+    const existing = await t.query(`SELECT 1 FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, toUserId]);
+    if (existing[0]) throw invalid("Ese miembro ya tiene una reseña en este álbum.");
+    await t.query(`UPDATE reviews SET user_id=$3 WHERE cycle_id=$1 AND user_id=$2`, [cycleId, fromUserId, toUserId]);
+    await t.query(`UPDATE listening SET user_id=$3 WHERE cycle_id=$1 AND user_id=$2 ON CONFLICT DO NOTHING`, [cycleId, fromUserId, toUserId]);
+    await t.query(`UPDATE reactions SET review_user_id=$3 WHERE cycle_id=$1 AND review_user_id=$2`, [cycleId, fromUserId, toUserId]);
+    await audit(t, c[0].group_id, ownerId, "review_reassigned", { cycle: cycleId, from: fromUserId, to: toUserId });
+  });
+}
+
+/**
+ * Permite al líder asignar una reseña importada huérfana de WhatsApp directamente a un miembro.
+ */
+export async function assignOrphanReview(
+  db: Db,
+  ownerId: string,
+  cycleId: string,
+  toUserId: string,
+  data: { body: string; rating: number; top?: string[]; favTrack?: string | null }
+) {
+  return db.tx(async (t) => {
+    const c = await t.query<{ group_id: string; starts_at: Date }>(`SELECT group_id, starts_at FROM cycles WHERE id=$1`, [cycleId]);
+    if (!c[0]) throw notFound("Ciclo no encontrado.");
+    const { requireOwner } = await import("./groups");
+    await requireOwner(t, ownerId, c[0].group_id);
+    const toMember = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [c[0].group_id, toUserId]);
+    if (!toMember[0]) throw notFound("Ese usuario no es miembro activo del grupo.");
+    const top = Array.isArray(data.top) ? data.top : [];
+    await t.query(
+      `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported)
+       VALUES ($1,$2,$3,$4,now(),$5,$6,true)
+       ON CONFLICT (cycle_id,user_id) DO UPDATE SET body=$3, rating=$4, submitted_at=now(), fav_track=$5, top=$6, imported=true`,
+      [cycleId, toUserId, data.body.trim(), data.rating, data.favTrack ?? top[0] ?? null, JSON.stringify(top)],
+    );
+    await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at) VALUES ($1,$2,true,$3) ON CONFLICT DO NOTHING`, [cycleId, toUserId, c[0].starts_at]);
+    await audit(t, c[0].group_id, ownerId, "orphan_review_assigned", { cycle: cycleId, to: toUserId });
   });
 }

@@ -18,7 +18,7 @@ export default async function Archive({ params, searchParams }: { params: Promis
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
   const year = q.year ? parseInt(q.year, 10) : undefined;
-  const sort = q.sort === "rating" ? "rating" : "recent";
+  const sort = q.sort === "rating" || q.view === "rank" ? "rating" : "recent";
   const all = await listArchive(db, user.id, ctx.groupId, { sort });
   const pickerMap = new Map(all.map((i) => [i.pickerId, { name: i.pickerName, color: i.pickerColor }]));
   const pickers = [...pickerMap.entries()].map(([id, v]) => [id, v.name, v.color] as const).sort((a, b) => a[1].localeCompare(b[1], "es"));

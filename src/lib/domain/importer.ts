@@ -13,7 +13,7 @@ import { callOpenAI } from "../ai/oido";
  * tiene que aparecer escrita en esos mensajes; si no, queda vacía para que el líder la complete.
  */
 export interface DraftReview { who: string; rating: number | null; ratingRaw: string | null; top: string[]; text: string; include: boolean }
-export interface DraftCycle { key: string; date: string; picker: string; title: string; artist: string; ytm: string | null; reviews: DraftReview[]; status: "pending" | "imported" | "skipped"; note?: string }
+export interface DraftCycle { key: string; date: string; picker: string; title: string; artist: string; ytm: string | null; reviews: DraftReview[]; status: "pending" | "imported" | "skipped"; note?: string; isOpen?: boolean }
 export interface Draft { createdAt: string; people: { name: string; messages: number }[]; mapping: Record<string, string | null>; cycles: DraftCycle[] }
 
 const KEY = (g: string) => `import:${g}`;
@@ -44,14 +44,15 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
     .map(([name, messages]) => ({ name, messages }));
   const lines = music.map((m) => `[${m.id}] ${m.date} ${m.who}: ${m.text.replace(/\n+/g, " / ").slice(0, 1500)}`).join("\n");
   const out = await callOpenAI(db, ownerId, groupId, "import", {
-    system: `Ayudas a pasar el historial de un club de música de WhatsApp a una app. Cada semana alguien recomienda un álbum (casi siempre con un enlace de YouTube Music) y el sábado siguiente cada uno da su reseña, una nota sobre 10 y un top de canciones. Te paso SOLO mensajes musicales con su número de mensaje entre corchetes. Devuelve JSON {"cycles":[{"date":"YYYY-MM-DD (día en que se recomendó)","picker":"nombre tal cual en el chat","album":"título","artist":"artista","link_msg":número o null,"reviews":[{"who":"nombre tal cual","rating_msg":número o null,"rating":número o null,"top":["canción", "..."],"msgs":[números de los mensajes que forman su reseña]}]}]}. Reglas: no inventes nada; si no sabes el título o el artista, déjalo como "" ; la nota solo si está escrita en un mensaje de esa persona (rating_msg); "msgs" solo mensajes de esa misma persona sobre ese álbum; un álbum "bonus" o una segunda sugerencia de la misma persona no cuenta como ciclo; ordena los ciclos por fecha.`,
+    system: `Ayudas a pasar el historial de un club de música de WhatsApp a una app. Cada semana alguien recomienda un álbum (casi siempre con un enlace de YouTube Music) y el sábado siguiente cada uno da su reseña, una nota sobre 10 y un top de canciones. Te paso SOLO mensajes musicales con su número de mensaje entre corchetes. Devuelve JSON {"cycles":[{"date":"YYYY-MM-DD (día en que se recomendó)","picker":"nombre tal cual en el chat","album":"título","artist":"artista","link_msg":número o null,"isOpen":true o false (true si este álbum es la recomendación más reciente del chat y todavía está en curso o no se ha cerrado la semana),"reviews":[{"who":"nombre tal cual","rating_msg":número o null,"rating":número o null,"top":["canción", "..."],"msgs":[números de los mensajes que forman su reseña]}]}]}. Reglas: no inventes nada; si no sabes el título o el artista, déjalo como "" ; la nota solo si está escrita en un mensaje de esa persona (rating_msg); "msgs" solo mensajes de esa misma persona sobre ese álbum; un álbum "bonus" o una segunda sugerencia de la misma persona no cuenta como ciclo; ordena los ciclos por fecha.`,
     user: lines,
     maxOut: 6000,
   }, 240_000);
   // solo se aceptan mensajes del conjunto musical que vio la IA (nunca otro texto del chat)
   const byId = new Map<number, WaMsg>(music.map((m) => [m.id, m]));
   const allById = new Map<number, WaMsg>(all.map((m) => [m.id, m]));
-  const cycles: DraftCycle[] = (Array.isArray(out.cycles) ? out.cycles : []).slice(0, 80).map((c: any, i: number): DraftCycle => {
+  const cycles: DraftCycle[] = (Array.isArray(out.cycles) ? out.cycles : []).slice(0, 80).map((c: any, i: number, arr: any[]): DraftCycle => {
+    const isLast = i === arr.length - 1;
     const linkMsg = typeof c.link_msg === "number" ? allById.get(c.link_msg) : undefined;
     const pickerName = String(c.picker ?? linkMsg?.who ?? "");
     // el enlace del mensaje indicado; si no lo tiene, el enlace más cercano de quien lo recomendó
@@ -67,12 +68,15 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
       let rating: number | null = null, ratingRaw: string | null = null;
       const rm = typeof r.rating_msg === "number" ? byId.get(r.rating_msg) : undefined;
       const pool = [rm, ...own].filter((m): m is WaMsg => !!m && m.who === who).map((m) => m.text).join("\n");
-      const found = /(\d{1,2}(?:[.,]\d)?)\s*\/\s*10/.exec(pool);
+      const found = /(?:^|[^\w/])(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*\/\s*10(?!\s*[\/\d])/i.exec(pool);
       if (found) { const v = Number(found[1].replace(",", ".")); if (v >= 0 && v <= 10) { ratingRaw = found[1]; rating = half(Math.max(1, v)); } }
       if (!text && rating === null) return null;
       const top = (Array.isArray(r.top) ? r.top : []).map((x: any) => String(x).trim()).filter(Boolean).slice(0, 20);
       return { who, rating, ratingRaw, top, text, include: true };
     }).filter((r: DraftReview | null): r is DraftReview => !!r);
+    const cycleDateMs = c.date ? new Date(c.date).getTime() : (linkMsg?.date ? new Date(linkMsg.date).getTime() : 0);
+    const isRecent = cycleDateMs > 0 ? (Date.now() - cycleDateMs < 14 * 86_400_000) : false;
+    const isOpen = Boolean(c.isOpen ?? (isLast && (isRecent || reviews.length === 0)));
     return {
       key: `c${i}-${String(c.date ?? "").slice(0, 10)}`,
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(c.date)) ? String(c.date) : (linkMsg?.date ?? ""),
@@ -82,6 +86,7 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
       ytm: link,
       reviews,
       status: "pending",
+      isOpen,
     };
   });
   const members = await listMembers(db, groupId);
@@ -106,8 +111,8 @@ export async function updateDraft(db: Db, ownerId: string, groupId: string, patc
 }
 
 /**
- * Aprueba un ciclo del borrador: busca el disco (Deezer para portada y temas), y crea un ciclo ya revelado con las
- * reseñas de quienes tienen cuenta. Si el disco ya está en el grupo, solo agrega las reseñas que falten.
+ * Aprueba un ciclo del borrador: busca el disco (Deezer para portada y temas), y crea un ciclo (revelado o en escucha
+ * si sigue abierto) con las reseñas de quienes tienen cuenta. Si el disco ya está en el grupo, solo agrega las reseñas que falten.
  * Al final renumera los ciclos por fecha para que el archivo quede en orden.
  */
 export async function approveCycle(db: Db, ownerId: string, groupId: string, key: string, deps: {
@@ -127,11 +132,14 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
   let added = 0;
   await db.tx(async (t) => {
     const existing = (await t.query<any>(
-      `SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1`, [groupId],
+      `SELECT c.id, c.status, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1`, [groupId],
     )).find((x: any) => normKey(x.title) === normKey(c.title) && normKey(x.artist) === normKey(c.artist));
     let cycleId: string;
     if (existing) {
       cycleId = existing.id;
+      if (c.isOpen && existing.status !== "listening") {
+        await t.query(`UPDATE cycles SET status='listening', revealed_at=NULL, revealed_by=NULL WHERE id=$1`, [cycleId]);
+      }
     } else {
       if (!pickerId) throw new DomainError("INVALID", `Asigna a qué cuenta corresponde «${c.picker}» (quien lo recomendó) antes de aprobar.`);
       const al = await t.query<{ id: string }>(
@@ -140,19 +148,45 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
         [groupId, c.title.trim(), c.artist.trim(), dz?.releaseDate ?? null, dz?.label ?? null, dz?.genres ?? [], dz?.cover ?? null, pal ? JSON.stringify(pal) : null,
           JSON.stringify(dz?.tracks.map((x) => ({ n: x.n, title: x.title, lengthMs: x.lengthMs })) ?? []), c.ytm, c.ytm ? "album" : null, dz ? String(dz.id) : null],
       );
-      const mx = await t.query<{ m: number }>(`SELECT COALESCE(max(ordinal),0)+1 AS m FROM cycles WHERE group_id=$1`, [groupId]);
-      const end = new Date(when.getTime() + 7 * 86_400_000);
-      const cy = await t.query<{ id: string }>(
-        `INSERT INTO cycles (group_id, ordinal, picker_id, album_id, status, starts_at, target_at, revealed_at, revealed_by) VALUES ($1,$2,$3,$4,'revealed',$5,$6,$6,$7) RETURNING id`,
-        [groupId, mx[0].m, pickerId, al[0].id, when, end, ownerId],
-      );
-      cycleId = cy[0].id;
+
+      if (c.isOpen) {
+        const openCycle = await t.query<any>(`SELECT id, status FROM cycles WHERE group_id=$1 AND status<>'revealed' FOR UPDATE`, [groupId]);
+        const target = new Date(Date.now() + 7 * 86_400_000);
+        if (openCycle[0]) {
+          cycleId = openCycle[0].id;
+          await t.query(
+            `UPDATE cycles SET picker_id=$2, album_id=$3, status='listening', starts_at=$4, target_at=$5, revealed_at=NULL, revealed_by=NULL WHERE id=$1`,
+            [cycleId, pickerId, al[0].id, when, target],
+          );
+        } else {
+          const mx = await t.query<{ m: number }>(`SELECT COALESCE(max(ordinal),0)+1 AS m FROM cycles WHERE group_id=$1`, [groupId]);
+          const cy = await t.query<{ id: string }>(
+            `INSERT INTO cycles (group_id, ordinal, picker_id, album_id, status, starts_at, target_at, revealed_at, revealed_by)
+             VALUES ($1,$2,$3,$4,'listening',$5,$6,NULL,NULL) RETURNING id`,
+            [groupId, mx[0].m, pickerId, al[0].id, when, target],
+          );
+          cycleId = cy[0].id;
+        }
+      } else {
+        const mx = await t.query<{ m: number }>(`SELECT COALESCE(max(ordinal),0)+1 AS m FROM cycles WHERE group_id=$1`, [groupId]);
+        const end = new Date(when.getTime() + 7 * 86_400_000);
+        const cy = await t.query<{ id: string }>(
+          `INSERT INTO cycles (group_id, ordinal, picker_id, album_id, status, starts_at, target_at, revealed_at, revealed_by) VALUES ($1,$2,$3,$4,'revealed',$5,$6,$6,$7) RETURNING id`,
+          [groupId, mx[0].m, pickerId, al[0].id, when, end, ownerId],
+        );
+        cycleId = cy[0].id;
+      }
     }
+    const reviewSubmittedAt = c.isOpen ? new Date() : new Date(when.getTime() + 7 * 86_400_000);
     for (const r of reviews) {
       const uid = d.mapping[r.who]!;
       const ins = await t.query(
-        `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported) VALUES ($1,$2,$3,$4,$5,$6,$7,true) ON CONFLICT (cycle_id,user_id) DO NOTHING RETURNING 1`,
-        [cycleId, uid, r.text.trim().slice(0, 8000), r.rating, new Date(when.getTime() + 7 * 86_400_000), r.top[0] ?? null, JSON.stringify(r.top)],
+        `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,true)
+         ON CONFLICT (cycle_id,user_id) DO UPDATE
+           SET body=EXCLUDED.body, rating=EXCLUDED.rating, submitted_at=EXCLUDED.submitted_at, fav_track=EXCLUDED.fav_track, top=EXCLUDED.top, imported=true
+         RETURNING 1`,
+        [cycleId, uid, r.text.trim().slice(0, 8000), r.rating, reviewSubmittedAt, r.top[0] ?? null, JSON.stringify(r.top)],
       );
       if (ins.length) {
         added++;
@@ -168,8 +202,12 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
   });
   const skipped = c.reviews.filter((r) => r.include && !d.mapping[r.who]).map((r) => r.who);
   c.status = "imported";
-  c.note = `${added} reseña${added === 1 ? "" : "s"} importada${added === 1 ? "" : "s"}${skipped.length ? `; sin cuenta todavía: ${[...new Set(skipped)].join(", ")}` : ""}.`;
+  if (c.isOpen) {
+    c.note = `${added} reseña${added === 1 ? "" : "s"} importada${added === 1 ? "" : "s"}; el álbum quedó como la semana activa en curso (en escucha) para que los demás miembros puedan reseñar antes de revelar.${skipped.length ? ` Sin cuenta todavía: ${[...new Set(skipped)].join(", ")}` : ""}`;
+  } else {
+    c.note = `${added} reseña${added === 1 ? "" : "s"} importada${added === 1 ? "" : "s"}${skipped.length ? `; sin cuenta todavía: ${[...new Set(skipped)].join(", ")}` : ""}.`;
+  }
   await saveDraft(db, groupId, d);
-  await audit(db, groupId, ownerId, "import_cycle", { title: c.title, reviews: added });
+  await audit(db, groupId, ownerId, "import_cycle", { title: c.title, reviews: added, isOpen: !!c.isOpen });
   return c.note;
 }

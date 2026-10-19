@@ -7,7 +7,7 @@ import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
 import { personVars } from "@/lib/people";
 import ShareInvite from "@/components/ShareInvite";
-import { decideJoinAction, issueResetAction, leaveGroupAction, moveMemberAction, rotateInviteAction, transferOwnerAction } from "@/app/actions";
+import { decideJoinAction, deleteGroupAction, issueResetAction, leaveGroupAction, moveMemberAction, resetGroupHistoryAction, rotateInviteAction, setCyclePickerAction, transferOwnerAction } from "@/app/actions";
 
 export const metadata = { title: "Grupo" };
 
@@ -20,7 +20,7 @@ export default async function Members({ params, searchParams }: { params: Promis
   const owner = ctx.role === "owner";
   const pending = owner ? await pendingRequests(db, user.id, ctx.groupId) : [];
   const invite = owner ? await currentInvite(db, user.id, ctx.groupId) : null;
-  const cyc = (await db.query<any>(`SELECT ordinal, picker_id FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [ctx.groupId]))[0];
+  const cyc = (await db.query<any>(`SELECT id, ordinal, picker_id, status FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [ctx.groupId]))[0];
   const nextIdx = members.findIndex((m) => m.user_id === cyc?.picker_id);
   const lastC = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
   const lastR = lastC ? new Map((await db.query<any>(`SELECT user_id, rating FROM reviews WHERE cycle_id=$1 AND submitted_at IS NOT NULL`, [lastC.id])).map((r: any) => [r.user_id, Number(r.rating)])) : new Map<string, number>();
@@ -51,6 +51,24 @@ export default async function Members({ params, searchParams }: { params: Promis
             </div>
           </div>
         ))}
+        {owner && cyc && (
+          <section className="panel stack-s" style={{ marginTop: 8, padding: "14px 18px", borderRadius: 14 }}>
+            <h2 style={{ fontSize: "1.15rem", fontWeight: 700, margin: 0 }}>Reasignar turno de esta semana</h2>
+            <p className="muted small" style={{ margin: "2px 0 6px 0" }}>
+              Como jefe del grupo puedes cambiar quién elige esta semana, incluso con la semana ya iniciada.
+            </p>
+            <form action={setCyclePickerAction.bind(null, slug, cyc.id)} className="row" style={{ gap: 8, alignItems: "center" }}>
+              <select name="pickerId" defaultValue={cyc.picker_id} style={{ flex: "1 1 200px" }}>
+                {members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.display_name} {m.user_id === cyc.picker_id ? "— (Le toca ahora)" : ""}
+                  </option>
+                ))}
+              </select>
+              <button className="btn small" type="submit">Asignar turno</button>
+            </form>
+          </section>
+        )}
         {lastC && <p className="bands-head"><span>Turnos</span><span>Notas a {lastC.title}</span></p>}
         <ol className="bands" aria-label="Orden de turnos" style={{ listStyle: "none", padding: 0 }}>
           {rotation.map((m, k) => {
@@ -64,6 +82,12 @@ export default async function Members({ params, searchParams }: { params: Promis
                     <details className="member-actions" style={{ marginTop: 6 }}>
                       <summary style={{ color: "inherit" }}>Opciones</summary>
                       <div className="row" style={{ paddingBottom: 8 }}>
+                        {cyc && m.user_id !== cyc.picker_id && (
+                          <form action={setCyclePickerAction.bind(null, slug, cyc.id)}>
+                            <input type="hidden" name="pickerId" value={m.user_id} />
+                            <button className="btn small" style={{ fontWeight: 700 }}>Darle el turno de esta semana</button>
+                          </form>
+                        )}
                         <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><button className="btn small" disabled={i === 0}>Adelantar turno</button></form>
                         <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><button className="btn small" disabled={i === n - 1}>Atrasar turno</button></form>
                         {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><button className="btn small">Código para recuperar su cuenta</button></form>}
@@ -104,8 +128,29 @@ export default async function Members({ params, searchParams }: { params: Promis
         {owner && (
           <section className="stack-s" aria-labelledby="bk" style={{ marginTop: 18 }}>
             <h2 id="bk">Respaldo</h2>
-            <p className="muted small">Un archivo con el historial del grupo: álbumes y reseñas ya revelados y el registro de cambios. Sin contraseñas ni reseñas aún secretas.</p>
-            <a className="btn ghost small" href={`/g/${slug}/export`} style={{ width: "fit-content" }}>Descargar respaldo</a>
+            <p className="muted small">Un archivo con el historial del grupo: álbumes y reseñas ya revelados. Sin contraseñas ni reseñas aún secretas.</p>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <a className="btn small" href={`/g/${slug}/export?format=csv`} style={{ width: "fit-content" }}>Descargar en Excel / CSV</a>
+              <a className="btn ghost small" href={`/g/${slug}/export?format=json`} style={{ width: "fit-content" }}>Descargar en JSON</a>
+            </div>
+          </section>
+        )}
+        {owner && (
+          <section className="stack-s" style={{ marginTop: 24, padding: "18px 20px", border: "1px solid rgba(239, 68, 68, 0.35)", borderRadius: 14, background: "rgba(239, 68, 68, 0.04)" }}>
+            <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#f87171", margin: 0 }}>Zona de administración del grupo</h2>
+            <p className="muted small" style={{ margin: "4px 0 10px 0" }}>Opciones exclusivas del propietario para reiniciar el club y reimportar o eliminar el grupo definitivamente.</p>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              <form action={resetGroupHistoryAction.bind(null, slug)}>
+                <button className="btn ghost danger small" type="submit">
+                  Borrar historial musical para reimportar en limpio
+                </button>
+              </form>
+              <form action={deleteGroupAction.bind(null, slug)}>
+                <button className="btn danger small" type="submit">
+                  Eliminar este grupo definitivamente
+                </button>
+              </form>
+            </div>
           </section>
         )}
         {!owner && (

@@ -60,7 +60,7 @@ const EXTRA_EDITION = /(deluxe|bonus|expanded|anniversary|collector|super|editio
 export function pickRelease(releases: any[], groupTitle: string): any | null {
   const official = releases.filter((r) => (r.status ?? "Official") === "Official");
   const pool = official.length ? official : releases;
-  const clean = pool.filter((r) => !EXTRA_EDITION.test(r.disambiguation ?? "") && !EXTRA_EDITION.test(r.title ?? "") || (r.title ?? "") === groupTitle);
+  const clean = pool.filter((r) => !EXTRA_EDITION.test(r.disambiguation ?? "") && (!EXTRA_EDITION.test(r.title ?? "") || (r.title ?? "") === groupTitle));
   const list = clean.length ? clean : pool;
   return [...list].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"))[0] ?? null;
 }

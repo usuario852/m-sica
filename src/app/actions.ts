@@ -124,6 +124,14 @@ export async function moveMemberAction(slug: string, userId: string, dir: -1 | 1
   redirect(`/g/${slug}/members`);
 }
 
+export async function setCyclePickerAction(slug: string, cycleId: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const pickerId = s(f, "pickerId");
+  await guarded(`/g/${slug}/members`, async () => groups.setCyclePicker(await getDb(), user.id, ctx.groupId, cycleId, pickerId));
+  revalidatePath(`/g/${slug}`);
+  redirect(withMsg(`/g/${slug}/members`, "m", "Turno de esta semana reasignado con éxito."));
+}
+
 export async function transferOwnerAction(slug: string, userId: string) {
   const { user, ctx } = await requireGroup(slug);
   await guarded(`/g/${slug}/members`, async () => groups.transferOwnership(await getDb(), user.id, ctx.groupId, userId));
@@ -134,6 +142,19 @@ export async function leaveGroupAction(slug: string) {
   const { user, ctx } = await requireGroup(slug);
   await guarded(`/g/${slug}/members`, async () => groups.leaveGroup(await getDb(), user.id, ctx.groupId));
   redirect("/onboarding");
+}
+
+export async function resetGroupHistoryAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.resetGroupHistory(await getDb(), user.id, ctx.groupId));
+  revalidatePath(`/g/${slug}`);
+  redirect(withMsg(`/g/${slug}/import`, "m", "Se borró todo el historial del grupo. Ya puedes subir tu chat de WhatsApp en limpio."));
+}
+
+export async function deleteGroupAction(slug: string) {
+  const { user, ctx } = await requireGroup(slug);
+  await guarded(`/g/${slug}/members`, async () => groups.deleteGroup(await getDb(), user.id, ctx.groupId));
+  redirect(withMsg("/onboarding", "m", "El grupo ha sido eliminado."));
 }
 
 export async function issueResetAction(slug: string, userId: string) {
@@ -316,13 +337,56 @@ export async function oidoRecsAction(slug: string) {
 export async function setTargetAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}`;
-  const today = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
-  const when = s(f, "preset") === "tonight" ? cycles.limaToUtc(today, "22:00") : cycles.limaToUtc(s(f, "date"), s(f, "time"));
+  const nowLima = new Date(Date.now() - 5 * 3600_000);
+  const addDaysLima = (days: number) => {
+    const d = new Date(nowLima.getTime() + days * 86_400_000);
+    return d.toISOString().slice(0, 10);
+  };
+  let when: Date | null = null;
+  const preset = s(f, "preset");
+  if (preset === "tonight") {
+    when = cycles.limaToUtc(addDaysLima(0), "22:00");
+  } else if (preset === "tomorrow") {
+    when = cycles.limaToUtc(addDaysLima(1), "22:00");
+  } else if (preset === "plus_2d") {
+    when = cycles.limaToUtc(addDaysLima(2), "22:00");
+  } else if (preset === "plus_7d") {
+    when = cycles.limaToUtc(addDaysLima(7), "22:00");
+  } else if (preset === "next_saturday") {
+    const dayOfWeek = nowLima.getUTCDay();
+    const daysUntilSaturday = (6 - dayOfWeek + 7) % 7 || 7;
+    when = cycles.limaToUtc(addDaysLima(daysUntilSaturday), "22:00");
+  } else {
+    when = cycles.limaToUtc(s(f, "date"), s(f, "time"));
+  }
   await guarded(back, async () => {
     if (!when) throw new DomainError("INVALID", "Pon una fecha y una hora válidas.");
     await cycles.setTarget(await getDb(), user.id, cycleId, when);
   });
-  redirect(withMsg(back, "m", "Listo, cambié la hora de cierre."));
+  redirect(withMsg(back, "m", "Listo, hora de cierre actualizada."));
+}
+
+export async function reassignReviewAction(slug: string, cycleId: string, fromUserId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const toUserId = s(f, "toUserId");
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => reviews.reassignReview(await getDb(), user.id, cycleId, fromUserId, toUserId));
+  revalidatePath(back);
+  redirect(withMsg(back, "m", "Reseña reasignada correctamente."));
+}
+
+export async function assignOrphanReviewAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const toUserId = s(f, "toUserId");
+  const body = s(f, "body");
+  const rating = Number(s(f, "rating"));
+  const favTrack = s(f, "favTrack") || null;
+  let top: string[] = [];
+  try { top = JSON.parse(s(f, "top") || "[]"); } catch { top = []; }
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => reviews.assignOrphanReview(await getDb(), user.id, cycleId, toUserId, { body, rating, favTrack, top }));
+  revalidatePath(back);
+  redirect(withMsg(back, "m", "Reseña huérfana asignada al miembro."));
 }
 export async function albumStoryAction(slug: string, albumId: string) {
   const { user } = await requireGroup(slug);
@@ -362,6 +426,7 @@ export async function importEditAction(slug: string, key: string, f: FormData) {
     c.title = s(f, "title").trim().slice(0, 200);
     c.artist = s(f, "artist").trim().slice(0, 200);
     c.picker = s(f, "picker") || c.picker;
+    c.isOpen = f.get("isOpen") === "on";
     const y = s(f, "ytm").trim();
     c.ytm = /^https:\/\/(music\.)?youtube\.com\/playlist\?list=OLAK5uy_[A-Za-z0-9_-]+/.test(y) ? `https://music.youtube.com/playlist?list=${/list=(OLAK5uy_[A-Za-z0-9_-]+)/.exec(y)![1]}` : null;
     if (/^\d{4}-\d{2}-\d{2}$/.test(s(f, "date"))) c.date = s(f, "date");

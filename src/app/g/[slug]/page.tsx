@@ -46,7 +46,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const db = await getDb();
   const cycle = await ensureOpenCycle(db, ctx.groupId);
   const album = cycle.album_id ? (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0] : null;
-  const picker = (await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [cycle.picker_id]))[0];
+  const picker = (await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [cycle.picker_id]))[0] ?? { display_name: "Alguien", avatar_color: "#3A5BFF" };
   const isOwner = ctx.role === "owner";
   const isPicker = cycle.picker_id === user.id;
   const listening = cycle.status === "listening";
@@ -200,16 +200,20 @@ export default async function Home({ params, searchParams }: { params: Promise<{
 
           {isOwner && (
             <details className="panel flat" open={q.deadline === "1"}>
-              <summary style={{ fontWeight: 700 }}>Cambiar la hora de cierre</summary>
+              <summary style={{ fontWeight: 700, cursor: "pointer" }}>Cambiar o ampliar la hora de cierre</summary>
               <form action={setTargetAction.bind(null, slug, cycle.id)} className="stack-s" style={{ marginTop: 10 }}>
-                <p className="small">Hora de Lima. Solo cambia la fecha de cierre; la revelación sigue esperando a que entreguen todos y tú la autorices.</p>
+                <p className="small">Hora de Lima. Puedes cambiar la fecha en cualquier momento mientras pasan los días para aumentar el plazo o fijar el cierre.</p>
                 <div className="row" style={{ alignItems: "end" }}>
                   <div style={{ flex: "1 1 150px" }}><label htmlFor="dl-date">Día</label><input id="dl-date" name="date" type="date" required defaultValue={limaDate(cycle.target_at)} /></div>
                   <div style={{ flex: "1 1 120px" }}><label htmlFor="dl-time">Hora</label><input id="dl-time" name="time" type="time" required defaultValue={limaTime(cycle.target_at)} /></div>
+                  <button className="btn" type="submit" style={{ height: "fit-content" }}>Guardar fecha exacta</button>
                 </div>
-                <div className="row">
-                  <button className="btn" type="submit">Guardar hora</button>
-                  <button className="btn ghost" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                  <button className="btn ghost small" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 10:00 p. m.</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="plus_7d" formNoValidate>+7 días</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado 10:00 p. m.</button>
                 </div>
               </form>
             </details>

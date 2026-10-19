@@ -11,10 +11,10 @@ const caption = (v: number) => v >= 9.5 ? "Obra maestra para ti" : v >= 8.5 ? "D
  * Cada medio punto hace clic. Debajo hay un control accesible (teclado y lectores de pantalla) que va sincronizado.
  */
 export default function ScorePicker({ initial, color = "#3A5BFF" }: { initial: number | null; color?: string }) {
-  const [n, setN] = useState<number | null>(initial);
+  const [n, setN] = useState<number | null>(initial ?? 5.5);
   const ruler = useRef<HTMLDivElement>(null);
   const settingFromCode = useRef(false);
-  const lastRead = useRef<number | null>(initial);
+  const lastRead = useRef<number | null>(initial ?? 5.5);
 
   const scrollTo = (v: number, smooth: boolean) => {
     const r = ruler.current; if (!r) return;

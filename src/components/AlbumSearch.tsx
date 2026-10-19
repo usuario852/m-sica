@@ -102,7 +102,7 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
                   <span className="hit-text">
                     <strong>{h.title}</strong>
                     <span>{h.artist}{h.tracks ? `, ${h.tracks} temas` : ""}</span>
-                    {h.repeat && <em>{h.repeat}</em>}
+                    {h.repeat && <em>💡 {h.repeat}</em>}
                   </span>
                   <span className="tag">{h.type}</span>
                 </button>
@@ -136,7 +136,11 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
               </div>
             </div>
             {a.genres.length > 0 && <div className="tags">{a.genres.slice(0, 4).map((g) => <span key={g} className="tag">{g}</span>)}</div>}
-            {detail.repeat && <p className="sheet-warn" role="alert">{detail.repeat} Elige otro.</p>}
+            {detail.repeat && (
+              <p className="small" style={{ background: "rgba(58, 91, 255, 0.12)", color: "var(--fg)", border: "1px solid var(--accent, #3A5BFF)", padding: "8px 12px", borderRadius: 8, margin: "8px 0" }}>
+                💡 <strong>Dato del club:</strong> {detail.repeat}. (Puedes elegirlo de todos modos si el grupo quiere volver a escucharlo).
+              </p>
+            )}
 
             {firstPreview && (
               <button type="button" className={`btn ghost big play ${playing ? "on" : ""}`} onClick={() => play(playing ?? firstPreview)}>
@@ -173,7 +177,7 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
               <label htmlFor="ctx" style={{ margin: 0 }}>¿Por qué lo traes? (opcional)</label>
               <textarea id="ctx" name="context" maxLength={600} placeholder="Una línea para el grupo" style={{ minHeight: 70 }} value={why} onChange={(e) => setWhy(e.target.value)} />
               <p className="small">{detail.links?.ytm ? "Encontré el enlace de YouTube Music." : "No encontré el enlace de YouTube Music; podrás pegarlo después en la ficha."}</p>
-              <button className="btn big" type="submit" disabled={!!detail.repeat}>Proponer para el sábado</button>
+              <button className="btn big" type="submit">Proponer para el sábado</button>
             </form>
             <button type="button" className="btn ghost" onClick={close}>Seguir buscando</button>
           </div>

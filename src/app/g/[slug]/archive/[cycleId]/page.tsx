@@ -8,7 +8,10 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, commentAction, lateReviewAction, reactAction } from "@/app/actions";
+import { addReevaluationAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction } from "@/app/actions";
+import { listMembers } from "@/lib/domain/groups";
+import { getDraft } from "@/lib/domain/importer";
+import { normKey } from "@/lib/domain/cycles";
 import ShareText from "@/components/ShareText";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getWaMessage, waMessage, aiInBackground, aiFailure } from "@/lib/ai/oido";
@@ -39,8 +42,20 @@ export default async function Detail({ params, searchParams }: { params: Promise
     if (e instanceof DomainError) redirect(`/g/${slug}?e=${encodeURIComponent("Ese álbum aún no se reveló.")}`);
     throw e;
   }
-  const wa = await getWaMessage(db, cycleId);
-  if (!wa && aiEnabled()) after(() => aiInBackground(db, ctx.groupId, `wa:${cycleId}`, () => waMessage(db, user.id, cycleId)));
+  const isOwner = ctx.role === "owner";
+  const members = isOwner ? await listMembers(db, ctx.groupId) : [];
+  const draft = isOwner ? await getDraft(db, ctx.groupId) : null;
+  const draftC = draft ? draft.cycles.find((x) => normKey(x.title) === normKey(payload.album.title) && normKey(x.artist) === normKey(payload.album.artist)) : null;
+  const existingReviewTexts = new Set(full.reviews.map((r: any) => r.body.trim()));
+  const orphans = draft && draftC ? draftC.reviews.filter((r) => r.include && !draft.mapping[r.who] && !existingReviewTexts.has(r.text.trim()) && r.text.trim()) : [];
+  let wa = await getWaMessage(db, cycleId);
+  if (!wa) {
+    try {
+      wa = await waMessage(db, user.id, cycleId);
+    } catch {
+      wa = null;
+    }
+  }
   const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
   const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
@@ -101,9 +116,52 @@ export default async function Detail({ params, searchParams }: { params: Promise
                     );
                   })}
                 </div>
+                {isOwner && (
+                  <details style={{ marginTop: 8, fontSize: "0.85rem" }}>
+                    <summary style={{ cursor: "pointer", color: "inherit", opacity: 0.8 }}>Reasignar autor de esta reseña</summary>
+                    <form action={reassignReviewAction.bind(null, slug, cycleId, r.user_id)} className="row" style={{ gap: 6, marginTop: 6, alignItems: "center" }}>
+                      <select name="toUserId" defaultValue="" required style={{ fontSize: "0.85rem", padding: "4px 8px" }}>
+                        <option value="" disabled>Elegir miembro...</option>
+                        {members.filter((m) => m.user_id !== r.user_id).map((m) => (
+                          <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
+                        ))}
+                      </select>
+                      <button className="btn small" type="submit" style={{ padding: "4px 10px" }}>Reasignar</button>
+                    </form>
+                  </details>
+                )}
               </article>
             ))}
           </div>
+
+          {isOwner && orphans.length > 0 && (
+            <section className="panel stack-s" style={{ background: "rgba(255, 190, 11, 0.08)", border: "1px solid rgba(255, 190, 11, 0.3)", borderRadius: 12, padding: "14px 18px", marginTop: 12 }}>
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>Reseñas de WhatsApp pendientes de vincular ({orphans.length})</h3>
+              <p className="small muted" style={{ margin: 0 }}>Estas reseñas estaban en el chat pero quien las escribió no tenía cuenta registrada al importar. Asígnalas ahora a su miembro correspondiente:</p>
+              {orphans.map((orp, i) => (
+                <div key={i} className="card stack-s" style={{ padding: "10px 14px", marginTop: 6, background: "rgba(0,0,0,0.15)" }}>
+                  <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
+                    <strong>{orp.who} (en WhatsApp)</strong>
+                    <span className="big-num" style={{ fontSize: "1.4rem" }}>{orp.rating ? fmt(orp.rating) : "–"}</span>
+                  </div>
+                  <p className="small" style={{ whiteSpace: "pre-wrap", maxHeight: 120, overflow: "auto" }}>{orp.text}</p>
+                  <form action={assignOrphanReviewAction.bind(null, slug, cycleId)} className="row" style={{ gap: 8, alignItems: "center", marginTop: 4 }}>
+                    <input type="hidden" name="body" value={orp.text} />
+                    <input type="hidden" name="rating" value={orp.rating ?? 0} />
+                    <input type="hidden" name="favTrack" value={orp.top[0] ?? ""} />
+                    <input type="hidden" name="top" value={JSON.stringify(orp.top)} />
+                    <select name="toUserId" required defaultValue="" style={{ flex: "1 1 180px", padding: "6px 10px", fontSize: "0.9rem" }}>
+                      <option value="" disabled>Asignar a este miembro...</option>
+                      {members.map((m) => (
+                        <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
+                      ))}
+                    </select>
+                    <button className="btn small" type="submit">Asignar reseña</button>
+                  </form>
+                </div>
+              ))}
+            </section>
+          )}
         </section>
 
         {!mineDone && (

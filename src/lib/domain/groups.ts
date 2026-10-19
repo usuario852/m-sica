@@ -2,6 +2,7 @@ import type { Db } from "../db";
 import { randomToken } from "./auth";
 import { DomainError, conflict, forbidden, invalid, notFound } from "./errors";
 import { boundaryAtLeast, firstTarget } from "../time";
+import { PEOPLE_PALETTE } from "../people";
 
 export interface GroupCtx {
   groupId: string;
@@ -125,6 +126,17 @@ export async function decideJoin(db: Db, ownerId: string, groupId: string, userI
     const m = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='pending' FOR UPDATE`, [groupId, userId]);
     if (!m[0]) throw notFound("No hay una solicitud pendiente de esa persona.");
     if (approve) {
+      const userColorRow = await t.query<{ avatar_color: string }>(`SELECT avatar_color FROM users WHERE id=$1`, [userId]);
+      const currentCol = userColorRow[0]?.avatar_color?.toLowerCase();
+      const usedRows = await t.query<{ avatar_color: string }>(
+        `SELECT u.avatar_color FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.group_id=$1 AND m.status='active' AND m.user_id <> $2`,
+        [groupId, userId],
+      );
+      const usedCols = new Set(usedRows.map((r) => r.avatar_color.toLowerCase()));
+      if (currentCol && usedCols.has(currentCol)) {
+        const freeCol = PEOPLE_PALETTE.find((p) => !usedCols.has(p.c.toLowerCase()))?.c ?? PEOPLE_PALETTE[0].c;
+        await t.query(`UPDATE users SET avatar_color=$2 WHERE id=$1`, [userId, freeCol]);
+      }
       const pos = await t.query<{ p: number }>(`SELECT COALESCE(max(position),0)+1 AS p FROM memberships WHERE group_id=$1`, [groupId]);
       await t.query(`UPDATE memberships SET status='active', joined_at=now(), position=$3 WHERE group_id=$1 AND user_id=$2`, [groupId, userId, pos[0].p]);
       await notify(t, groupId, [userId], "join_approved", "Te aceptaron en el grupo.");
@@ -183,6 +195,19 @@ export async function leaveGroup(db: Db, userId: string, groupId: string) {
   if (m[0].role === "owner") throw invalid("El propietario debe transferir el rol antes de salir del grupo.");
   await db.tx(async (t) => {
     await t.query(`UPDATE memberships SET status='left' WHERE group_id=$1 AND user_id=$2`, [groupId, userId]);
+    const awaiting = await t.query<{ id: string }>(
+      `SELECT id FROM cycles WHERE group_id=$1 AND status='awaiting_album' AND picker_id=$2 FOR UPDATE`,
+      [groupId, userId],
+    );
+    if (awaiting[0]) {
+      const remaining = await activeMemberIds(t, groupId);
+      if (remaining.length > 0) {
+        const nextPicker = remaining[0];
+        await t.query(`UPDATE cycles SET picker_id=$2 WHERE id=$1`, [awaiting[0].id, nextPicker]);
+        const nm = await t.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id=$1`, [nextPicker]);
+        await notify(t, groupId, remaining, "cycle_started", `Nuevo turno: ${nm[0].display_name} elige el álbum.`);
+      }
+    }
     await audit(t, groupId, userId, "member_left");
   });
 }
@@ -201,4 +226,51 @@ export async function transferOwnership(db: Db, ownerId: string, groupId: string
 
 export function targetFor(anchorAt: Date, cycleDays: number, from: Date) {
   return boundaryAtLeast(anchorAt, cycleDays, new Date(from.getTime() + 3 * 86_400_000));
+}
+
+/** Permite al líder reasignar quién elige en el ciclo abierto actual (incluso si ya le tocaba a otro). */
+export async function setCyclePicker(db: Db, ownerId: string, groupId: string, cycleId: string, newPickerId: string) {
+  await requireOwner(db, ownerId, groupId);
+  return db.tx(async (t) => {
+    const c = await t.query<any>(`SELECT id, status, album_id FROM cycles WHERE id=$1 AND group_id=$2 FOR UPDATE`, [cycleId, groupId]);
+    if (!c[0]) throw notFound("Ciclo no encontrado.");
+    if (c[0].status === "revealed") throw invalid("El ciclo ya fue revelado.");
+    const m = await t.query<{ display_name: string }>(
+      `SELECT u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 AND m.user_id=$2 AND m.status='active'`,
+      [groupId, newPickerId],
+    );
+    if (!m[0]) throw notFound("Esa persona no es miembro activo del grupo.");
+    await t.query(`UPDATE cycles SET picker_id=$2 WHERE id=$1`, [cycleId, newPickerId]);
+    const members = await activeMemberIds(t, groupId);
+    await notify(t, groupId, members, "cycle_started", `El líder reasignó el turno: ${m[0].display_name} elige el álbum.`);
+    await audit(t, groupId, ownerId, "picker_reassigned", { cycle: cycleId, newPicker: newPickerId });
+  });
+}
+
+/**
+ * Borra todo el historial musical del grupo (ciclos, álbumes, reseñas, notas, borradores de importación y chats),
+ * pero preserva el grupo, sus miembros y su código de invitación intactos para poder subir el zip de nuevo en limpio.
+ */
+export async function resetGroupHistory(db: Db, ownerId: string, groupId: string) {
+  await requireOwner(db, ownerId, groupId);
+  await db.tx(async (t) => {
+    await t.query(`DELETE FROM review_revisions WHERE cycle_id IN (SELECT id FROM cycles WHERE group_id=$1)`, [groupId]);
+    await t.query(`DELETE FROM cycles WHERE group_id=$1`, [groupId]);
+    await t.query(`DELETE FROM albums WHERE group_id=$1`, [groupId]);
+    await t.query(`DELETE FROM ai_outputs WHERE group_id=$1`, [groupId]);
+    await t.query(`DELETE FROM ai_chat WHERE group_id=$1`, [groupId]);
+    await t.query(`DELETE FROM notifications WHERE group_id=$1`, [groupId]);
+    await audit(t, groupId, ownerId, "group_history_reset");
+  });
+}
+
+/**
+ * Elimina el grupo por completo y todo su contenido (solo el propietario).
+ */
+export async function deleteGroup(db: Db, ownerId: string, groupId: string) {
+  await requireOwner(db, ownerId, groupId);
+  await db.tx(async (t) => {
+    await t.query(`DELETE FROM review_revisions WHERE cycle_id IN (SELECT id FROM cycles WHERE group_id=$1)`, [groupId]);
+    await t.query(`DELETE FROM groups WHERE id=$1`, [groupId]);
+  });
 }

@@ -30,14 +30,23 @@ export default function LiquidNav({ slug }: { slug: string }) {
   const [mini, setMini] = useState(false);
 
   const place = useCallback((i: number, x?: number) => {
+    if (i < 0 || i >= ITEMS.length) return;
     const l = links.current[i], el = lens.current;
     if (!l || !el) return;
+    el.style.opacity = "1";
     el.style.width = l.offsetWidth + "px";
     el.style.transform = `translateX(${x ?? l.offsetLeft}px)`;
   }, []);
-  useEffect(() => { setUnder(activeIdx); place(Math.max(0, activeIdx)); }, [activeIdx, place]);
   useEffect(() => {
-    const onR = () => place(Math.max(0, activeIdx));
+    setUnder(activeIdx);
+    if (activeIdx >= 0) {
+      place(activeIdx);
+    } else if (lens.current) {
+      lens.current.style.opacity = "0";
+    }
+  }, [activeIdx, place]);
+  useEffect(() => {
+    const onR = () => { if (activeIdx >= 0) place(activeIdx); };
     window.addEventListener("resize", onR);
     return () => window.removeEventListener("resize", onR);
   }, [activeIdx, place]);
@@ -56,19 +65,24 @@ export default function LiquidNav({ slug }: { slug: string }) {
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("musica-nav-mini", { detail: mini }));
     document.documentElement.toggleAttribute("data-nav-mini", mini);
-    if (!mini) setTimeout(() => place(Math.max(0, activeIdx)), 420);
+    if (!mini && activeIdx >= 0) setTimeout(() => place(activeIdx), 420);
   }, [mini, activeIdx, place]);
   useEffect(() => setMini(false), [path]);
 
   const idxAt = (clientX: number) => {
-    const n = nav.current!, r = n.getBoundingClientRect(), w = links.current[0]!.offsetWidth, x0 = links.current[0]!.offsetLeft;
+    const n = nav.current;
+    const first = links.current[0];
+    const last = links.current[ITEMS.length - 1];
+    if (!n || !first || !last) return { x: 0, i: 0 };
+    const r = n.getBoundingClientRect(), w = first.offsetWidth, x0 = first.offsetLeft;
     let x = clientX - r.left - w / 2;
-    x = Math.max(x0, Math.min(links.current[ITEMS.length - 1]!.offsetLeft, x));
-    return { x, i: Math.round((x - x0) / w) };
+    x = Math.max(x0, Math.min(last.offsetLeft, x));
+    const i = Math.max(0, Math.min(ITEMS.length - 1, Math.round((x - x0) / w)));
+    return { x, i };
   };
   const onDown = (e: React.PointerEvent) => {
     if (mini) return;
-    drag.current = { x0: e.clientX, moved: false, under: activeIdx };
+    drag.current = { x0: e.clientX, moved: false, under: Math.max(0, activeIdx) };
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current; if (!d) return;
@@ -82,9 +96,11 @@ export default function LiquidNav({ slug }: { slug: string }) {
     const d = drag.current; drag.current = null;
     if (!d || !d.moved) return;
     setDragging(false); cancelClick.current = true; setTimeout(() => (cancelClick.current = false), 50);
-    place(d.under);
-    buzz(8);
-    if (d.under !== activeIdx) router.push(base + ITEMS[d.under].href);
+    if (d.under >= 0 && d.under < ITEMS.length) {
+      place(d.under);
+      buzz(8);
+      if (d.under !== activeIdx) router.push(base + ITEMS[d.under].href);
+    }
   };
 
   return (

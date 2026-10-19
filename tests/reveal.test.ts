@@ -221,3 +221,32 @@ describe("archivo y estadísticas", () => {
     expect(st.compat).toHaveLength(0); // menos de 3 álbumes en común: no se inventa compatibilidad
   });
 });
+
+describe("administración del grupo", () => {
+  it("permite al propietario borrar el historial para reimportar en limpio y eliminar el grupo", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids) await submitAs(db, id, cycle.id, 8);
+    await revealCycle(db, ids[0], cycle.id);
+
+    const { resetGroupHistory, deleteGroup } = await import("@/lib/domain/groups");
+    // No propietario no puede resetear
+    await expect(resetGroupHistory(db, ids[1], g.id)).rejects.toThrow();
+
+    // Propietario resetea historial
+    await resetGroupHistory(db, ids[0], g.id);
+    const albums = await db.query(`SELECT id FROM albums WHERE group_id=$1`, [g.id]);
+    expect(albums).toHaveLength(0);
+    const cycles = await db.query(`SELECT id FROM cycles WHERE group_id=$1`, [g.id]);
+    expect(cycles).toHaveLength(0);
+
+    // Los miembros siguen activos en el grupo
+    const members = await db.query(`SELECT user_id FROM memberships WHERE group_id=$1`, [g.id]);
+    expect(members).toHaveLength(4);
+
+    // Propietario elimina el grupo
+    await deleteGroup(db, ids[0], g.id);
+    const groupCheck = await db.query(`SELECT id FROM groups WHERE id=$1`, [g.id]);
+    expect(groupCheck).toHaveLength(0);
+  });
+});

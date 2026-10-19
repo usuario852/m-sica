@@ -8,7 +8,7 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { Flash } from "@/components/ui";
 import ImportUpload from "@/components/ImportUpload";
 import PendingButton from "@/components/PendingButton";
-import { importApproveAction, importDiscardAction, importEditAction, importMappingAction } from "@/app/actions";
+import { importApproveAction, importDiscardAction, importEditAction, importMappingAction, resetGroupHistoryAction } from "@/app/actions";
 
 export const metadata = { title: "Importar el chat" };
 const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
@@ -62,6 +62,12 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
             <p style={{ fontWeight: 600 }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
             {draft.cycles.map((c) => (
               <section key={c.key} id={c.key} className={`panel stack import-c ${c.status}`} aria-label={`${c.title || "Sin título"} de ${c.artist || "artista desconocido"}`}>
+                {c.isOpen && (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(58, 91, 255, 0.15)", color: "var(--accent, #3A5BFF)", padding: "4px 10px", borderRadius: 8, fontSize: "0.85rem", fontWeight: 700, width: "fit-content" }}>
+                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: "currentColor", display: "inline-block" }} />
+                    Semana activa en curso (no cerrada)
+                  </div>
+                )}
                 <form action={importEditAction.bind(null, slug, c.key)} className="stack-s">
                   <div className="row" style={{ alignItems: "end" }}>
                     <div style={{ flex: "2 1 200px" }}><label htmlFor={`t-${c.key}`}>Disco</label><input id={`t-${c.key}`} name="title" type="text" defaultValue={c.title} /></div>
@@ -74,20 +80,29 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     </div>
                   </div>
                   <div><label htmlFor={`y-${c.key}`}>Enlace de YouTube Music</label><input id={`y-${c.key}`} name="ytm" type="url" defaultValue={c.ytm ?? ""} placeholder="https://music.youtube.com/playlist?list=OLAK5uy_…" /></div>
+                  <label style={{ display: "flex", alignItems: "center", gap: 10, margin: "8px 0 4px", cursor: "pointer", fontWeight: 600 }}>
+                    <input type="checkbox" name="isOpen" defaultChecked={c.isOpen} style={{ width: 20, height: 20 }} />
+                    <span>Esta semana aún no se ha cerrado en el club (importar como álbum activo en curso)</span>
+                  </label>
                   <div className="stack-s">
                     {c.reviews.length === 0 && <p className="small">No encontré reseñas para esta semana.</p>}
                     {c.reviews.map((r, i) => (
-                      <details key={i} className="import-r">
-                        <summary>
-                          <input type="checkbox" name={`include:${i}`} defaultChecked={r.include} aria-label={`Incluir la reseña de ${r.who}`} onClick={undefined} />
-                          <strong style={{ marginLeft: 8 }}>{r.who}</strong>
-                          <span className="small" style={{ marginLeft: 8 }}>{nameOf(draft.mapping[r.who]) ?? "sin cuenta"}</span>
+                      <div key={i} className="import-r card" style={{ padding: "12px 14px", marginBottom: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                          <input type="checkbox" name={`include:${i}`} defaultChecked={r.include} aria-label={`Incluir la reseña de ${r.who}`} style={{ width: 22, height: 22 }} />
+                          <strong style={{ marginLeft: 4 }}>{r.who}</strong>
+                          <span className="small" style={{ marginLeft: 4 }}>{nameOf(draft.mapping[r.who]) ?? "sin cuenta"}</span>
                           <input name={`rating:${i}`} type="text" inputMode="decimal" defaultValue={r.rating !== null ? f1(r.rating) : ""} placeholder="nota" aria-label={`Nota de ${r.who}`} className="import-rating" />
-                        </summary>
-                        {r.ratingRaw && r.rating !== null && String(r.rating) !== r.ratingRaw.replace(",", ".") && <p className="small">En el chat puso {r.ratingRaw}; queda en {f1(r.rating)}.</p>}
-                        {r.top.length > 0 && <p className="small"><strong>Top:</strong> {r.top.map((t, k) => `${k + 1}. ${t}`).join("  ")}</p>}
-                        <p className="small" style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto" }}>{r.text || "Sin texto"}</p>
-                      </details>
+                        </div>
+                        <details style={{ marginTop: 8 }}>
+                          <summary style={{ cursor: "pointer", fontSize: "0.85rem", opacity: 0.8 }}>Ver reseña</summary>
+                          <div style={{ marginTop: 8 }}>
+                            {r.ratingRaw && r.rating !== null && String(r.rating) !== r.ratingRaw.replace(",", ".") && <p className="small">En el chat puso {r.ratingRaw}; queda en {f1(r.rating)}.</p>}
+                            {r.top.length > 0 && <p className="small"><strong>Top:</strong> {r.top.map((t, k) => `${k + 1}. ${t}`).join("  ")}</p>}
+                            <p className="small" style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto" }}>{r.text || "Sin texto"}</p>
+                          </div>
+                        </details>
+                      </div>
                     ))}
                   </div>
                   <div className="row">
@@ -96,12 +111,21 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                   </div>
                 </form>
                 <form action={importApproveAction.bind(null, slug, c.key)}>
-                  <PendingButton className="btn big" pendingText="Importando">{c.status === "imported" ? "Importar de nuevo (agrega lo que falte)" : "Aprobar e importar"}</PendingButton>
+                  <PendingButton className="btn big" pendingText="Importando">
+                    {c.status === "imported"
+                      ? "Importar de nuevo (agrega lo que falte)"
+                      : c.isOpen
+                      ? "Aprobar y activar como semana en curso"
+                      : "Aprobar e importar"}
+                  </PendingButton>
                 </form>
                 {c.note && <p className="small" style={{ fontWeight: 700 }}>{c.note}</p>}
               </section>
             ))}
-            <form action={importDiscardAction.bind(null, slug)}><button className="btn ghost" type="submit">Descartar y subir otro chat</button></form>
+            <div className="row" style={{ gap: 10, marginTop: 10 }}>
+              <form action={importDiscardAction.bind(null, slug)}><button className="btn ghost" type="submit">Descartar y subir otro chat</button></form>
+              <form action={resetGroupHistoryAction.bind(null, slug)}><button className="btn ghost danger small" type="submit">Borrar historial previo para importar en limpio</button></form>
+            </div>
           </>
         )}
       </main>

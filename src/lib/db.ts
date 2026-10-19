@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { MIGRATIONS } from "./migrations";
@@ -76,11 +77,15 @@ export function getDb(): Promise<Db> {
         }));
       } else {
         const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
+        fs.mkdirSync(dir, { recursive: true });
         db = fromPglite(new PGlite(dir));
       }
       await migrate(db);
       return db;
-    })();
+    })().catch((err) => {
+      g.__musicaDb = undefined;
+      throw err;
+    });
   }
   return g.__musicaDb;
 }

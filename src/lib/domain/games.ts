@@ -18,16 +18,18 @@ export async function revealedRows(db: Db, userId: string, groupId: string): Pro
   return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, artist: x.artist, cover: x.cover_url ?? null, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
 }
 
-const limaMonth = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7);
+const limaMonth = (d: Date) => (isNaN(d.getTime()) ? "" : new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 7));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export interface Award { title: string; who: string; color: string; detail: string }
 
 /** Premios del mes más reciente con al menos un álbum revelado. */
 export function monthAwards(rows: Row[]): { month: string; awards: Award[] } | null {
-  if (rows.length === 0) return null;
-  const month = limaMonth(rows[0].revealedAt);
-  const inMonth = rows.filter((r) => limaMonth(r.revealedAt) === month);
+  const valid = rows.filter((r) => !isNaN(r.revealedAt.getTime()));
+  if (valid.length === 0) return null;
+  const month = limaMonth(valid[0].revealedAt);
+  if (!month) return null;
+  const inMonth = valid.filter((r) => limaMonth(r.revealedAt) === month);
   const byUser = new Map<string, Row[]>();
   for (const r of inMonth) (byUser.get(r.userId) ?? byUser.set(r.userId, []).get(r.userId)!).push(r);
   const albumMean = new Map<string, number>();
@@ -78,16 +80,23 @@ export interface WhoQ { text: string; album: string; answer: string; options: st
 export function whoWrote(rows: Row[], n = 6, seed = Date.now()): WhoQ[] {
   const names = [...new Set(rows.map((r) => r.name))];
   if (names.length < 2) return [];
-  let x = seed % 2147483647;
+  let x = Math.abs(seed) % 2147483647;
+  if (x === 0) x = 1;
   const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
   const pool = rows.map((r) => ({ r, s: firstSentence(r) })).filter((p) => p.s.length >= 20);
   const out: WhoQ[] = [];
   const used = new Set<number>();
-  while (out.length < Math.min(n, pool.length)) {
+  const max = Math.min(n, pool.length);
+  while (out.length < max && used.size < pool.length) {
     const i = Math.floor(rnd() * pool.length);
     if (used.has(i)) continue;
     used.add(i);
-    out.push({ text: pool[i].s, album: pool[i].r.title, answer: pool[i].r.name, options: [...names].sort(() => rnd() - 0.5) });
+    const options = [...names];
+    for (let j = options.length - 1; j > 0; j--) {
+      const k = Math.floor(rnd() * (j + 1));
+      [options[j], options[k]] = [options[k], options[j]];
+    }
+    out.push({ text: pool[i].s, album: pool[i].r.title, answer: pool[i].r.name, options });
   }
   return out;
 }

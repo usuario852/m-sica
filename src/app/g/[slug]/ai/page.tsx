@@ -53,8 +53,8 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const bg = (key: string, fn: () => Promise<unknown>) => after(() => aiInBackground(db, ctx.groupId, key, fn));
   if (on && triviaAlbum && !trivia) bg(`trivia:${triviaAlbum.id}`, () => albumTrivia(db, user.id, triviaAlbum.id));
   if (on && tab === "sum" && cur && !summary) bg(`sum:${cur.id}`, () => summarize(db, user.id, cur.id));
-  if (on && tab === "rec" && !recs) bg(`rec:${user.id}`, () => recommend(db, user.id, ctx.groupId));
-  const fail = !on ? null : tab === "play" && triviaAlbum && !trivia ? await aiFailure(db, `trivia:${triviaAlbum.id}`) : tab === "sum" && cur && !summary ? await aiFailure(db, `sum:${cur.id}`) : tab === "rec" && !recs ? await aiFailure(db, `rec:${user.id}`) : null;
+  if (on && tab === "rec" && !recs) bg(`rec:${ctx.groupId}:${user.id}`, () => recommend(db, user.id, ctx.groupId));
+  const fail = !on ? null : tab === "play" && triviaAlbum && !trivia ? await aiFailure(db, `trivia:${triviaAlbum.id}`) : tab === "sum" && cur && !summary ? await aiFailure(db, `sum:${cur.id}`) : tab === "rec" && !recs ? await aiFailure(db, `rec:${ctx.groupId}:${user.id}`) : null;
   const Waiting = ({ text }: { text: string }) => fail ? <p className="muted">{fail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>{text}</span><AutoRefresh /></div>;
   const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const monthLabel = (k: string) => { const [y, m] = k.split("-").map(Number); return new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 15))); };
