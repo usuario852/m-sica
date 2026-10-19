@@ -26,25 +26,39 @@ export default function LiquidNav({ slug }: { slug: string }) {
   const drag = useRef<{ x0: number; moved: boolean; under: number } | null>(null);
   const cancelClick = useRef(false);
   const [dragging, setDragging] = useState(false);
+  const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
+  const currentIdx = optimisticIdx !== null ? optimisticIdx : activeIdx;
   const [under, setUnder] = useState(activeIdx);
   const [mini, setMini] = useState(false);
 
   const place = useCallback((i: number, x?: number) => {
-    if (i < 0 || i >= ITEMS.length) return;
-    const l = links.current[i], el = lens.current;
+    const el = lens.current;
+    if (i < 0 || i >= ITEMS.length) {
+      if (el) el.style.opacity = "0";
+      return;
+    }
+    const l = links.current[i];
     if (!l || !el) return;
+    const width = l.offsetWidth;
+    if (width <= 0) {
+      requestAnimationFrame(() => place(i, x));
+      return;
+    }
     el.style.opacity = "1";
-    el.style.width = l.offsetWidth + "px";
+    el.style.width = width + "px";
     el.style.transform = `translateX(${x ?? l.offsetLeft}px)`;
   }, []);
+
   useEffect(() => {
+    setDragging(false);
     setUnder(activeIdx);
     if (activeIdx >= 0) {
-      place(activeIdx);
+      requestAnimationFrame(() => place(activeIdx));
     } else if (lens.current) {
       lens.current.style.opacity = "0";
     }
-  }, [activeIdx, place]);
+  }, [activeIdx, place, path]);
+
   useEffect(() => {
     const onR = () => { if (activeIdx >= 0) place(activeIdx); };
     window.addEventListener("resize", onR);
@@ -67,7 +81,12 @@ export default function LiquidNav({ slug }: { slug: string }) {
     document.documentElement.toggleAttribute("data-nav-mini", mini);
     if (!mini && activeIdx >= 0) setTimeout(() => place(activeIdx), 420);
   }, [mini, activeIdx, place]);
-  useEffect(() => setMini(false), [path]);
+  useEffect(() => {
+    setOptimisticIdx(null);
+    setMini(false);
+    setDragging(false);
+    drag.current = null;
+  }, [path]);
 
   const idxAt = (clientX: number) => {
     const n = nav.current;
@@ -94,9 +113,11 @@ export default function LiquidNav({ slug }: { slug: string }) {
   };
   const onUp = () => {
     const d = drag.current; drag.current = null;
+    setDragging(false);
     if (!d || !d.moved) return;
-    setDragging(false); cancelClick.current = true; setTimeout(() => (cancelClick.current = false), 50);
+    cancelClick.current = true; setTimeout(() => (cancelClick.current = false), 50);
     if (d.under >= 0 && d.under < ITEMS.length) {
+      setOptimisticIdx(d.under);
       place(d.under);
       buzz(8);
       if (d.under !== activeIdx) router.push(base + ITEMS[d.under].href);
@@ -109,7 +130,14 @@ export default function LiquidNav({ slug }: { slug: string }) {
       onClickCapture={(e) => { if (mini) { e.preventDefault(); setMini(false); return; } if (cancelClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
       <span ref={lens} className="lg-lens" aria-hidden="true" />
       {ITEMS.map((it, i) => (
-        <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === activeIdx ? "page" : undefined} className={`${dragging && i === under ? "under" : ""}`} onClick={() => sfx.click()}>
+        <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === currentIdx ? "page" : undefined} className={`${dragging && i === under ? "under" : ""}`}
+          onClick={() => {
+            setDragging(false);
+            setOptimisticIdx(i);
+            setUnder(i);
+            place(i);
+            sfx.click();
+          }}>
           <span>{it.label}</span>
         </Link>
       ))}

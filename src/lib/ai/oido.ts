@@ -401,6 +401,25 @@ export async function polishReview(db: Db, userId: string, groupId: string, text
   return r;
 }
 
+export async function generateQuote(db: Db, userId: string, groupId: string, text: string): Promise<string> {
+  await requireMember(db, userId, groupId);
+  const t = text.trim().slice(0, 4000);
+  if (!t) throw invalid("Escribe primero tu reseña para sugerir una frase.");
+  try {
+    const out = await callOpenAI(db, userId, groupId, "quote", {
+      system: `${VOICE} Extrae o resume la idea más potente, memorable o representativa de la reseña en una sola frase corta e impactante (máximo 140 caracteres). Devuelve JSON {"frase": string}.`,
+      user: t,
+      maxOut: 120,
+    });
+    const q = plain(String(out.frase ?? "")).trim().slice(0, 200);
+    if (q) return q;
+  } catch {
+    // Si la IA falla, usamos la primera frase de forma determinista
+  }
+  const first = t.split(/[.\n!?]/)[0]?.trim();
+  return (first && first.length >= 6 ? first : t).slice(0, 160).trim();
+}
+
 // ---------- 6. trivia del disco (con fuentes) ----------
 export interface TriviaQ { q: string; options: string[]; answer: number; why: string }
 

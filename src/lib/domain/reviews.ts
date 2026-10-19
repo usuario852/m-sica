@@ -53,13 +53,21 @@ export function parseTop(v: unknown): string[] {
   return out;
 }
 
-/** La frase destacada debe ser un fragmento literal de la propia reseña; si no lo es, se rechaza (nunca se inventa). */
-function validateQuote(body: string, quote: string | null | undefined): string | null {
+/** Frase destacada para la revelación: libre (máx. 280 caracteres). */
+function validateQuote(_body: string, quote: string | null | undefined): string | null {
   const q = quote?.trim();
   if (!q) return null;
   if (q.length > 280) throw invalid("La frase destacada puede tener hasta 280 caracteres.");
-  if (!body.includes(q)) throw invalid("La frase destacada debe ser un fragmento exacto de tu reseña.");
   return q;
+}
+
+/** Genera una frase corta representativa de la reseña si no se colocó una manualmente. */
+export function autoQuote(body: string): string | null {
+  const clean = body.trim();
+  if (!clean) return null;
+  const first = clean.split(/[.\n!?]/)[0]?.trim();
+  if (first && first.length >= 6 && first.length <= 200) return first;
+  return clean.slice(0, 160).trim();
 }
 
 async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }, submit: boolean) {

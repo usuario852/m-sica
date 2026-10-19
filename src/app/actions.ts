@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
-import { DomainError } from "@/lib/domain/errors";
+import { DomainError, invalid } from "@/lib/domain/errors";
 import * as auth from "@/lib/domain/auth";
 import * as groups from "@/lib/domain/groups";
 import * as cycles from "@/lib/domain/cycles";
@@ -183,6 +183,9 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
   if (!country && s(f, "artist").trim()) {
     try { country = await artistCountry(s(f, "artist")); } catch { country = null; }
   }
+  const targetDate = s(f, "targetDate");
+  const targetTime = s(f, "targetTime");
+  const customTarget = targetDate && targetTime ? cycles.limaToUtc(targetDate, targetTime) : null;
   await guarded(back, () =>
     cycles.chooseAlbum(db, user.id, cycleId, {
       title: s(f, "title"),
@@ -202,7 +205,7 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
       ytmConfirmed: f.get("ytmConfirmed") === "on",
       altLinks: [1, 2].map((i) => ({ label: s(f, `altLabel${i}`), url: s(f, `altUrl${i}`) })).filter((l) => l.url.trim()),
       source: s(f, "deezerId") ? "deezer" : s(f, "mbid") ? "musicbrainz" : "manual",
-    }),
+    }, customTarget),
   );
   // Oído empieza a escribir la ficha y la trivia del disco apenas se elige (nadie tiene que pedirlo).
   try {
@@ -219,6 +222,23 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
     }
   } catch { /* se arma al abrir la ficha */ }
   redirect(`/g/${slug}`);
+}
+
+export async function updateAlbumCoverAction(slug: string, albumId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const coverUrl = s(f, "coverUrl").trim();
+  const back = s(f, "back") || `/g/${slug}/album/${albumId}`;
+  await guarded(back, async () => {
+    if (!coverUrl) throw invalid("Debes ingresar una URL de imagen válida.");
+    if (!/^https?:\/\/.+/i.test(coverUrl)) throw invalid("El enlace de la portada debe empezar con http:// o https://");
+    const db = await getDb();
+    const pal = await paletteFromUrl(coverUrl).catch(() => null);
+    await cycles.updateAlbum(db, user.id, albumId, { coverUrl, palette: pal });
+  });
+  revalidatePath(`/g/${slug}`);
+  revalidatePath(`/g/${slug}/archive`);
+  revalidatePath(`/g/${slug}/album/${albumId}`);
+  redirect(withMsg(back, "m", "Portada actualizada correctamente."));
 }
 
 export async function updateAlbumLinkAction(slug: string, albumId: string, f: FormData) {
@@ -241,8 +261,10 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   const back = `/g/${slug}/review`;
   const intent = s(f, "intent");
   await guarded(back, async () => {
-    await reviews.setListened(db, user.id, cycleId, f.get("listened") === "on");
-    const input = { body: s(f, "body"), rating: s(f, "rating") || null, quote: s(f, "quote") || null, favTrack: s(f, "favTrack") || null, top: s(f, "top") || "[]" };
+    await reviews.setListened(db, user.id, cycleId, true);
+    const body = s(f, "body");
+    const quote = s(f, "quote").trim() || (intent === "submit" ? reviews.autoQuote(body) : null);
+    const input = { body, rating: s(f, "rating") || null, quote, favTrack: s(f, "favTrack") || null, top: s(f, "top") || "[]" };
     if (intent === "submit") await reviews.submitReview(db, user.id, cycleId, input);
     else await reviews.saveDraft(db, user.id, cycleId, input);
   });

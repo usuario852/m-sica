@@ -9,6 +9,7 @@ import AlbumSearch from "@/components/AlbumSearch";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
 import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
+import { nextSaturday22Lima } from "@/lib/time";
 import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
 
 export const metadata = { title: "Elegir álbum" };
@@ -30,6 +31,10 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
   }
 
   const choose = chooseAlbumAction.bind(null, slug, cycle.id);
+  const now = new Date();
+  const defaultSat = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
+  const limaSat = new Date(defaultSat.getTime() - 5 * 3600_000);
+  const defDate = limaSat.toISOString().slice(0, 10);
   return (
     <div className="ground ground-page grain" style={personVars(user.avatarColor)}>
       <ScreenTint color={user.avatarColor} />
@@ -116,8 +121,24 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
               ))}
             </div>
           </details>
+          <div className="panel flat stack-s" style={{ marginTop: 14 }}>
+            <p className="small" style={{ fontWeight: 700, margin: 0 }}>¿Cuándo vencerá este álbum?</p>
+            <div className="row" style={{ alignItems: "end", gap: 10 }}>
+              <div style={{ flex: "1 1 150px" }}>
+                <label htmlFor="targetDate" className="small">Fecha de cierre</label>
+                <input id="targetDate" name="targetDate" type="date" required defaultValue={defDate} />
+              </div>
+              <div style={{ flex: "1 1 120px" }}>
+                <label htmlFor="targetTime" className="small">Hora (Lima)</label>
+                <input id="targetTime" name="targetTime" type="time" required defaultValue="22:00" />
+              </div>
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>
+              Sale automáticamente el sábado a las 10:00 p. m. (hora de Lima). Puedes elegir otra fecha ahora o cambiarla más adelante mientras el álbum esté en curso.
+            </p>
+          </div>
           <div className="actions-bar">
-            <button className="btn big" type="submit">Proponer para el sábado</button>
+            <button className="btn big" type="submit">Proponer este álbum</button>
           </div>
         </form>
         </details>

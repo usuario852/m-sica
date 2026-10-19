@@ -1,15 +1,17 @@
 "use client";
 import { useRef, useState } from "react";
 
-/** Editor de reseña con "frase destacada": se elige seleccionando texto de la propia reseña (nunca se inventa). */
+/** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por Oído. */
 export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defaultBody: string; defaultQuote: string; slug?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState(defaultBody);
   const [quote, setQuote] = useState(defaultQuote);
-  const valid = !quote || body.includes(quote);
   const [sug, setSug] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [quoteBusy, setQuoteBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [quoteErr, setQuoteErr] = useState("");
+
   async function polish() {
     if (!slug) return;
     setBusy(true); setErr("");
@@ -20,16 +22,33 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
       setSug(j.text);
     } catch (e: any) { setErr(e?.message || "No se pudo."); } finally { setBusy(false); }
   }
+
+  async function generateAIQuote() {
+    if (!slug) return;
+    if (!body.trim()) {
+      setQuoteErr("Escribe primero tu reseña.");
+      return;
+    }
+    setQuoteBusy(true); setQuoteErr("");
+    try {
+      const r = await fetch("/api/oido/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, text: body }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      if (j.quote) setQuote(j.quote);
+    } catch (e: any) { setQuoteErr(e?.message || "No se pudo sugerir la frase."); } finally { setQuoteBusy(false); }
+  }
+
   function useSelection() {
     const el = ref.current;
     if (!el) return;
     const sel = body.slice(el.selectionStart, el.selectionEnd).trim();
     if (sel) setQuote(sel.slice(0, 280));
   }
+
   return (
     <div className="stack">
       <div>
-        <label htmlFor="body" style={{ fontSize: "1.1rem", fontWeight: 700 }}>Qué te dejó</label>
+        <label htmlFor="body" style={{ fontSize: "1.1rem", fontWeight: 700 }}>Reseña</label>
         <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => setBody(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
         <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
           <p className="hint num" style={{ margin: 0 }}>{body.trim() ? body.trim().split(/\s+/).length : 0} palabras</p>
@@ -48,14 +67,20 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
         )}
       </div>
       <div>
-        <label htmlFor="quote">Tu frase para la revelación (opcional)</label>
-        <input id="quote" name="quote" type="text" value={quote} onChange={(e) => setQuote(e.target.value)} maxLength={280} aria-invalid={!valid} />
-        <div className="row" style={{ marginTop: 8 }}>
-          <button type="button" className="btn ghost small" onClick={useSelection}>Usar el texto seleccionado</button>
-          {quote && <button type="button" className="btn ghost small" onClick={() => setQuote("")}>Quitar</button>}
+        <label htmlFor="quote" style={{ fontWeight: 700 }}>Frase destacada (opcional)</label>
+        <input id="quote" name="quote" type="text" value={quote} onChange={(e) => setQuote(e.target.value)} maxLength={280} placeholder="Ej. El disco más atmosférico del año..." />
+        <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: "wrap" }}>
+          {slug && (
+            <button type="button" className="btn ghost small" onClick={generateAIQuote} disabled={quoteBusy || !body.trim()} aria-busy={quoteBusy}>
+              {quoteBusy ? "Generando…" : "✨ Sugerir frase con IA"}
+            </button>
+          )}
+          <button type="button" className="btn ghost small" onClick={useSelection}>Usar texto seleccionado</button>
+          {quote && <button type="button" className="btn ghost small" onClick={() => setQuote("")}>Quitar frase</button>}
         </div>
-        <p className="hint" style={{ color: valid ? undefined : "var(--danger)" }}>
-          {valid ? "Sale tal cual, con tu nombre, cuando se revele. Si la dejas vacía, no se muestra ninguna frase tuya." : "Tiene que ser un trozo exacto de lo que escribiste."}
+        {quoteErr && <p className="hint" role="alert" style={{ color: "var(--danger)" }}>{quoteErr}</p>}
+        <p className="hint" style={{ marginTop: 6 }}>
+          Una frase corta que resuma lo que piensas. Sale destacada junto a tu nombre en la revelación. Si la dejas vacía, Oído tomará una frase representativa de tu reseña.
         </p>
       </div>
     </div>

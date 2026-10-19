@@ -198,7 +198,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             </details>
           )}
 
-          {isOwner && (
+          {(isOwner || isPicker) && (
             <details className="panel flat" open={q.deadline === "1"}>
               <summary style={{ fontWeight: 700, cursor: "pointer" }}>Cambiar o ampliar la hora de cierre</summary>
               <form action={setTargetAction.bind(null, slug, cycle.id)} className="stack-s" style={{ marginTop: 10 }}>

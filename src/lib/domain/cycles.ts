@@ -1,5 +1,5 @@
 import type { Db } from "../db";
-import { boundaryAtLeast } from "../time";
+import { boundaryAtLeast, nextSaturday22Lima } from "../time";
 import { classifyYtmUrl, cleanAltLink } from "../ytm";
 import { audit, notify, activeMemberIds, requireMember, requireOwner } from "./groups";
 import { DomainError, forbidden, invalid, notFound } from "./errors";
@@ -57,7 +57,7 @@ export async function ensureOpenCycle(db: Db, groupId: string, now = new Date())
     const pi = prev[0] ? members.indexOf(prev[0].picker_id) : -1;
     const picker = pi >= 0 ? members[(pi + 1) % members.length] : members[(ordinal - 1) % members.length];
     const anchor = new Date(g[0].anchor_at);
-    const target = boundaryAtLeast(anchor, g[0].cycle_days, new Date(now.getTime() + 3 * 86_400_000));
+    const target = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
     const r = await t.query<CycleRow>(
       `INSERT INTO cycles (group_id, ordinal, picker_id, starts_at, target_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [groupId, ordinal, picker, now, target],
@@ -79,12 +79,14 @@ export function limaToUtc(date: string, time: string): Date | null {
   return new Date(Date.UTC(y, m - 1, dd, h + 5, mi));
 }
 
-/** El propietario cambia la hora de cierre del ciclo abierto. No revela nada por sí sola. */
-export async function setTarget(db: Db, ownerId: string, cycleId: string, target: Date, now = new Date()) {
+/** El propietario o el recomendador de turno cambian la hora de cierre del ciclo abierto. No revela nada por sí sola. */
+export async function setTarget(db: Db, userId: string, cycleId: string, target: Date, now = new Date()) {
   return db.tx(async (t) => {
     const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
     if (!c[0]) throw notFound("Ciclo no encontrado.");
-    await requireOwner(t, ownerId, c[0].group_id);
+    const isPicker = c[0].picker_id === userId;
+    if (!isPicker) await requireOwner(t, userId, c[0].group_id);
+    else await requireMember(t, userId, c[0].group_id);
     if (c[0].status === "revealed") throw invalid("Ese ciclo ya se reveló.");
     if (!(target instanceof Date) || isNaN(target.getTime())) throw invalid("Fecha u hora no válida.");
     if (target.getTime() < now.getTime() + 5 * 60_000) throw invalid("La hora de cierre tiene que ser al menos 5 minutos en el futuro.");
@@ -92,8 +94,8 @@ export async function setTarget(db: Db, ownerId: string, cycleId: string, target
     await t.query(`UPDATE cycles SET target_at=$2 WHERE id=$1`, [cycleId, target]);
     const members = await activeMemberIds(t, c[0].group_id);
     const when = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(target);
-    await notify(t, c[0].group_id, members.filter((m) => m !== ownerId), "deadline_changed", `Nueva hora de cierre: ${when}.`);
-    await audit(t, c[0].group_id, ownerId, "deadline_changed", { cycle: cycleId, from: c[0].target_at, to: target.toISOString() });
+    await notify(t, c[0].group_id, members.filter((m) => m !== userId), "deadline_changed", `Nueva hora de cierre: ${when}.`);
+    await audit(t, c[0].group_id, userId, "deadline_changed", { cycle: cycleId, from: c[0].target_at, to: target.toISOString() });
   });
 }
 
@@ -175,7 +177,7 @@ export function repeatReason(past: PastAlbum[], _ordinal: number, title: string,
   return null;
 }
 
-export async function chooseAlbum(db: Db, userId: string, cycleId: string, album: AlbumInput) {
+export async function chooseAlbum(db: Db, userId: string, cycleId: string, album: AlbumInput, customTarget?: Date | null) {
   return db.tx(async (t) => {
     const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
     if (!c[0]) throw notFound("Ciclo no encontrado.");
@@ -183,16 +185,19 @@ export async function chooseAlbum(db: Db, userId: string, cycleId: string, album
     if (c[0].picker_id !== userId) throw forbidden("Este turno no te corresponde.");
     if (c[0].status !== "awaiting_album") throw invalid("Este ciclo ya tiene álbum. Pide al propietario que corrija los datos si hace falta.");
     const id = await insertAlbum(t, c[0].group_id, album);
-    await t.query(`UPDATE cycles SET album_id=$2, status='listening' WHERE id=$1`, [cycleId, id]);
+    const now = new Date();
+    const defTarget = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
+    const target = customTarget && !isNaN(customTarget.getTime()) && customTarget.getTime() >= now.getTime() + 5 * 60_000 ? customTarget : defTarget;
+    await t.query(`UPDATE cycles SET album_id=$2, status='listening', target_at=$3 WHERE id=$1`, [cycleId, id, target]);
     const members = await activeMemberIds(t, c[0].group_id);
     await notify(t, c[0].group_id, members.filter((m) => m !== userId), "album_chosen", `Ya hay álbum: ${album.title.trim()}, de ${album.artist.trim()}.`);
-    await audit(t, c[0].group_id, userId, "album_chosen", { album: id });
+    await audit(t, c[0].group_id, userId, "album_chosen", { album: id, target: target.toISOString() });
     return id;
   });
 }
 
 /** Corrección de metadatos/enlaces por el recomendador o el propietario (no toca reseñas). */
-export async function updateAlbum(db: Db, userId: string, albumId: string, patch: Partial<AlbumInput>) {
+export async function updateAlbum(db: Db, userId: string, albumId: string, patch: Partial<AlbumInput> & { palette?: string[] | null }) {
   const a = await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [albumId]);
   if (!a[0]) throw notFound();
   const cyc = await db.query<CycleRow>(`SELECT * FROM cycles WHERE album_id=$1`, [albumId]);
@@ -206,13 +211,15 @@ export async function updateAlbum(db: Db, userId: string, albumId: string, patch
     ytmConfirmed: patch.ytmConfirmed,
     coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : a[0].cover_url,
     altLinks: patch.altLinks ?? a[0].alt_links,
+    palette: patch.palette !== undefined ? patch.palette : a[0].palette,
   };
   const v = validateAlbum(merged);
   await db.query(
     `UPDATE albums SET title=$2, artist=$3, ytm_url=$4, ytm_kind=$5, cover_url=$6, alt_links=$7,
-       release_date=COALESCE($8,release_date), label=COALESCE($9,label), country=COALESCE($10,country), context=COALESCE($11,context), edition=COALESCE($12,edition)
+       release_date=COALESCE($8,release_date), label=COALESCE($9,label), country=COALESCE($10,country), context=COALESCE($11,context), edition=COALESCE($12,edition),
+       palette=COALESCE($13,palette)
      WHERE id=$1`,
-    [albumId, v.title, v.artist, v.ytmUrl, v.ytmKind, merged.coverUrl ?? null, JSON.stringify(v.alt), patch.releaseDate ?? null, patch.label ?? null, patch.country ?? null, patch.context ?? null, patch.edition ?? null],
+    [albumId, v.title, v.artist, v.ytmUrl, v.ytmKind, merged.coverUrl ?? null, JSON.stringify(v.alt), patch.releaseDate ?? null, patch.label ?? null, patch.country ?? null, patch.context ?? null, patch.edition ?? null, merged.palette ? JSON.stringify(merged.palette) : null],
   );
   await audit(db, a[0].group_id, userId, "album_updated", { album: albumId });
 }

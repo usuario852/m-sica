@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { setup, withAlbum, submitAs } from "./helpers";
-import { saveDraft, submitReview, getMyReview, progressFor, setListened, addReevaluation } from "@/lib/domain/reviews";
+import { saveDraft, submitReview, getMyReview, progressFor, setListened, addReevaluation, autoQuote } from "@/lib/domain/reviews";
 import { getRevealPayload, getRevealedReviews, grantException, readiness, revealCycle } from "@/lib/domain/reveal";
 import { ensureOpenCycle, chooseAlbum } from "@/lib/domain/cycles";
 import { register } from "@/lib/domain/auth";
@@ -66,12 +66,14 @@ describe("reseñas", () => {
     await expect(saveDraft(db, ids[1], cycle.id, { body: "", rating: 6 })).rejects.toThrow(/obligatoria/);
   });
 
-  it("la frase destacada debe ser un fragmento exacto de la propia reseña", async () => {
+  it("la frase destacada puede ser libre o personalizada y autoQuote extrae una frase representativa", async () => {
     const { db, ids, cycle } = await setup();
     await withAlbum(db, cycle.id, ids[0]);
     await setListened(db, ids[1], cycle.id, true);
-    await expect(submitReview(db, ids[1], cycle.id, { body: "Un disco enorme y raro.", rating: 9, quote: "frase inventada" })).rejects.toThrow(/fragmento exacto/);
-    await submitReview(db, ids[1], cycle.id, { body: "Un disco enorme y raro.", rating: 9, quote: "enorme y raro" });
+    await submitReview(db, ids[1], cycle.id, { body: "Un disco enorme y raro.", rating: 9, quote: "mi frase libre personalizada" });
+    const mine = await getMyReview(db, ids[1], cycle.id);
+    expect(mine.quote).toBe("mi frase libre personalizada");
+    expect(autoQuote("Una obra maestra total. El mejor del año.")).toBe("Una obra maestra total");
   });
 });
 

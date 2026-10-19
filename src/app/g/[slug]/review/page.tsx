@@ -47,10 +47,6 @@ export default async function Review({ params, searchParams }: { params: Promise
           <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
-          <label className="toggle" style={{ alignSelf: "flex-start", margin: 0 }}>
-            <input id="listened" name="listened" type="checkbox" defaultChecked={mine.listened} />
-            Lo escuché completo
-          </label>
           <p style={{ fontWeight: 500 }}>
             Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} o cuando entreguen todos). Antes de eso solo se ve que ya entregaste.
             {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}

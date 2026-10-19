@@ -8,7 +8,7 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction } from "@/app/actions";
+import { addReevaluationAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
 import { listMembers } from "@/lib/domain/groups";
 import { getDraft } from "@/lib/domain/importer";
 import { normKey } from "@/lib/domain/cycles";
@@ -32,7 +32,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const { user, ctx } = await requireGroup(slug);
   if (!/^[0-9a-f-]{36}$/i.test(cycleId)) redirect(`/g/${slug}/archive`);
   const db = await getDb();
-  const same = await db.query<any>(`SELECT album_id FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
+  const same = await db.query<any>(`SELECT album_id, picker_id FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
   if (!same[0]) redirect(`/g/${slug}/archive`);
   let payload, full;
   try {
@@ -43,6 +43,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
     throw e;
   }
   const isOwner = ctx.role === "owner";
+  const canEditCover = isOwner || same[0]?.picker_id === user.id;
   const members = isOwner ? await listMembers(db, ctx.groupId) : [];
   const draft = isOwner ? await getDraft(db, ctx.groupId) : null;
   const draftC = draft ? draft.cycles.find((x) => normKey(x.title) === normKey(payload.album.title) && normKey(x.artist) === normKey(payload.album.artist)) : null;
@@ -85,6 +86,23 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 200px" }}>Ver la revelación</Link>
           <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 160px" }}>Temas y enlaces</Link>
         </div>
+
+        {canEditCover && (
+          <details className="panel flat" open={!payload.album.coverUrl} style={{ marginTop: 8 }}>
+            <summary style={{ fontWeight: 700, cursor: "pointer" }}>
+              {payload.album.coverUrl ? "Cambiar portada del álbum" : "🖼️ Colocar portada manualmente"}
+            </summary>
+            <form action={updateAlbumCoverAction.bind(null, slug, same[0].album_id)} className="stack-s" style={{ marginTop: 10 }}>
+              <input type="hidden" name="back" value={`/g/${slug}/archive/${cycleId}`} />
+              <label htmlFor="arch-cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
+              <div className="row" style={{ gap: 8 }}>
+                <input id="arch-cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={payload.album.coverUrl ?? ""} required style={{ flex: 1 }} />
+                <button className="btn small" type="submit">Guardar portada</button>
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta y los colores de la pantalla se recalcularán automáticamente.</p>
+            </form>
+          </details>
+        )}
 
         <section id="wa" className="stack-s" aria-labelledby="wa-h">
           <h2 id="wa-h" style={{ fontSize: "1.4rem" }}>Para el grupo de WhatsApp</h2>
@@ -171,7 +189,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
             <form action={lateReviewAction.bind(null, slug, cycleId)} className="stack">
               <ScorePicker initial={null} color={user.avatarColor} />
               {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}
-              <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Qué te dejó</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
+              <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Reseña</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
               <button className="btn big" type="submit">Agregar mi reseña</button>
             </form>
           </section>

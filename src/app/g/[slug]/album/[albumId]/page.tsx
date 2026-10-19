@@ -7,7 +7,7 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { albumStoryResetAction, updateAlbumLinkAction } from "@/app/actions";
+import { albumStoryResetAction, updateAlbumLinkAction, updateAlbumCoverAction } from "@/app/actions";
 import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
 import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
@@ -117,19 +117,35 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           </details>
         )}
         {canEdit && (
-          <details className="panel flat"><summary style={{ fontWeight: 700 }}>Corregir enlaces</summary>
-          <form action={updateAlbumLinkAction.bind(null, slug, a.id)} className="stack" style={{ marginTop: 10 }}>
-                        <div><label htmlFor="ytmUrl">Enlace de YouTube Music</label><input id="ytmUrl" name="ytmUrl" type="url" defaultValue={a.ytm_url ?? ""} /></div>
-            <div className="row"><input id="ytmConfirmed" name="ytmConfirmed" type="checkbox" style={{ width: 22, height: 22 }} /><label htmlFor="ytmConfirmed" style={{ margin: 0 }}>Confirmo que abre el álbum correcto</label></div>
-            {[0, 1].map((i) => (
-              <div key={i} className="row" style={{ alignItems: "end" }}>
-                <div style={{ flex: "1 1 120px" }}><label htmlFor={`altLabel${i + 1}`}>Alternativo {i + 1}</label><input id={`altLabel${i + 1}`} name={`altLabel${i + 1}`} type="text" defaultValue={a.alt_links?.[i]?.label ?? ""} /></div>
-                <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
-              </div>
-            ))}
-            <button className="btn ghost" type="submit">Guardar enlaces</button>
-          </form>
-          </details>
+          <>
+            <details className="panel flat" open={!a.cover_url} style={{ marginTop: 8 }}>
+              <summary style={{ fontWeight: 700, cursor: "pointer" }}>
+                {a.cover_url ? "Cambiar portada del álbum" : "🖼️ Colocar portada manualmente"}
+              </summary>
+              <form action={updateAlbumCoverAction.bind(null, slug, a.id)} className="stack-s" style={{ marginTop: 10 }}>
+                <input type="hidden" name="back" value={`/g/${slug}/album/${a.id}`} />
+                <label htmlFor="cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
+                <div className="row" style={{ gap: 8 }}>
+                  <input id="cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={a.cover_url ?? ""} required style={{ flex: 1 }} />
+                  <button className="btn small" type="submit">Guardar portada</button>
+                </div>
+                <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta de colores de la pantalla se adaptará automáticamente.</p>
+              </form>
+            </details>
+            <details className="panel flat" style={{ marginTop: 8 }}><summary style={{ fontWeight: 700, cursor: "pointer" }}>Corregir enlaces</summary>
+            <form action={updateAlbumLinkAction.bind(null, slug, a.id)} className="stack" style={{ marginTop: 10 }}>
+              <div><label htmlFor="ytmUrl">Enlace de YouTube Music</label><input id="ytmUrl" name="ytmUrl" type="url" defaultValue={a.ytm_url ?? ""} /></div>
+              <div className="row"><input id="ytmConfirmed" name="ytmConfirmed" type="checkbox" style={{ width: 22, height: 22 }} /><label htmlFor="ytmConfirmed" style={{ margin: 0 }}>Confirmo que abre el álbum correcto</label></div>
+              {[0, 1].map((i) => (
+                <div key={i} className="row" style={{ alignItems: "end" }}>
+                  <div style={{ flex: "1 1 120px" }}><label htmlFor={`altLabel${i + 1}`}>Alternativo {i + 1}</label><input id={`altLabel${i + 1}`} name={`altLabel${i + 1}`} type="text" defaultValue={a.alt_links?.[i]?.label ?? ""} /></div>
+                  <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
+                </div>
+              ))}
+              <button className="btn ghost" type="submit">Guardar enlaces</button>
+            </form>
+            </details>
+          </>
         )}
 </div>
           </div>,
