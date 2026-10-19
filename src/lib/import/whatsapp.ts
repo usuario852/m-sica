@@ -37,29 +37,70 @@ export function parseChat(raw: string): WaMsg[] {
 }
 
 const SYSTEM = /(cifrados de extremo a extremo|creó el grupo|te añadió|se unió|salió del grupo|cambió|eliminó este mensaje|Se editó este mensaje)/i;
-const MUSIC = /(álbum|album|disco|reseñ|resen|top|nota|calific|\/\s*10|canci[oó]n|tema|recomiend|recomend|music\.youtube|youtube\.com\/playlist|spotify|OLAK5uy)/i;
+const NON_MUSIC = /(partido|f[uú]tbol|gol|pol[ií]tica|eleccion|almuerzo|cena|chela|cerveza|tráfico|clima)/i;
+const MUSIC = /(álbum|album|disco|reseñ|resen|top|nota|calific|puntaje|puntuac|puntos?|voto|\/\s*10|de\s*10|canci[oó]n|tema|track|recomiend|recomend|music\.youtube|youtube\.com|spotify|apple\.music|bandcamp|deezer|OLAK5uy)/i;
+const RATING_FORM = /(?:(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*(?:\/|de)\s*10(?!\s*[\/\d])|(?:nota|calificaci[oó]n|puntaje|puntos?|le doy|le pongo|un)\s*:?\s*(?:un\s*)?(\d{1,2}(?:[.,]\d)?)\b|^\s*(\d{1,2}(?:[.,]\d)?)\s*$)/i;
+const MUSIC_LINKS = /OLAK5uy|music\.youtube\.com|open\.spotify\.com\/(album|track|playlist)|music\.apple\.com|bandcamp\.com|deezer\.com/i;
 
-/** Solo lo musical: enlaces de discos, mensajes con nota o top, y mensajes largos cerca de esos (reseñas). */
-export function musicOnly(msgs: WaMsg[]): WaMsg[] {
-  return msgs.filter((m) => {
-    if (SYSTEM.test(m.text) && m.text.length < 120) return false;
-    if (/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(m.text)) return false;
-    if (/OLAK5uy|music\.youtube\.com|open\.spotify\.com\/album/.test(m.text)) return true;
-    if (/(?:^|[^\w/])(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*\/\s*10(?!\s*[\/\d])/i.test(m.text)) return true;
-    if (m.text.length >= 140) return true;
-    if (MUSIC.test(m.text) && m.text.length >= 25) return true;
-    if (/^\s*(\d+[.)-]|-|•)\s*\S/m.test(m.text) && m.text.split("\n").length >= 3) return true; // listas tipo top
-    return false;
-  });
+function isDirectMusicHit(m: WaMsg): boolean {
+  if (SYSTEM.test(m.text) && m.text.length < 120) return false;
+  if (/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(m.text)) return false;
+  if (NON_MUSIC.test(m.text) && !MUSIC_LINKS.test(m.text) && !RATING_FORM.test(m.text)) return false;
+  if (MUSIC_LINKS.test(m.text)) return true;
+  if (RATING_FORM.test(m.text)) return true;
+  if (m.text.length >= 110) return true;
+  if (MUSIC.test(m.text) && m.text.length >= 18) return true;
+  if (/^\s*(\d+[.)-]|-|•)\s*\S/m.test(m.text) && m.text.split("\n").length >= 3) return true;
+  return false;
 }
 
-/** Enlaces de álbum de YouTube Music que aparecen en el chat, con quién y cuándo. */
+/**
+ * Solo lo musical: enlaces de discos, mensajes con nota o top, reseñas detalladas,
+ * y los mensajes contiguos del mismo autor que forman parte de su reseña dividida en varios renglones.
+ */
+export function musicOnly(msgs: WaMsg[]): WaMsg[] {
+  const directHits = new Set<number>();
+  for (let i = 0; i < msgs.length; i++) {
+    if (isDirectMusicHit(msgs[i])) directHits.add(i);
+  }
+
+  // Ventana amplia de contexto: si el autor mandó un mensaje musical, incluir sus mensajes
+  // inmediatamente anteriores o posteriores (hasta 3 mensajes de distancia) que completan su reseña
+  const keep = new Set<number>(directHits);
+  for (const idx of directHits) {
+    const author = msgs[idx].who;
+    for (let offset = -2; offset <= 2; offset++) {
+      const neighborIdx = idx + offset;
+      if (neighborIdx >= 0 && neighborIdx < msgs.length && !keep.has(neighborIdx)) {
+        const neighbor = msgs[neighborIdx];
+        if (
+          neighbor.who === author &&
+          !SYSTEM.test(neighbor.text) &&
+          !NON_MUSIC.test(neighbor.text) &&
+          !/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(neighbor.text)
+        ) {
+          keep.add(neighborIdx);
+        }
+      }
+    }
+  }
+
+  return msgs.filter((_, idx) => keep.has(idx));
+}
+
+/** Enlaces de álbum (YouTube Music, Spotify, Apple Music) que aparecen en el chat, con quién y cuándo. */
 export function albumLinks(msgs: WaMsg[]): { id: number; date: string; who: string; url: string; list: string }[] {
   const out: { id: number; date: string; who: string; url: string; list: string }[] = [];
   for (const m of msgs) {
+    // YouTube Music Playlists
     for (const u of m.text.match(/https:\/\/(?:music\.)?youtube\.com\/playlist\?list=(OLAK5uy_[A-Za-z0-9_-]+)[^\s]*/g) ?? []) {
       const list = /list=(OLAK5uy_[A-Za-z0-9_-]+)/.exec(u)![1];
       out.push({ id: m.id, date: m.date, who: m.who, url: `https://music.youtube.com/playlist?list=${list}`, list });
+    }
+    // Spotify Albums
+    for (const u of m.text.match(/https:\/\/open\.spotify\.com\/album\/([A-Za-z0-9]+)[^\s]*/g) ?? []) {
+      const id = /album\/([A-Za-z0-9]+)/.exec(u)![1];
+      out.push({ id: m.id, date: m.date, who: m.who, url: `https://open.spotify.com/album/${id}`, list: id });
     }
   }
   return out;

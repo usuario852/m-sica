@@ -17,9 +17,18 @@ import { plain } from "../text";
 
 interface Call { system: string; user: string; maxOut: number }
 
-export async function callOpenAI(db: Db, userId: string, groupId: string, fn: string, c: Call, timeoutMs = 45_000): Promise<any> {
+export async function callOpenAI(
+  db: Db,
+  userId: string,
+  groupId: string,
+  fn: string,
+  c: Call,
+  timeoutMs = 45_000,
+  modelOverride?: string,
+): Promise<any> {
   if (!aiEnabled()) throw new DomainError("AI_OFF", "Oído todavía no está conectado: falta la clave en el servidor.");
   const cfg = aiConfig();
+  const modelToUse = modelOverride || cfg.model;
   const estIn = Math.ceil((c.system.length + c.user.length) / 3.5);
   const r = await reserve(db, cfg, { userId, groupId, fn, estInputTokens: estIn, estMaxOutputTokens: c.maxOut });
   try {
@@ -27,7 +36,7 @@ export async function callOpenAI(db: Db, userId: string, groupId: string, fn: st
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({
-        model: cfg.model,
+        model: modelToUse,
         messages: [{ role: "system", content: c.system }, { role: "user", content: c.user }],
         response_format: { type: "json_object" },
         max_completion_tokens: c.maxOut,
@@ -131,7 +140,7 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
     const res = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-      body: JSON.stringify({ model: cfg.model, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
+      body: JSON.stringify({ model: cfg.chatModel, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
       signal: AbortSignal.timeout(50_000),
     });
     const j = await res.json().catch(() => null);
@@ -157,6 +166,7 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
 
 export async function ask(db: Db, userId: string, groupId: string, question: string): Promise<void> {
   await requireMember(db, userId, groupId);
+  const cfg = aiConfig();
   const q = question.trim().slice(0, 300);
   if (q.length < 3) throw invalid("Escribe una pregunta.");
   const arch = await archiveContext(db, groupId);
@@ -173,7 +183,7 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
       system: `${rules} Devuelve JSON {"answer": string}. Si lo que sabes de memoria puede estar desactualizado, dilo.`,
       user: JSON.stringify({ ...JSON.parse(ctxText), pregunta: q }),
       maxOut: 600,
-    });
+    }, 45_000, cfg.chatModel);
     answer = plain(String(out.answer ?? "")).slice(0, 1600) || "No tengo una respuesta para eso ahora.";
   }
   const low = answer.toLowerCase();

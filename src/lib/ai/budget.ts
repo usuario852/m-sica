@@ -9,17 +9,21 @@ export interface AiConfig {
   priceInPerM: number;
   priceOutPerM: number;
   model: string;
+  chatModel: string;
 }
 
 export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+  const generalModel = env.AI_MODEL || "gpt-4o";
+  const chatModel = env.AI_MODEL_CHAT || generalModel;
   return {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 10),
     safety: 0.95,
     dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 0.25),
     priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 0.2),
     priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 1.2),
-    model: env.AI_MODEL || "gpt-4o-mini",
+    model: generalModel,
+    chatModel,
   };
 }
 

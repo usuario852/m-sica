@@ -44,7 +44,15 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
     .map(([name, messages]) => ({ name, messages }));
   const lines = music.map((m) => `[${m.id}] ${m.date} ${m.who}: ${m.text.replace(/\n+/g, " / ").slice(0, 1500)}`).join("\n");
   const out = await callOpenAI(db, ownerId, groupId, "import", {
-    system: `Ayudas a pasar el historial de un club de música de WhatsApp a una app. Cada semana alguien recomienda un álbum (casi siempre con un enlace de YouTube Music) y el sábado siguiente cada uno da su reseña, una nota sobre 10 y un top de canciones. Te paso SOLO mensajes musicales con su número de mensaje entre corchetes. Devuelve JSON {"cycles":[{"date":"YYYY-MM-DD (día en que se recomendó)","picker":"nombre tal cual en el chat","album":"título","artist":"artista","link_msg":número o null,"isOpen":true o false (true si este álbum es la recomendación más reciente del chat y todavía está en curso o no se ha cerrado la semana),"reviews":[{"who":"nombre tal cual","rating_msg":número o null,"rating":número o null,"top":["canción", "..."],"msgs":[números de los mensajes que forman su reseña]}]}]}. Reglas: no inventes nada; si no sabes el título o el artista, déjalo como "" ; la nota solo si está escrita en un mensaje de esa persona (rating_msg); "msgs" solo mensajes de esa misma persona sobre ese álbum; un álbum "bonus" o una segunda sugerencia de la misma persona no cuenta como ciclo; ordena los ciclos por fecha.`,
+    system: `Ayudas a pasar el historial de un club de música de WhatsApp a una app. Cada semana alguien recomienda un álbum (casi siempre con un enlace de YouTube Music, Spotify o texto) y el sábado siguiente cada uno da su reseña, una nota sobre 10 y un top de canciones.
+Te paso SOLO mensajes musicales con su número de mensaje entre corchetes.
+Devuelve JSON {"cycles":[{"date":"YYYY-MM-DD (día en que se recomendó)","picker":"nombre tal cual en el chat","album":"título","artist":"artista","link_msg":número o null,"isOpen":true o false (true si este álbum es la recomendación más reciente del chat y todavía está en curso o no se ha cerrado la semana),"reviews":[{"who":"nombre tal cual","rating_msg":número o null,"rating":número (entre 1 y 10) o null,"top":["canción", "..."],"msgs":[números de los mensajes que forman su reseña]}]}]}.
+Reglas de oro:
+1. Una persona puede haber escrito su reseña en varios mensajes consecutivos: incluye en "msgs" todos los números de mensaje que pertenezcan a su reseña.
+2. La nota puede estar escrita como '8.5/10', '8 de 10', 'nota: 9', 'le doy 7.5', 'un 8 para mí', o el número en una línea. Extrae la nota en 'rating' y el número de mensaje donde aparece en 'rating_msg'. Si no hay nota, déjala como null.
+3. Si un álbum no tiene enlace web pero fue propuesto en el chat, extrae igualmente su título y artista ("link_msg": null).
+4. No inventes nada; si no sabes el título o el artista, déjalo como "".
+5. Ordena los ciclos por fecha ascendente.`,
     user: lines,
     maxOut: 6000,
   }, 240_000);
@@ -68,8 +76,26 @@ export async function buildDraft(db: Db, ownerId: string, groupId: string, raw: 
       let rating: number | null = null, ratingRaw: string | null = null;
       const rm = typeof r.rating_msg === "number" ? byId.get(r.rating_msg) : undefined;
       const pool = [rm, ...own].filter((m): m is WaMsg => !!m && m.who === who).map((m) => m.text).join("\n");
-      const found = /(?:^|[^\w/])(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*\/\s*10(?!\s*[\/\d])/i.exec(pool);
-      if (found) { const v = Number(found[1].replace(",", ".")); if (v >= 0 && v <= 10) { ratingRaw = found[1]; rating = half(Math.max(1, v)); } }
+      const slash10 = /(?:^|[^\w/])(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*(?:\/|de)\s*10(?!\s*[\/\d])/i.exec(pool);
+      if (slash10) {
+        const v = Number(slash10[1].replace(",", "."));
+        if (v >= 0 && v <= 10) { ratingRaw = slash10[1]; rating = half(Math.max(1, v)); }
+      }
+      if (rating === null) {
+        const descriptive = /(?:nota|calificaci[oó]n|puntaje|puntos?|le doy|le pongo|un)\s*:?\s*(?:un\s*)?(\d{1,2}(?:[.,]\d)?)\b/i.exec(pool);
+        if (descriptive) {
+          const v = Number(descriptive[1].replace(",", "."));
+          if (v >= 1 && v <= 10) { ratingRaw = descriptive[1]; rating = half(v); }
+        }
+      }
+      if (rating === null && typeof r.rating === "number" && r.rating >= 1 && r.rating <= 10) {
+        const aiVal = half(r.rating);
+        const regexNum = new RegExp(`\\b${String(aiVal).replace(".", "[,.]")}\\b`);
+        if (regexNum.test(pool) || new RegExp(`\\b${Math.round(aiVal)}\\b`).test(pool)) {
+          rating = aiVal;
+          ratingRaw = String(r.rating);
+        }
+      }
       if (!text && rating === null) return null;
       const top = (Array.isArray(r.top) ? r.top : []).map((x: any) => String(x).trim()).filter(Boolean).slice(0, 20);
       return { who, rating, ratingRaw, top, text, include: true };
