@@ -12,10 +12,18 @@ export interface AiConfig {
   chatModel: string;
 }
 
+function normalizeModel(m: string | undefined, fallback: string): string {
+  if (!m) return fallback;
+  const s = m.trim().toLowerCase();
+  if (s.includes("sol")) return "gpt-6.1-sol";
+  if (s.includes("luna")) return "gpt-6-luna";
+  return m.trim();
+}
+
 export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
-  const generalModel = env.AI_MODEL || "gpt-4o";
-  const chatModel = env.AI_MODEL_CHAT || generalModel;
+  const generalModel = normalizeModel(env.AI_MODEL, "gpt-6.1-sol");
+  const chatModel = normalizeModel(env.AI_MODEL_CHAT, "gpt-6-luna");
   return {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 10),
     safety: 0.95,
