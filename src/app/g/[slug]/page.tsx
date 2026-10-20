@@ -10,7 +10,6 @@ import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
 import Disc, { type Slice, BRAND_SLICES } from "@/components/Disc";
 import CoverMorph from "@/components/CoverMorph";
-import NavAccessory from "@/components/NavAccessory";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
@@ -182,7 +181,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               </a>
             )}
           </div>
-          {listening && album && <NavAccessory href={`/g/${slug}/review`} label={mine?.submitted ? "Mi reseña" : "Escribir mi reseña"} cover={album.cover_url} />}
 
           {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
         </section>
