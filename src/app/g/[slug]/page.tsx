@@ -351,9 +351,29 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 </span>
               </div>
               {myBet !== null ? (
-                <p className="small" style={{ margin: "6px 0 0" }}>
-                  Tu pronóstico secreto: <strong style={{ color: "var(--fg)" }}>{myBet.toFixed(1)}</strong>. El sábado veremos si te llevas el <strong>Oído de Oro</strong>.
-                </p>
+                <div className="stack-s" style={{ marginTop: 6 }}>
+                  <p className="small" style={{ margin: 0 }}>
+                    Tu pronóstico secreto: <strong style={{ color: "var(--fg)" }}>{myBet.toFixed(1)}</strong>. El sábado veremos si te llevas el <strong>Oído de Oro</strong>.
+                  </p>
+                  <details style={{ fontSize: "0.82rem", marginTop: 4 }}>
+                    <summary style={{ cursor: "pointer", color: "var(--muted)", fontWeight: 600 }}>Cambiar mi pronóstico</summary>
+                    <form action={predictAction.bind(null, slug, cycle.id)} className="row" style={{ gap: 8, marginTop: 6, alignItems: "center" }}>
+                      <input
+                        name="guess"
+                        type="number"
+                        step="0.1"
+                        min="1"
+                        max="10"
+                        defaultValue={myBet}
+                        required
+                        style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
+                      />
+                      <button className="btn ghost small" type="submit" style={{ padding: "4px 10px" }}>
+                        Actualizar
+                      </button>
+                    </form>
+                  </details>
+                </div>
               ) : (
                 <form action={predictAction.bind(null, slug, cycle.id)} className="row" style={{ gap: 8, marginTop: 8, alignItems: "center" }}>
                   <p className="small muted" style={{ margin: 0, flex: "1 1 180px" }}>

@@ -165,17 +165,21 @@ export default async function Members({ params, searchParams }: { params: Promis
                         <span
                           key={b.id}
                           className="band-chip"
-                          title={b.desc}
+                          title={`${b.title}: ${b.desc}`}
+                          aria-label={`${b.title}: ${b.desc}`}
+                          tabIndex={0}
                           style={{
                             cursor: "help",
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
-                            padding: "2px 8px",
+                            padding: "3px 9px",
                             fontSize: "0.78rem",
                             fontWeight: 700,
                             borderRadius: 12,
                             background: "rgba(255,255,255,0.12)",
+                            border: "1px solid rgba(255,255,255,0.15)",
+                            transition: "transform 140ms ease, background 160ms",
                           }}
                         >
                           <span aria-hidden="true">{b.emoji}</span> {b.title}
