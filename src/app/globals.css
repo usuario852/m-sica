@@ -547,8 +547,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .ficha-link svg { flex: none; }
 .ficha-link + .cta-dock { margin-top: 10px; }
 .tp { list-style: none; margin: 0; padding: 0; }
-.tp li { display: grid; grid-template-columns: 28px 1fr auto 48px; align-items: center; gap: 10px; min-height: 56px; border-bottom: 1.5px solid color-mix(in srgb, var(--fg) 20%, transparent); }
-.tp li.on { font-weight: 700; }
+.tp li { display: grid; grid-template-columns: 28px 1fr auto 48px; align-items: center; gap: 10px; min-height: 56px; border-bottom: 1.5px solid color-mix(in srgb, var(--fg) 16%, transparent); padding: 4px 8px; border-radius: 12px; transition: background 160ms cubic-bezier(.25,1,.5,1), transform 160ms cubic-bezier(.25,1,.5,1); }
+.tp li:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.tp li.on { font-weight: 700; background: color-mix(in srgb, var(--fg) 8%, transparent); }
 .tp-n { font-weight: 700; opacity: 0.8; }
 .tp-t { position: relative; padding-bottom: 6px; overflow-wrap: anywhere; }
 .tp-bar { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--acc, var(--fg)); transition: width 250ms linear; }

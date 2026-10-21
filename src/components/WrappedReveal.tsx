@@ -34,7 +34,23 @@ const Words = ({ text, delay = 0 }: { text: string; delay?: number }) => <>{text
  * la pantalla con la nota y la frase. Luego el promedio con los pedazos juntos, y después lo que dijeron: en qué
  * coincidieron, dónde chocaron, el tema de la semana, la palabra más repetida, quién le atinó y más.
  */
-export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, groupName, aiSummary }: { payload: RevealPayload; wrapped: WrappedData; autoplay: boolean; exitHref: string; groupName: string; aiSummary?: React.ReactNode }) {
+export default function WrappedReveal({
+  payload,
+  wrapped,
+  autoplay,
+  exitHref,
+  groupName,
+  aiSummary,
+  predictionWinner,
+}: {
+  payload: RevealPayload;
+  wrapped: WrappedData;
+  autoplay: boolean;
+  exitHref: string;
+  groupName: string;
+  aiSummary?: React.ReactNode;
+  predictionWinner?: { name: string; color: string; guess: number; diff: number } | null;
+}) {
   const [order, setOrder] = useState<Order>("arrival");
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -101,6 +117,17 @@ export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, gr
         <em style={{ left: 0 }}>1</em><em style={{ left: "100%" }}>10</em>
       </div>
     </>);
+    if (predictionWinner) wk("quiniela", <>
+      <p className="wk-k">🏆 La Quiniela: Oído de Oro</p>
+      <p className="wk-big" style={{ fontSize: "2rem" }}>{predictionWinner.name}</p>
+      <div style={{ margin: "14px 0", fontSize: "1.2rem", fontWeight: 700 }}>
+        Pronosticó un <b>{fmt(predictionWinner.guess)}</b>
+        <span style={{ display: "block", fontSize: "0.95rem", opacity: 0.85, marginTop: 4 }}>
+          La media real fue {fmt(payload.stats.mean)} (margen de apenas {fmt(predictionWinner.diff)} pts).
+        </span>
+      </div>
+      <p className="wk-foot">¡Ganador del Oído de Oro de esta semana!</p>
+    </>, { bg: predictionWinner.color, fg: inkOn(predictionWinner.color) });
     if (W.trajo) wk("trajo", <>
       <p className="wk-k">¿Les gustó lo que trajo {W.trajo.picker}?</p>
       <div className="wk-bars2">
@@ -120,7 +147,7 @@ export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, gr
     </>);
     list.push({ key: "end", dur: 0, bg: BASE.bg, fg: BASE.fg, kind: "end" });
     return list;
-  }, [people, n, W, BASE.bg, BASE.fg, payload.perspectives, payload.album.coverUrl, payload.album.title]);
+  }, [people, n, W, BASE.bg, BASE.fg, payload.perspectives, payload.album.coverUrl, payload.album.title, predictionWinner, payload.stats.mean]);
 
   const last = scenes.length - 1;
   const scene = scenes[Math.min(idx, last)];
