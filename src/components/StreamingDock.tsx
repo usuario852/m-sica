@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { buzz, sfx } from "@/lib/sfx";
 
 interface StreamingDockProps {
   slug: string;
@@ -79,13 +80,13 @@ export default function StreamingDock({
     <div style={{ marginTop: 18 }}>
       <div className="cta-dock home-dock" style={{ margin: 0 }}>
         {cycleStatus === "awaiting_album" && isPicker && (
-          <Link className="btn big" href={`/g/${slug}/pick`}>
+          <Link className="btn big" href={`/g/${slug}/pick`} onClick={() => { sfx.click(); buzz(6); }}>
             Elegir álbum
           </Link>
         )}
 
         {listening && (
-          <Link className="btn big" href={`/g/${slug}/review`}>
+          <Link className="btn big" href={`/g/${slug}/review`} onClick={() => { sfx.click(); buzz(6); }}>
             {hasReviewed ? "Ver o editar mi reseña" : "Escribir mi reseña"}
           </Link>
         )}
@@ -99,6 +100,7 @@ export default function StreamingDock({
             rel="noopener noreferrer"
             aria-label="Escuchar en YouTube Music"
             title="Escuchar en YouTube Music"
+            onClick={() => { sfx.whoosh(0.3); buzz(8); }}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8 5v14l11-7z" fill="currentColor" />
@@ -115,6 +117,7 @@ export default function StreamingDock({
             rel="noopener noreferrer"
             aria-label="Buscar en Spotify"
             title="Buscar en Spotify"
+            onClick={() => { sfx.whoosh(0.3); buzz(8); }}
           >
             <ServiceIcon label="Spotify" url="https://open.spotify.com" />
           </a>
@@ -130,6 +133,7 @@ export default function StreamingDock({
             rel="noopener noreferrer"
             aria-label={`Escuchar en ${l.label || "servicio externo"}`}
             title={l.label || "Escuchar"}
+            onClick={() => { sfx.whoosh(0.3); buzz(8); }}
           >
             <ServiceIcon label={l.label || ""} url={l.url} />
           </a>

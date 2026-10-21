@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RevealPayload } from "@/lib/domain/reveal";
 import { inkOn } from "@/lib/people";
 import { albumGround } from "@/lib/albumTheme";
+import { buzz, sfx } from "@/lib/sfx";
 import Disc from "./Disc";
 
 type Order = "arrival" | "asc" | "desc";
@@ -21,7 +22,9 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   const [prev, setPrev] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [withNames, setWithNames] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
+  const celebratedEnd = useRef(false);
   const reduce = useRef(false);
   const sx = useRef<number | null>(null);
   const swiped = useRef(false);
@@ -35,8 +38,8 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
 
   const scenes = useMemo(() => ["open", ...people.map((_, i) => `p${i}`), "compare", "end"], [people]);
   const last = scenes.length - 1;
-  const go = useCallback((n: number) => setIdx((cur) => { const j = Math.max(0, Math.min(last, n)); if (j !== cur) setPrev(cur); return j; }), [last]);
-  const manual = useCallback((n: number) => { setPlaying(false); go(n); }, [go]);
+  const go = useCallback((n: number) => setIdx((cur) => { const j = Math.max(0, Math.min(last, n)); if (j !== cur) { setPrev(cur); sfx.whoosh(0.3); } return j; }), [last]);
+  const manual = useCallback((n: number) => { setPlaying(false); sfx.click(); buzz(6); go(n); }, [go]);
 
   useEffect(() => {
     reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -69,6 +72,11 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
   useEffect(() => {
     const label = scene === "open" ? "Inicio" : person ? `Nota de ${person.name}: ${fmt(person.rating)}` : scene === "compare" ? "El grupo" : "Cierre";
     setStatus(`Escena ${idx + 1} de ${scenes.length}: ${label}`);
+    if ((scene === "compare" || scene === "end") && !celebratedEnd.current) {
+      celebratedEnd.current = true;
+      sfx.celebrate();
+      buzz(18);
+    }
   }, [idx, scene, person, scenes.length]);
 
   useEffect(() => {
@@ -84,14 +92,41 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
     return () => window.removeEventListener("keydown", onKey);
   }, [idx, manual]);
 
-  async function share() {
+  const getShareText = useCallback(() => {
     const s = payload.stats;
-    let text = `${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
+    let text = `🎧 ${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
     if (withNames) text += "\n" + payload.perspectives.map((p) => `${p.name} ${fmt(p.rating)}`).join(", ");
+    return text;
+  }, [payload.stats, payload.album, groupName, withNames, payload.perspectives]);
+
+  async function share() {
+    sfx.click();
+    buzz(6);
+    const text = getShareText();
     try {
-      if (navigator.share) await navigator.share({ title: payload.album.title, text });
-      else { await navigator.clipboard.writeText(text); setStatus("Copiado. Pégalo en el grupo de WhatsApp."); }
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: payload.album.title, text });
+      } else {
+        const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(wa, "_blank", "noopener,noreferrer");
+      }
     } catch { /* canceló */ }
+  }
+
+  async function copySummary() {
+    sfx.click();
+    buzz(8);
+    const text = getShareText();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      sfx.celebrate();
+      buzz(16);
+      setTimeout(() => setCopied(false), 2600);
+    } catch {
+      const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(wa, "_blank", "noopener,noreferrer");
+    }
   }
 
   const onDown = (e: React.PointerEvent) => { sx.current = e.clientX; swiped.current = false; };
@@ -132,7 +167,19 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
         <div className="fp2-inner" key={`${scene}-${order}`}>
           {scene === "open" && (
             <>
-              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img className="fp2-cover" src={payload.album.coverUrl} alt={`Portada de ${payload.album.title}`} referrerPolicy="no-referrer" /> : <div className="cover-ph fp2-cover">Sin portada</div>}
+              {payload.album.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? (
+                <img
+                  className="fp2-cover"
+                  src={payload.album.coverUrl}
+                  alt={`Portada de ${payload.album.title}`}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.src = `/api/cover/${encodeURIComponent(payload.album.title)}`;
+                  }}
+                />
+              ) : (
+                <div className="cover-ph fp2-cover">Sin portada</div>
+              )}
               <h1 className="display-m">{payload.album.title}</h1>
               <p style={{ fontSize: "1.1rem", fontWeight: 600 }}>
                 {payload.album.artist}.{payload.picker ? ` Lo trajo ${payload.picker.name}.` : ""} Ya cerró la semana: a ver qué dijeron.
@@ -188,7 +235,31 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
             <div className="fp2-compare" style={{ position: "relative", zIndex: 3 }}>
               <p style={{ fontWeight: 800, fontSize: "2rem", letterSpacing: "-0.04em", lineHeight: 1 }}>Eso fue {payload.album.title}.</p>
               <p style={{ fontWeight: 600 }}>{payload.stats.summary}</p>
-              <button type="button" className="btn big" onClick={share} style={{ background: g.on, color: g.c }}>Mandar al grupo de WhatsApp</button>
+              <div className="row" style={{ justifyContent: "center", gap: 10, width: "100%", maxWidth: 440, flexWrap: "wrap", margin: "14px 0 6px" }}>
+                <button
+                  type="button"
+                  className="btn big"
+                  onClick={share}
+                  style={{ background: g.on, color: g.c, flex: "1 1 180px", minWidth: 160 }}
+                >
+                  Mandar a WhatsApp
+                </button>
+                <button
+                  type="button"
+                  className="btn big ghost"
+                  onClick={copySummary}
+                  style={{
+                    borderColor: g.on,
+                    color: g.on,
+                    flex: "1 1 160px",
+                    minWidth: 140,
+                    background: copied ? "rgba(16, 185, 129, 0.22)" : "transparent",
+                    transition: "background 0.2s ease, border-color 0.2s ease",
+                  }}
+                >
+                  {copied ? "✓ Copiado" : "📋 Copiar texto"}
+                </button>
+              </div>
               <label className="toggle" style={{ margin: 0, alignSelf: "flex-start" }}>
                 <input type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} />Incluir la nota de cada uno
               </label>

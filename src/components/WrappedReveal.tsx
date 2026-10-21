@@ -55,9 +55,11 @@ export default function WrappedReveal({
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [withNames, setWithNames] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
   const [landed, setLanded] = useState(-1);
   const [wave, setWave] = useState<{ x: number; y: number; out: boolean } | null>(null);
+  const celebratedEnd = useRef(false);
   const reduce = useRef(false);
   const stage = useRef<HTMLElement>(null);
   const cells = useRef<(HTMLDivElement | null)[]>([]);
@@ -136,15 +138,18 @@ export default function WrappedReveal({
       </div>
       <p className="wk-foot">{W.trajo.verdict}</p>
     </>, { bg: W.trajo.color, fg: inkOn(W.trajo.color) });
-    if (W.anterior) wk("anterior", <>
-      <p className="wk-k">Contra la semana pasada</p>
-      <div className="wk-two">
-        <div>{/* eslint-disable-next-line @next/next/no-img-element */}{payload.album.coverUrl ? <img className="wk-mc" src={payload.album.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="wk-mc" />}<b>{payload.album.title}</b><strong>{fmt(W.anterior.mean)}</strong></div>
-        <div className="wk-arrow" aria-hidden="true">{W.anterior.mean >= W.anterior.prevMean ? "↑" : "↓"}</div>
-        <div>{/* eslint-disable-next-line @next/next/no-img-element */}{W.anterior.prevCover ? <img className="wk-mc" src={W.anterior.prevCover} alt="" referrerPolicy="no-referrer" /> : <span className="wk-mc" />}<b>{W.anterior.prevTitle}</b><strong>{fmt(W.anterior.prevMean)}</strong></div>
-      </div>
-      <p className="wk-foot">{W.anterior.month ? `Va ${W.anterior.month.rank}.º de ${W.anterior.month.of} en lo que va de ${W.anterior.month.name}.` : W.anterior.mean >= W.anterior.prevMean ? "Le ganó a la semana pasada." : "Quedó por debajo de la semana pasada."}</p>
-    </>);
+    if (W.anterior) {
+      const prev = W.anterior;
+      wk("anterior", <>
+        <p className="wk-k">Contra la semana pasada</p>
+        <div className="wk-two">
+          <div>{/* eslint-disable-next-line @next/next/no-img-element */}{payload.album.coverUrl ? <img className="wk-mc" src={payload.album.coverUrl} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.src = `/api/cover/${encodeURIComponent(payload.album.title)}`; }} /> : <span className="wk-mc" />}<b>{payload.album.title}</b><strong>{fmt(prev.mean)}</strong></div>
+          <div className="wk-arrow" aria-hidden="true">{prev.mean >= prev.prevMean ? "↑" : "↓"}</div>
+          <div>{/* eslint-disable-next-line @next/next/no-img-element */}{prev.prevCover ? <img className="wk-mc" src={prev.prevCover} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.src = `/api/cover/${encodeURIComponent(prev.prevTitle)}`; }} /> : <span className="wk-mc" />}<b>{prev.prevTitle}</b><strong>{fmt(prev.prevMean)}</strong></div>
+        </div>
+        <p className="wk-foot">{prev.month ? `Va ${prev.month.rank}.º de ${prev.month.of} en lo que va de ${prev.month.name}.` : prev.mean >= prev.prevMean ? "Le ganó a la semana pasada." : "Quedó por debajo de la semana pasada."}</p>
+      </>);
+    }
     list.push({ key: "end", dur: 0, bg: BASE.bg, fg: BASE.fg, kind: "end" });
     return list;
   }, [people, n, W, BASE.bg, BASE.fg, payload.perspectives, payload.album.coverUrl, payload.album.title, predictionWinner, payload.stats.mean]);
@@ -199,22 +204,50 @@ export default function WrappedReveal({
   useEffect(() => {
     const label = scene.kind === "intro" ? "Inicio" : scene.kind === "person" ? `Nota de ${scene.p!.name}: ${fmt(scene.p!.rating)}` : scene.kind === "avg" ? `Media del grupo: ${fmt(payload.stats.mean)}` : scene.kind === "end" ? "Cierre" : "Lo que dijeron";
     setStatus(`Escena ${idx + 1} de ${scenes.length}: ${label}`);
+    if (scene.kind === "end" && !celebratedEnd.current) {
+      celebratedEnd.current = true;
+      sfx.celebrate();
+      buzz(18);
+    }
   }, [idx, scene, scenes.length, payload.stats.mean]);
 
-  async function share() {
+  const getShareText = useCallback(() => {
     const s = payload.stats;
     let text = `🎧 ${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
     if (withNames) text += "\n" + payload.perspectives.map((p) => `${p.name} ${fmt(p.rating)}`).join(", ");
     if (W.tema) text += `\nEl tema de la semana: ${W.tema.title}`;
     if (predictionWinner) text += `\n🏆 Oído de Oro (Quiniela): ${predictionWinner.name} (${fmt(predictionWinner.guess)})`;
+    return text;
+  }, [payload.stats, payload.album, groupName, withNames, payload.perspectives, W.tema, predictionWinner]);
+
+  async function share() {
+    sfx.click();
+    buzz(6);
+    const text = getShareText();
     try {
-      if (navigator.share) {
+      if (typeof navigator !== "undefined" && navigator.share) {
         await navigator.share({ title: payload.album.title, text });
       } else {
         const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
         window.open(wa, "_blank", "noopener,noreferrer");
       }
     } catch { /* canceló */ }
+  }
+
+  async function copySummary() {
+    sfx.click();
+    buzz(8);
+    const text = getShareText();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      sfx.celebrate();
+      buzz(16);
+      setTimeout(() => setCopied(false), 2600);
+    } catch {
+      const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(wa, "_blank", "noopener,noreferrer");
+    }
   }
 
   const flippedUpTo = scene.kind === "person" ? scene.i! : scene.kind === "intro" ? -1 : n - 1;
@@ -299,7 +332,31 @@ export default function WrappedReveal({
             <p className="wr-endt">Eso fue {payload.album.title}.</p>
             <p className="small" style={{ fontWeight: 600 }}>{payload.stats.summary}</p>
             {aiSummary}
-            <button type="button" className="btn big" onClick={share} style={{ background: scene.fg, color: scene.bg }}>Mandar al grupo de WhatsApp</button>
+            <div className="row" style={{ justifyContent: "center", gap: 10, width: "100%", maxWidth: 440, flexWrap: "wrap", margin: "14px 0 6px" }}>
+              <button
+                type="button"
+                className="btn big"
+                onClick={share}
+                style={{ background: scene.fg, color: scene.bg, flex: "1 1 180px", minWidth: 160 }}
+              >
+                Mandar a WhatsApp
+              </button>
+              <button
+                type="button"
+                className="btn big ghost"
+                onClick={copySummary}
+                style={{
+                  borderColor: scene.fg,
+                  color: scene.fg,
+                  flex: "1 1 160px",
+                  minWidth: 140,
+                  background: copied ? "rgba(16, 185, 129, 0.22)" : "transparent",
+                  transition: "background 0.2s ease, border-color 0.2s ease",
+                }}
+              >
+                {copied ? "✓ Copiado" : "📋 Copiar texto"}
+              </button>
+            </div>
             <label className="toggle" style={{ margin: 0, alignSelf: "center" }}><input type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} />Incluir la nota de cada uno</label>
             <div className="row" style={{ justifyContent: "center" }}>
               <Link className="btn ghost" href={exitHref} style={{ color: scene.fg, borderColor: scene.fg }}>Leer las reseñas completas</Link>
