@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import Disc, { BRAND_SLICES } from "@/components/Disc";
+import { buzz, sfx } from "@/lib/sfx";
 
 type Mode = "hidden" | "android" | "ios" | "other";
 
@@ -30,6 +32,8 @@ export default function InstallApp() {
   }, []);
 
   const handleDismiss = () => {
+    buzz(6);
+    sfx.click();
     setDismissed(true);
     try {
       localStorage.setItem("musica-pwa-dismissed", "1");
@@ -37,41 +41,121 @@ export default function InstallApp() {
   };
 
   if (dismissed || mode === "hidden") return null;
-  if (done) return <p className="panel flat small">Listo, musica ya está en tu pantalla de inicio.</p>;
+  if (done) return <p className="panel flat small">✓ Listo, Club de Música ya está en tu pantalla de inicio.</p>;
 
   return (
-    <section className="install panel stack-s" aria-labelledby="install-h" style={{ position: "relative" }}>
+    <section
+      className="install panel stack-s"
+      aria-labelledby="install-h"
+      style={{
+        position: "relative",
+        background: "rgba(255, 255, 255, 0.04)",
+        border: "1px solid rgba(255, 255, 255, 0.12)",
+        borderRadius: 16,
+        padding: "16px 20px",
+      }}
+    >
       <button
         type="button"
         onClick={handleDismiss}
         aria-label="Cerrar sugerencia de instalación"
         style={{
           position: "absolute",
-          top: 10,
-          right: 12,
+          top: 12,
+          right: 14,
           background: "transparent",
           border: "none",
           color: "var(--muted)",
           cursor: "pointer",
-          fontSize: "1.1rem",
+          fontSize: "1.2rem",
           padding: 4,
           lineHeight: 1,
         }}
       >
         ✕
       </button>
-      <h2 id="install-h" style={{ fontSize: "1.25rem", margin: 0 }}>Tenla como app</h2>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            background: "#18181b",
+            border: "1.5px solid rgba(255, 255, 255, 0.15)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            boxShadow: "0 4px 14px rgba(0, 0, 0, 0.35)",
+          }}
+          aria-hidden="true"
+        >
+          <Disc slices={BRAND_SLICES} size={28} />
+        </div>
+        <div>
+          <h2 id="install-h" style={{ fontSize: "1.15rem", margin: 0, fontWeight: 700 }}>
+            Instalar Club de Música
+          </h2>
+          <p className="small muted" style={{ margin: "2px 0 0" }}>
+            Ábrela a pantalla completa como una app nativa en tu celular.
+          </p>
+        </div>
+      </div>
+
       {mode === "android" && (
-        <>
-          <p className="small">Queda con su ícono en tu celular, se abre a pantalla completa y puedes jalar hacia abajo para actualizar.</p>
-          <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn small" onClick={async () => { const p = (window as any).__installPrompt; if (!p) return; p.prompt(); const r = await p.userChoice.catch(() => null); (window as any).__installPrompt = null; if (r?.outcome === "accepted") setDone(true); else setMode("other"); }}>Instalar musica</button>
-            <button type="button" className="btn ghost small" onClick={handleDismiss}>Ahora no</button>
+        <div className="stack-s" style={{ marginTop: 6 }}>
+          <p className="small">Queda con su ícono en tu pantalla de inicio y se abre sin barras de navegación.</p>
+          <div className="row" style={{ gap: 8, marginTop: 4 }}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={async () => {
+                sfx.click();
+                buzz(10);
+                const p = (window as any).__installPrompt;
+                if (!p) return;
+                p.prompt();
+                const r = await p.userChoice.catch(() => null);
+                (window as any).__installPrompt = null;
+                if (r?.outcome === "accepted") setDone(true);
+                else setMode("other");
+              }}
+            >
+              Instalar ahora
+            </button>
+            <button type="button" className="btn ghost small" onClick={handleDismiss}>
+              Ahora no
+            </button>
           </div>
-        </>
+        </div>
       )}
-      {mode === "other" && <p className="small">En Chrome: toca el menú de tres puntos arriba a la derecha y elige «Instalar app» o «Agregar a la pantalla principal».</p>}
-      {mode === "ios" && <p className="small">En Safari: toca el botón Compartir (el cuadrado con la flecha) y elige «Agregar a pantalla de inicio».</p>}
+
+      {mode === "ios" && (
+        <div className="stack-s" style={{ marginTop: 6 }}>
+          <p className="small">
+            En Safari: toca el botón Compartir <strong>⎋</strong> (cuadrado con la flecha) y luego <strong>«Agregar a pantalla de inicio ⊞»</strong>.
+          </p>
+          <div className="row" style={{ marginTop: 4 }}>
+            <button type="button" className="btn ghost small" onClick={handleDismiss}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "other" && (
+        <div className="stack-s" style={{ marginTop: 6 }}>
+          <p className="small">
+            En tu navegador: toca el menú de opciones (⋮) y elige <strong>«Instalar app»</strong> o <strong>«Agregar a la pantalla principal»</strong>.
+          </p>
+          <div className="row" style={{ marginTop: 4 }}>
+            <button type="button" className="btn ghost small" onClick={handleDismiss}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
