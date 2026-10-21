@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { buzz, sfx } from "@/lib/sfx";
 
 interface Hit { id: number; title: string; artist: string; cover: string | null; tracks: number | null; type: string; repeat: string | null }
 interface Track { n: number; title: string; lengthMs: number | null; preview: string | null }
@@ -63,11 +64,20 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       setDetail(j); setWhy("");
+      sfx.whoosh(0.3);
+      buzz(8);
     } catch (e: any) { setErr(e?.message || "No pude cargar ese álbum."); }
     finally { setLoadingId(null); }
   }
-  function close() { audio.current?.pause(); setPlaying(null); setDetail(null); }
+  function close() {
+    buzz(6);
+    audio.current?.pause();
+    setPlaying(null);
+    setDetail(null);
+  }
   function play(url: string) {
+    buzz(8);
+    sfx.click();
     if (!audio.current) audio.current = new Audio();
     const a = audio.current;
     if (playing === url) { a.pause(); setPlaying(null); return; }
