@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { inkOn } from "@/lib/people";
 import type { ArchiveItem } from "@/lib/domain/archive";
+import PodiumShareButton from "./PodiumShareButton";
 
 interface ArchivePodiumProps {
   slug: string;
@@ -327,6 +328,7 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
               </Link>
             )}
           </div>
+          <PodiumShareButton slug={slug} gold={gold} silver={silver} bronze={bronze} />
         </section>
       )}
 

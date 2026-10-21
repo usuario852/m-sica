@@ -38,24 +38,45 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
             <p className="muted small">{pending.map((p) => p.name).join(", ")} — esperando aprobación del propietario.</p>
           </div>
         )}
-        <form action={createGroupAction} className="card stack">
-          <h2>Crear un grupo</h2>
+        <form action={createGroupAction} className="card stack" style={{ border: "1px solid rgba(255,255,255,0.12)", borderRadius: 16 }}>
+          <div>
+            <h2 style={{ fontSize: "1.3rem", fontWeight: 700, margin: 0 }}>✨ Crear un grupo nuevo</h2>
+            <p className="muted small" style={{ margin: "4px 0 0" }}>
+              Inicia tu propio Club de Música semanal con amigos, compañeros o familia.
+            </p>
+          </div>
           <div>
             <label htmlFor="name">Nombre del grupo</label>
-            <input id="name" name="name" type="text" maxLength={60} required />
+            <input id="name" name="name" type="text" maxLength={60} placeholder="ej. Club del Disco Nocturno" required />
           </div>
-          <button className="btn" type="submit">Crear grupo</button>
+          <button className="btn" type="submit">Crear mi grupo</button>
         </form>
-        <form action={joinGroupAction} className="card stack">
-          <h2>Unirme con un código</h2>
+
+        <form action={joinGroupAction} className="card stack" style={{ border: "1px solid rgba(255,255,255,0.12)", borderRadius: 16 }}>
+          <div>
+            <h2 style={{ fontSize: "1.3rem", fontWeight: 700, margin: 0 }}>🎟️ Unirme a un grupo existente</h2>
+            <p className="muted small" style={{ margin: "4px 0 0" }}>
+              Si un amigo ya armó el Club, pídele el código de 8 caracteres que sale en su pantalla de Grupo.
+            </p>
+          </div>
           <div>
             <label htmlFor="code">Código de invitación</label>
-            <input id="code" name="code" type="text" autoCapitalize="characters" autoComplete="off" required />
-            <p className="hint">El propietario aprueba cada solicitud.</p>
+            <input
+              id="code"
+              name="code"
+              type="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder="ej. AB12CD34"
+              required
+              style={{ textTransform: "uppercase", letterSpacing: "0.15em", fontWeight: 700, fontSize: "1.05rem" }}
+            />
+            <p className="hint">El propietario del grupo aprueba cada solicitud antes del ingreso.</p>
           </div>
-          <button className="btn ghost" type="submit">Pedir ingreso</button>
+          <button className="btn ghost" type="submit">Pedir ingreso al grupo</button>
         </form>
-        <form action={logoutAction}><button className="btn ghost small" type="submit">Cerrar sesión</button></form>
+
+        <form action={logoutAction} style={{ marginTop: 8 }}><button className="btn ghost small" type="submit">Cerrar sesión</button></form>
       </div>
     </main>
   );
