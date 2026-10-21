@@ -108,7 +108,19 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
             {hits.map((h, i) => (
               <li key={h.id} style={{ animationDelay: `${i * 40}ms` }}>
                 <button type="button" className={`hit ${h.repeat ? "rep" : ""}`} onClick={() => open(`id=${h.id}`, h.id)} aria-busy={loadingId === h.id}>
-                  {h.cover ? <img src={h.cover} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="hit-ph" />}
+                  {h.cover ? (
+                    <img
+                      src={h.cover}
+                      alt=""
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = `/api/cover/${encodeURIComponent(h.title)}`;
+                      }}
+                    />
+                  ) : (
+                    <span className="hit-ph" />
+                  )}
                   <span className="hit-text">
                     <strong>{h.title}</strong>
                     <span>{h.artist}{h.tracks ? `, ${h.tracks} temas` : ""}</span>
@@ -138,7 +150,19 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
           <div className="sheet" role="dialog" aria-modal="true" aria-label={`Vista previa de ${a.title}`} tabIndex={-1} ref={sheetRef}>
             <span className="sheet-grip" aria-hidden="true" />
             <div className="row" style={{ gap: 14, alignItems: "flex-end", flexWrap: "nowrap" }}>
-              {a.cover ? <img className="sheet-cover" src={a.cover} alt={`Portada de ${a.title}`} referrerPolicy="no-referrer" /> : <span className="sheet-cover hit-ph" />}
+              {a.cover ? (
+                <img
+                  className="sheet-cover"
+                  src={a.cover}
+                  alt={`Portada de ${a.title}`}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = `/api/cover/${encodeURIComponent(a.title)}`;
+                  }}
+                />
+              ) : (
+                <span className="sheet-cover hit-ph" />
+              )}
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontWeight: 800, fontSize: "1.7rem", lineHeight: 0.98, letterSpacing: "-0.035em" }}>{a.title}</p>
                 <p style={{ fontWeight: 600, marginTop: 4 }}>{a.artist}</p>
