@@ -163,6 +163,27 @@ export async function issueResetAction(slug: string, userId: string) {
   redirect(withMsg(`/g/${slug}/members`, "m", `Código para entregar en persona (válido 30 minutos, un solo uso): ${code}`));
 }
 
+export async function updateMemberProfileAction(slug: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  const displayName = s(f, "displayName").trim();
+  const color = s(f, "color").trim();
+  const back = `/g/${slug}/members`;
+
+  await guarded(back, async () => {
+    if (displayName && displayName !== user.displayName) {
+      await auth.updatePrefs(db, user.id, { displayName });
+    }
+    if (color && color.toLowerCase() !== user.avatarColor.toLowerCase()) {
+      await auth.setColor(db, user.id, color);
+    }
+  });
+
+  revalidatePath(`/g/${slug}`);
+  revalidatePath(`/g/${slug}/members`);
+  redirect(withMsg(back, "m", "Tu perfil en el club ha sido actualizado."));
+}
+
 // ---------- álbum ----------
 export async function chooseAlbumAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);

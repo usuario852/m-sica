@@ -3,11 +3,14 @@ import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { currentInvite, listMembers, pendingRequests } from "@/lib/domain/groups";
+import { getGroupMemberStatsAndBadges } from "@/lib/domain/badges";
+import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
-import { personVars } from "@/lib/people";
+import { inkOn, personVars } from "@/lib/people";
 import ShareInvite from "@/components/ShareInvite";
-import { decideJoinAction, deleteGroupAction, issueResetAction, leaveGroupAction, moveMemberAction, resetGroupHistoryAction, rotateInviteAction, setCyclePickerAction, transferOwnerAction } from "@/app/actions";
+import ProfileCustomizer from "@/components/ProfileCustomizer";
+import { decideJoinAction, deleteGroupAction, issueResetAction, leaveGroupAction, moveMemberAction, resetGroupHistoryAction, rotateInviteAction, setCyclePickerAction, transferOwnerAction, updateMemberProfileAction } from "@/app/actions";
 
 export const metadata = { title: "Grupo" };
 
@@ -17,6 +20,8 @@ export default async function Members({ params, searchParams }: { params: Promis
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
   const members = await listMembers(db, ctx.groupId);
+  const statsMap = await getGroupMemberStatsAndBadges(db, ctx.groupId);
+  const takenMap = Object.fromEntries(await takenColors(db, user.id));
   const owner = ctx.role === "owner";
   const pending = owner ? await pendingRequests(db, user.id, ctx.groupId) : [];
   const invite = owner ? await currentInvite(db, user.id, ctx.groupId) : null;
@@ -69,19 +74,100 @@ export default async function Members({ params, searchParams }: { params: Promis
             </form>
           </section>
         )}
-        {lastC && <p className="bands-head"><span>Turnos</span><span>Notas a {lastC.title}</span></p>}
+
+        <details className="panel" style={{ padding: "12px 16px", borderRadius: 14, cursor: "pointer", background: "rgba(255,255,255,0.03)" }}>
+          <summary style={{ fontWeight: 700, fontSize: "0.95rem" }}>💡 ¿Cómo funciona el orden y las medallas?</summary>
+          <div className="stack-s small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
+            <p>1. <strong>Rotación continua:</strong> Cuando se revela el disco de la semana, el turno pasa automáticamente al siguiente integrante.</p>
+            <p>2. <strong>Medallas del club:</strong> Se recalculan en vivo con cada revelación (🎯 Francotirador, 🌶️ Exigente, 💖 Corazón Dulce, 👑 Selector Estrella).</p>
+            <p>3. <strong>Personalización:</strong> Puedes cambiar tu nombre o tu color en cualquier momento tocando en «Personalizar mi perfil».</p>
+          </div>
+        </details>
+
+        {lastC && <p className="bands-head"><span>Integrantes y Turnos</span><span>Notas a {lastC.title}</span></p>}
         <ol className="bands" aria-label="Orden de turnos" style={{ listStyle: "none", padding: 0 }}>
           {rotation.map((m, k) => {
             const i = members.findIndex((x) => x.user_id === m.user_id);
+            const st = statsMap.get(m.user_id);
+            const isMe = m.user_id === user.id;
             return (
-              <li key={m.user_id} className="band" style={personVars(m.avatar_color)}>
-                <div style={{ minWidth: 0 }}>
-                  <p className="band-name">{m.user_id === user.id ? `Tú, ${m.display_name}` : m.display_name}</p>
-                  <p className="band-sub">{turnText(k)}{m.role === "owner" && <span className="band-chip">líder</span>}</p>
+              <li key={m.user_id} className="band" style={{ ...personVars(m.avatar_color), display: "flex", alignItems: "flex-start", gap: 14 }}>
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: "50%",
+                    background: m.avatar_color,
+                    color: inkOn(m.avatar_color),
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: "1.2rem",
+                    flexShrink: 0,
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.25)",
+                    marginTop: 2,
+                  }}
+                  aria-hidden="true"
+                >
+                  {m.display_name.charAt(0).toUpperCase()}
+                </div>
+                <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                  <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <p className="band-name" style={{ margin: 0 }}>{isMe ? `Tú, ${m.display_name}` : m.display_name}</p>
+                    <span className="band-chip" style={{ background: k === 0 ? "rgba(23, 168, 100, 0.2)" : undefined, color: k === 0 ? "#17a864" : undefined }}>
+                      {turnText(k)}
+                    </span>
+                    {m.role === "owner" && <span className="band-chip">líder</span>}
+                  </div>
+
+                  <p className="band-sub" style={{ marginTop: 2, fontSize: "0.82rem" }}>
+                    {st && st.reviewsCount > 0 ? (
+                      <>★ {st.avgGiven ?? "–"} media · {st.reviewsCount} {st.reviewsCount === 1 ? "reseña" : "reseñas"}{st.proposedCount > 0 ? ` · ${st.proposedCount} propuesto${st.proposedCount > 1 ? "s" : ""}` : ""}</>
+                    ) : (
+                      <>Listo para su primer disco ✨</>
+                    )}
+                  </p>
+
+                  {st && st.badges.length > 0 && (
+                    <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                      {st.badges.map((b) => (
+                        <span
+                          key={b.id}
+                          className="band-chip"
+                          title={b.desc}
+                          style={{
+                            cursor: "help",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            padding: "2px 8px",
+                            fontSize: "0.78rem",
+                            fontWeight: 700,
+                            borderRadius: 12,
+                            background: "rgba(255,255,255,0.12)",
+                          }}
+                        >
+                          <span aria-hidden="true">{b.emoji}</span> {b.title}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {isMe && (
+                    <ProfileCustomizer
+                      slug={slug}
+                      currentName={user.displayName}
+                      currentColor={user.avatarColor}
+                      takenColors={takenMap}
+                      action={updateMemberProfileAction.bind(null, slug)}
+                    />
+                  )}
+
                   {owner && (
-                    <details className="member-actions" style={{ marginTop: 6 }}>
-                      <summary style={{ color: "inherit" }}>Opciones</summary>
-                      <div className="row" style={{ paddingBottom: 8 }}>
+                    <details className="member-actions" style={{ marginTop: 8 }}>
+                      <summary style={{ color: "inherit", fontSize: "0.82rem" }}>Opciones del líder</summary>
+                      <div className="row" style={{ paddingBottom: 8, gap: 6, flexWrap: "wrap" }}>
                         {cyc && m.user_id !== cyc.picker_id && (
                           <form action={setCyclePickerAction.bind(null, slug, cyc.id)}>
                             <input type="hidden" name="pickerId" value={m.user_id} />
@@ -105,6 +191,24 @@ export default async function Members({ params, searchParams }: { params: Promis
             );
           })}
         </ol>
+
+        <Link
+          className="ficha-link"
+          href={`/g/${slug}/ai?tab=play`}
+          style={{
+            marginTop: 6,
+            background: "linear-gradient(135deg, rgba(58, 91, 255, 0.12), rgba(242, 84, 45, 0.12))",
+            borderColor: "rgba(255,255,255,0.14)",
+          }}
+        >
+          <span style={{ fontSize: "1.4rem" }} aria-hidden="true">🎮</span>
+          <span>
+            <strong>Juegos de la Tribu</strong>
+            <span className="small" style={{ display: "block" }}>
+              ¿Quién escribió esto?, Adivina la nota, Trivia del disco y Premios del mes
+            </span>
+          </span>
+        </Link>
 
 
         {owner && (
