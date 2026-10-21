@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PEOPLE_PALETTE, inkOn } from "@/lib/people";
 import { buzz, sfx } from "@/lib/sfx";
+import PendingButton from "@/components/PendingButton";
 
 interface ProfileCustomizerProps {
   slug: string;
@@ -22,6 +23,15 @@ export default function ProfileCustomizer({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(currentName);
   const [selectedColor, setSelectedColor] = useState(currentColor.toLowerCase());
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const activePal =
     PEOPLE_PALETTE.find((x) => x.c.toLowerCase() === selectedColor) ?? {
@@ -254,9 +264,9 @@ export default function ProfileCustomizer({
                 <button type="button" className="btn ghost small" onClick={handleClose}>
                   Cancelar
                 </button>
-                <button
-                  type="submit"
+                <PendingButton
                   className="btn small"
+                  pendingText="Guardando..."
                   style={{
                     background: activePal.c,
                     color: activePal.on,
@@ -264,7 +274,7 @@ export default function ProfileCustomizer({
                   }}
                 >
                   Guardar cambios
-                </button>
+                </PendingButton>
               </div>
             </form>
           </div>
