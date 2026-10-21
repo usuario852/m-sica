@@ -8,6 +8,7 @@ import TopBar from "@/components/TopBar";
 import Disc from "@/components/Disc";
 import ArchivePodium from "@/components/ArchivePodium";
 import { personVars, inkOn } from "@/lib/people";
+import { Cover } from "@/components/ui";
 
 export const metadata = { title: "Archivo" };
 
@@ -254,7 +255,9 @@ export default async function Archive({ params, searchParams }: { params: Promis
                 <section key={k} className="stack" aria-labelledby={`m-${k}`}>
                   <h2 id={`m-${k}`} style={{ fontSize: "1.6rem", letterSpacing: "-0.035em" }}>{monthName(k)}</h2>
                   <Link href={`/g/${slug}/archive/${top.cycleId}`} className="month-top" style={{ ["--pc" as string]: top.pickerColor, ["--pon" as string]: inkOn(top.pickerColor) }}>
-                    {top.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={top.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: top.pickerColor }} />}
+                    <div style={{ width: "100%", aspectRatio: "1/1", borderRadius: 20, overflow: "hidden" }}>
+                      <Cover url={top.coverUrl} title={top.title} />
+                    </div>
                     <span className="month-top-info">
                       <span className="pill" style={{ background: "var(--pc)", color: "var(--pon)" }}>Álbum del mes</span>
                       <strong style={{ fontSize: "1.4rem", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{top.title}</strong>
@@ -268,7 +271,9 @@ export default async function Archive({ params, searchParams }: { params: Promis
                         <li key={i.cycleId}>
                           <Link href={`/g/${slug}/archive/${i.cycleId}`} className="month-row">
                             <span className="small" style={{ width: 22, fontWeight: 700 }}>{n + 2}</span>
-                            {i.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={i.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: i.pickerColor, width: 52, height: 52, borderRadius: 12 }} />}
+                            <div style={{ width: 52, height: 52, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
+                              <Cover url={i.coverUrl} title={i.title} />
+                            </div>
                             <span className="grow" style={{ minWidth: 0 }}><strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.title}</strong><span className="small">Lo trajo {i.pickerName}</span></span>
                             {i.mean !== null && <span className="tab-inline" style={{ background: i.pickerColor, color: inkOn(i.pickerColor) }}>{i.mean.toFixed(1)}</span>}
                           </Link>
