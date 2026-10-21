@@ -174,8 +174,9 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
               <input type="hidden" name="ytmConfirmed" value={detail.links?.ytm ? "on" : ""} />
               {detail.links?.spotify && <><input type="hidden" name="altLabel1" value="Spotify" /><input type="hidden" name="altUrl1" value={detail.links.spotify} /></>}
               {detail.links?.apple && <><input type="hidden" name="altLabel2" value="Apple Music" /><input type="hidden" name="altUrl2" value={detail.links.apple} /></>}
-              <label htmlFor="ctx" style={{ margin: 0 }}>¿Por qué lo traes? (opcional)</label>
-              <textarea id="ctx" name="context" maxLength={600} placeholder="Una línea para el grupo" style={{ minHeight: 70 }} value={why} onChange={(e) => setWhy(e.target.value)} />
+              <label htmlFor="ctx" style={{ margin: 0, fontWeight: 700 }}>¿Por qué lo traes? (opcional)</label>
+              <textarea id="ctx" name="context" maxLength={600} placeholder="Cuéntales qué tiene de especial este disco..." style={{ minHeight: 70 }} value={why} onChange={(e) => setWhy(e.target.value)} />
+              <p className="hint" style={{ marginTop: -2, fontSize: "0.78rem" }}>Aparecerá destacada en el inicio del grupo con tu color durante toda la semana.</p>
               <details className="panel flat stack-s" style={{ margin: "4px 0", background: "rgba(255,255,255,0.04)", borderRadius: 12 }}>
                 <summary style={{ fontSize: "0.88rem", fontWeight: 700, cursor: "pointer" }}>
                   📅 ¿Cuándo vencerá? (Por defecto: sábado 10:00 p. m.)

@@ -51,6 +51,28 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
         <Flash e={q.e ?? mbError ?? undefined} />
         <AlbumSearch slug={slug} action={choose} />
 
+        <div
+          className="panel flat"
+          style={{
+            padding: "14px 18px",
+            borderRadius: 14,
+            background: "rgba(255, 255, 255, 0.04)",
+            border: "1px solid rgba(255, 255, 255, 0.08)",
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 12,
+            marginTop: 4,
+          }}
+        >
+          <span style={{ fontSize: "1.4rem", lineHeight: 1 }} aria-hidden="true">💡</span>
+          <div className="stack-s" style={{ gap: 4 }}>
+            <strong style={{ fontSize: "0.92rem" }}>Consejo para tu elección</strong>
+            <p className="small muted" style={{ margin: 0, lineHeight: 1.45 }}>
+              No necesitas traer un clásico indiscutible: lo más divertido del Club es traer discos que te apasionen, joyas ocultas que el grupo no conozca o ese álbum especial que quieres que escuchen completo de principio a fin.
+            </p>
+          </div>
+        </div>
+
         <details className="filters-box" open={Boolean(picked || q.manual)} style={{ marginTop: 12 }}>
           <summary>Escribirlo a mano</summary>
         <form action={choose} className="stack" aria-label="Datos del álbum a mano" style={{ marginTop: 8 }}>
