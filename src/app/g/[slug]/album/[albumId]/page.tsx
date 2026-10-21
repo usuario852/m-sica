@@ -67,6 +67,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const kicker = ["La ficha", ...(a.genres ?? []).slice(0, 1)].join(" · ");
   let n = 0;
   const num = () => String(++n).padStart(2, "0");
+  const storyWords = story
+    ? [story.entradilla, story.queEs, story.comoSeCreo, story.contexto, story.influencia, story.recepcion].filter(Boolean).join(" ").split(/\s+/).filter(Boolean).length
+    : 0;
+  const readMin = Math.max(1, Math.ceil(storyWords / 160));
+
   return (
     <div className="ground ground-page grain" style={screenVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(a.palette, pk?.avatar_color ?? "#3A5BFF")} />
@@ -207,8 +212,15 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         )}
 
         <header className="mag-headline rise d1">
-          <p className="mag-kicker">{kicker}</p>
-          <h1 className="mag-title">{story?.titular && story.titular !== a.title ? story.titular : a.title}</h1>
+          <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <p className="mag-kicker" style={{ margin: 0 }}>{kicker}</p>
+            {story && storyWords > 0 && (
+              <span className="small muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.06)", padding: "2px 8px", borderRadius: 12, fontSize: "0.78rem" }}>
+                ⏱️ ~{readMin} min de lectura
+              </span>
+            )}
+          </div>
+          <h1 className="mag-title" style={{ marginTop: 6 }}>{story?.titular && story.titular !== a.title ? story.titular : a.title}</h1>
           {story?.entradilla && <p className="mag-dek">{story.entradilla}</p>}
         </header>
 

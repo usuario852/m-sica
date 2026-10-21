@@ -753,7 +753,7 @@ a.sleeve:active { transform: scale(0.98); }
 .lp-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.92rem; font-weight: 600; }
 .lp-title { font-size: 1.7rem; line-height: 0.95; letter-spacing: -0.045em; font-weight: 850; text-wrap: balance; overflow-wrap: anywhere; }
 .ftabs { display: grid; gap: 16px; }
-.ftabs-bar { position: sticky; top: calc(env(safe-area-inset-top) + 60px); z-index: 20; display: grid; grid-template-columns: 1fr 1fr; height: 48px; padding: 4px; border-radius: 24px; background: color-mix(in srgb, var(--fg) 12%, var(--p, var(--bg))); box-shadow: 0 8px 20px rgb(0 0 0 / 0.12); }
+.ftabs-bar { position: sticky; top: calc(env(safe-area-inset-top) + 60px); z-index: 20; display: grid; grid-template-columns: 1fr 1fr; height: 48px; padding: 4px; border-radius: 24px; background: color-mix(in srgb, var(--fg) 14%, var(--p, var(--bg))); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
 .ftabs-ind { position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: 40px; border-radius: 20px; background: var(--fg); transition: transform 380ms cubic-bezier(.3,1.3,.5,1); }
 .ftabs-ind.r { transform: translateX(100%); }
 .ftabs-bar button { position: relative; z-index: 1; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.95rem; color: var(--fg); cursor: pointer; transition: color 200ms; min-height: 40px; }

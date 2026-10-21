@@ -46,6 +46,15 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const da = members.find((m) => m.user_id === q.a)?.user_id ?? members[0]?.user_id;
   const dbb = members.find((m) => m.user_id === q.b && m.user_id !== da)?.user_id ?? members.find((m) => m.user_id !== da)?.user_id;
   const du = tab === "play" && da && dbb ? duel(rows, da, dbb) : null;
+  let randA = da;
+  let randB = dbb;
+  if (members.length >= 2) {
+    const idxA = Math.floor(Math.random() * members.length);
+    let idxB = Math.floor(Math.random() * (members.length - 1));
+    if (idxB >= idxA) idxB++;
+    randA = members[idxA].user_id;
+    randB = members[idxB].user_id;
+  }
   const who = tab === "play" ? whoWrote(rows, 6) : [];
   const triviaAlbum = tab === "play" ? (await db.query<any>(`SELECT a.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 ORDER BY c.ordinal DESC LIMIT 1`, [ctx.groupId]))[0] : null;
   const trivia = triviaAlbum ? await getTrivia(db, triviaAlbum.id) : null;
@@ -100,7 +109,18 @@ export default async function AiPage({ params, searchParams }: { params: Promise
             </section>
 
             <section className="stack" aria-labelledby="g-du">
-              <h2 id="g-du" className="section-h">Duelo de gustos</h2>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
+                <h2 id="g-du" className="section-h" style={{ margin: 0 }}>Duelo de gustos</h2>
+                {members.length >= 2 && (
+                  <Link
+                    href={`?tab=play&a=${randA}&b=${randB}`}
+                    className="btn ghost small"
+                    style={{ fontSize: "0.82rem", padding: "4px 10px", display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    🎲 Duelo sorpresa
+                  </Link>
+                )}
+              </div>
               {members.length >= 2 && (
                 <form method="get" className="row" style={{ alignItems: "end" }}>
                   <input type="hidden" name="tab" value="play" />
