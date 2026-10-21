@@ -51,6 +51,35 @@ export default function ScorePicker({ initial, color = "#3A5BFF" }: { initial: n
         </div>
         <span className="rp-needle" />
       </div>
+      <div className="row" style={{ gap: 6, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
+        {[
+          { v: 3, label: "👎 3", tip: "Mala" },
+          { v: 5, label: "😐 5", tip: "Regular" },
+          { v: 7, label: "👍 7", tip: "Buena" },
+          { v: 8.5, label: "🔥 8.5", tip: "Excelente" },
+          { v: 10, label: "⭐ 10", tip: "Joya" },
+        ].map((p) => (
+          <button
+            key={p.v}
+            type="button"
+            className="btn ghost small"
+            onClick={() => set(p.v)}
+            style={{
+              padding: "4px 10px",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              borderRadius: 16,
+              background: n === p.v ? "var(--fg)" : "color-mix(in srgb, var(--fg) 8%, transparent)",
+              color: n === p.v ? "var(--p, var(--bg))" : "var(--fg)",
+              borderColor: n === p.v ? "var(--fg)" : "color-mix(in srgb, var(--fg) 15%, transparent)",
+              transition: "transform 140ms ease, background 160ms",
+              transform: n === p.v ? "scale(1.06)" : "scale(1)",
+            }}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
       <label className="sr" htmlFor="rating-range">Nota del 1 al 10</label>
       <input id="rating-range" className="sr" type="range" min={1} max={10} step={0.5} value={n ?? 5.5} onChange={(e) => set(Number(e.target.value))} />
     </fieldset>

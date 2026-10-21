@@ -82,6 +82,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
     }
   }
   const topFav = [...favCounts.entries()].filter(([, names]) => names.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
+  const { getPredictionResults } = await import("@/lib/domain/predictions");
+  const predictionRes = await getPredictionResults(db, cycleId, payload.stats.mean);
   return (
     <div className="ground ground-page grain" style={screenVars(payload.album.palette, pk?.color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(payload.album.palette, pk?.color ?? "#3A5BFF")} />
@@ -168,6 +170,15 @@ export default async function Detail({ params, searchParams }: { params: Promise
                   <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
                     Casi unánimes: todos puntuaron dentro de un margen estrecho de {fmt(spread)} puntos.
                   </p>
+                </div>
+              )}
+              {predictionRes.winner && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🏆 Oído de Oro (Pronóstico)</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    <strong>{predictionRes.winner.name}</strong> predijo <b>{fmt(predictionRes.winner.guess)}</b> (media real: <b>{fmt(payload.stats.mean)}</b>).
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Margen de apenas {fmt(predictionRes.winner.diff)} puntos.</p>
                 </div>
               )}
             </div>

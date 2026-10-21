@@ -46,7 +46,7 @@ export default async function Review({ params, searchParams }: { params: Promise
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
           <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
-          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
+          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} cycleId={cycle.id} />
           <p style={{ fontWeight: 500 }}>
             Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} o cuando entreguen todos). Antes de eso solo se ve que ya entregaste.
             {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}

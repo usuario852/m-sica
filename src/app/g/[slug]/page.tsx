@@ -23,7 +23,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { aiEnabled } from "@/lib/ai/budget";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
-import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
+import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction, predictAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
 export const maxDuration = 90;
@@ -103,6 +103,21 @@ export default async function Home({ params, searchParams }: { params: Promise<{
     totalMs > 60000 ? { k: "Dura", v: `${Math.round(totalMs / 60000)} min` } : trackCount ? { k: "Temas", v: String(trackCount) } : null,
   ].filter(Boolean) as { k: string; v: string }[]) : [];
 
+  // Pronósticos / Quiniela de la semana
+  let myBet: number | null = null;
+  let betsCount = 0;
+  if (listening) {
+    try {
+      const { getPredictions } = await import("@/lib/domain/predictions");
+      const bets = await getPredictions(db, cycle.id);
+      betsCount = bets.length;
+      const b = bets.find((x) => x.userId === user.id);
+      if (b) myBet = b.guess;
+    } catch {
+      // app_kv prediction query safe fallback
+    }
+  }
+
   return (
     <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
       <ScreenTint color={screenColor(album?.palette, picker.avatar_color)} />
@@ -169,8 +184,16 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             {progress && (
               <div className="dots4" role="list" aria-label="Quién entregó">
                 {who.map((w, i) => (
-                  <span key={i} role="listitem" className={w.done ? "ok" : ""} style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined} title={w.name}>
-                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}<span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
+                  <span
+                    key={i}
+                    role="listitem"
+                    className={w.done ? "ok" : ""}
+                    style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined}
+                    title={`${w.name}: ${w.done ? "✓ Ya entregó su reseña" : "⏳ Falta entregar"}`}
+                  >
+                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}
+                    {w.done && <span className="dots4-check" aria-hidden="true">✓</span>}
+                    <span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
                   </span>
                 ))}
               </div>
@@ -239,6 +262,52 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 </Link>
               </div>
             )
+          )}
+
+          {listening && (
+            <div
+              className="card rise d4"
+              style={{
+                padding: "12px 16px",
+                borderRadius: 16,
+                background: "rgba(255, 255, 255, 0.04)",
+                border: "1px solid rgb(255 255 255 / 0.12)",
+                marginTop: 10,
+              }}
+            >
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                <strong style={{ fontSize: "0.92rem", display: "flex", alignItems: "center", gap: 6 }}>
+                  🎲 La Quiniela del Club
+                </strong>
+                <span className="small muted">
+                  {betsCount > 0 ? `${betsCount} ${betsCount === 1 ? "pronóstico" : "pronósticos"}` : "Sin apuestas aún"}
+                </span>
+              </div>
+              {myBet !== null ? (
+                <p className="small" style={{ margin: "6px 0 0" }}>
+                  Tu pronóstico secreto: <strong style={{ color: "var(--fg)" }}>{myBet.toFixed(1)}</strong>. El sábado veremos si te llevas el <strong>Oído de Oro</strong>.
+                </p>
+              ) : (
+                <form action={predictAction.bind(null, slug, cycle.id)} className="row" style={{ gap: 8, marginTop: 8, alignItems: "center" }}>
+                  <p className="small muted" style={{ margin: 0, flex: "1 1 180px" }}>
+                    ¿Qué nota promedio crees que sacará este disco?
+                  </p>
+                  <input
+                    name="guess"
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    max="10"
+                    placeholder="ej. 7.8"
+                    required
+                    style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
+                  />
+                  <button className="btn ghost small" type="submit" style={{ padding: "5px 12px" }}>
+                    Apostar
+                  </button>
+                </form>
+              )}
+            </div>
           )}
 
           <StreamingDock

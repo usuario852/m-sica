@@ -271,6 +271,17 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   redirect(withMsg(back, "m", intent === "submit" ? "Reseña enviada. Puedes editarla hasta la revelación." : "Borrador guardado."));
 }
 
+export async function autoSaveDraftAction(slug: string, cycleId: string, body: string, quote?: string) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  await reviews.setListened(db, user.id, cycleId, true);
+  await reviews.saveDraft(db, user.id, cycleId, {
+    body,
+    quote: quote ? quote.trim() : null,
+  });
+  return { ok: true, savedAt: new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) };
+}
+
 export async function addReevaluationAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}/archive/${cycleId}`;
@@ -332,6 +343,17 @@ export async function toggleReactionOptimisticAction(slug: string, cycleId: stri
   await reveal.toggleReaction(await getDb(), user.id, cycleId, reviewUserId, emoji);
   revalidatePath(`/g/${slug}/archive/${cycleId}`);
   return { ok: true };
+}
+
+export async function predictAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const guess = Number(s(f, "guess"));
+  if (Number.isFinite(guess) && guess >= 1 && guess <= 10) {
+    const { savePrediction } = await import("@/lib/domain/predictions");
+    await savePrediction(await getDb(), user.id, cycleId, guess);
+  }
+  revalidatePath(`/g/${slug}`);
+  redirect(`/g/${slug}`);
 }
 
 export async function dismissNotificationsAction(slug: string) {

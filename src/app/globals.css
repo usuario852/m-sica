@@ -726,9 +726,11 @@ a.sleeve:active { transform: scale(0.98); }
 .home-clock { margin-top: 18px; display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
 .home-count { display: block; font-size: 2.1rem; letter-spacing: -0.05em; line-height: 1; font-weight: 850; margin-top: 2px; }
 .home-count .count { font-size: inherit; }
-.dots4 { display: flex; gap: 5px; }
-.dots4 > span { width: 34px; height: 34px; border-radius: 50%; border: 2px dashed var(--fg); display: grid; place-items: center; font-size: 0.72rem; font-weight: 850; }
-.dots4 > span.ok { border: 2px solid var(--fg); background: var(--wc); color: var(--won); }
+.dots4 { display: flex; gap: 8px; align-items: center; }
+.dots4 > span { position: relative; width: 38px; height: 38px; border-radius: 50%; border: 2px dashed color-mix(in srgb, var(--fg) 40%, transparent); display: grid; place-items: center; font-size: 0.8rem; font-weight: 850; transition: transform 180ms cubic-bezier(.25,1,.5,1), box-shadow 180ms; cursor: default; }
+.dots4 > span:hover { transform: translateY(-2px) scale(1.1); box-shadow: 0 6px 14px rgb(0 0 0 / 0.25); }
+.dots4 > span.ok { border: 2px solid var(--fg); background: var(--wc); color: var(--won); box-shadow: 0 4px 12px color-mix(in srgb, var(--wc) 40%, transparent); }
+.dots4-check { position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: #10b981; color: #fff; border: 1.5px solid var(--bg); display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 900; }
 
 /* ================= barra de vidrio líquido ================= */
 .bottomnav.liquid { left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom)); height: 62px; border-radius: 31px; padding: 0 7px; touch-action: pan-y; user-select: none; -webkit-user-select: none;

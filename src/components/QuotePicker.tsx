@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
+import { autoSaveDraftAction } from "@/app/actions";
 
 /** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por Oído. */
-export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defaultBody: string; defaultQuote: string; slug?: string }) {
+export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }: { defaultBody: string; defaultQuote: string; slug?: string; cycleId?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState(defaultBody);
   const [quote, setQuote] = useState(defaultQuote);
@@ -13,6 +14,26 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [err, setErr] = useState("");
   const [quoteErr, setQuoteErr] = useState("");
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const saveTimer = useRef<NodeJS.Timeout | null>(null);
+
+  const handleBodyChange = (newBody: string) => {
+    setBody(newBody);
+    if (!slug || !cycleId) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setSaveStatus("Escribiendo...");
+    saveTimer.current = setTimeout(async () => {
+      try {
+        setSaveStatus("Guardando borrador...");
+        const res = await autoSaveDraftAction(slug, cycleId, newBody, quote);
+        if (res?.ok) {
+          setSaveStatus(`✓ Guardado a las ${res.savedAt}`);
+        }
+      } catch {
+        setSaveStatus(null);
+      }
+    }, 1600);
+  };
 
   async function polish() {
     if (!slug) return;
@@ -56,8 +77,15 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
   return (
     <div className="stack">
       <div>
-        <label htmlFor="body" style={{ fontSize: "1.1rem", fontWeight: 700 }}>Reseña</label>
-        <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => setBody(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
+          <label htmlFor="body" style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>Reseña</label>
+          {saveStatus && (
+            <span className="small muted" style={{ fontSize: "0.78rem", color: saveStatus.startsWith("✓") ? "#10b981" : "inherit" }}>
+              {saveStatus}
+            </span>
+          )}
+        </div>
+        <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => handleBodyChange(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
         <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
           <p className="hint num" style={{ margin: 0 }}>{body.trim() ? body.trim().split(/\s+/).length : 0} palabras</p>
           {slug && <button type="button" className="btn ghost small" onClick={polish} disabled={busy || body.trim().length < 15} aria-busy={busy}>{busy ? "Ordenando…" : "Ordenar mis ideas con Oído"}</button>}
