@@ -5,11 +5,49 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
 
 const ITEMS = [
-  { href: "", label: "Inicio" },
-  { href: "/archive", label: "Archivo" },
-  { href: "/ai", label: "Oído" },
-  { href: "/members", label: "Grupo" },
+  { href: "", label: "Inicio", icon: "disc" },
+  { href: "/archive", label: "Archivo", icon: "archive" },
+  { href: "/ai", label: "Oído", icon: "sparkles" },
+  { href: "/members", label: "Grupo", icon: "users" },
 ];
+
+function NavIcon({ type, size = 18 }: { type: string; size?: number }) {
+  if (type === "disc") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    );
+  }
+  if (type === "archive") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M9 21V9" />
+      </svg>
+    );
+  }
+  if (type === "sparkles") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l1.912 5.886a2 2 0 001.202 1.202L21 12l-5.886 1.912a2 2 0 00-1.202 1.202L12 21l-1.912-5.886a2 2 0 00-1.202-1.202L3 12l5.886-1.912a2 2 0 001.202-1.202L12 3z" />
+      </svg>
+    );
+  }
+  if (type === "users") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  return null;
+}
 
 /**
  * Barra de navegación flotante de vidrio líquido.
@@ -20,15 +58,28 @@ export default function LiquidNav({ slug }: { slug: string }) {
   const path = usePathname();
   const router = useRouter();
   const base = `/g/${slug}`;
-  const activeIdx = ITEMS.findIndex((it) =>
-    it.href === ""
-      ? path === base ||
+
+  // Coincidencia precisa que cubre todas las subpáginas y herramientas
+  const activeIdx = ITEMS.findIndex((it) => {
+    if (it.href === "") {
+      return (
+        path === base ||
         path.startsWith(`${base}/review`) ||
         path.startsWith(`${base}/pick`) ||
         path.startsWith(`${base}/album`) ||
         path.startsWith(`${base}/reveal`)
-      : path.startsWith(base + it.href)
-  );
+      );
+    }
+    if (it.href === "/members") {
+      return (
+        path.startsWith(`${base}/members`) ||
+        path.startsWith(`${base}/stats`) ||
+        path.startsWith(`${base}/export`) ||
+        path.startsWith(`${base}/import`)
+      );
+    }
+    return path.startsWith(base + it.href);
+  });
 
   const navRef = useRef<HTMLElement>(null);
   const lensRef = useRef<HTMLSpanElement>(null);
@@ -206,7 +257,7 @@ export default function LiquidNav({ slug }: { slug: string }) {
     <nav
       ref={navRef}
       className={`bottomnav liquid ${isSliding ? "sliding" : ""}`}
-      aria-label="Principal"
+      aria-label="Navegación principal del club"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={() => endGesture(false)}
@@ -227,6 +278,13 @@ export default function LiquidNav({ slug }: { slug: string }) {
           }}
           href={base + it.href}
           aria-current={i === currentIdx ? "page" : undefined}
+          title={it.label}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
           onClick={() => {
             setOptimisticIdx(i);
             setHoveredIdx(i);
@@ -235,6 +293,7 @@ export default function LiquidNav({ slug }: { slug: string }) {
             buzz(6);
           }}
         >
+          <NavIcon type={it.icon} size={17} />
           <span>{it.label}</span>
         </Link>
       ))}
