@@ -67,6 +67,7 @@ export default function HomeVinylPlayer({
       audioRef.current.onended = () => {
         setIsPlaying(false);
         setProgressPct(0);
+        buzz(4);
       };
       audioRef.current.onerror = () => {
         setIsPlaying(false);

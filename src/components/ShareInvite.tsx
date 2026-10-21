@@ -22,6 +22,8 @@ export default function ShareInvite({ code, groupName }: { code: string; groupNa
     try {
       await navigator.clipboard.writeText(getFullText());
       setCopied("all");
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(null), 3000);
     } catch {
       setCopied(null);
@@ -34,6 +36,8 @@ export default function ShareInvite({ code, groupName }: { code: string; groupNa
     try {
       await navigator.clipboard.writeText(code);
       setCopied("code");
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(null), 3000);
     } catch {
       setCopied(null);

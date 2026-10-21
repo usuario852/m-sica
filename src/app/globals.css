@@ -414,6 +414,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
   .bands { margin: 0; border-radius: 24px; overflow: hidden; }
 }
 .panel .count { display: block; font-size: clamp(2.5rem, 12vw, 3rem); letter-spacing: -0.04em; line-height: 1.05; margin-top: 2px; font-variant-numeric: normal; }
+.count.count-urgent { color: #ffbe0b; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; animation: pulseSubtle 1.6s ease-in-out infinite; }
+.count.count-ended { color: var(--ok, #16a34a); font-weight: 800; letter-spacing: -0.02em; }
+@keyframes pulseSubtle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.84; transform: scale(1.02); } }
 .range { width: 100%; margin-top: 10px; accent-color: var(--fg); height: 44px; }
 .ground .actions-bar { border-top: 2px solid var(--fg); }
 .ground .flash { background: var(--fg); color: var(--p); border-color: var(--fg); }
