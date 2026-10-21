@@ -14,7 +14,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
           {q.next && <input type="hidden" name="next" value={q.next} />}
           <div>
             <label htmlFor="username">Usuario</label>
-            <input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" required />
+            <input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" autoFocus required />
           </div>
           <div>
             <label htmlFor="password">Contraseña</label>
@@ -22,9 +22,10 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
           </div>
           <button className="btn big" type="submit">Entrar</button>
         </form>
-        <p className="small muted">
-          <Link className="link-more" href="/register">Crear cuenta</Link><br /><Link className="link-more" href="/reset">Olvidé mi contraseña</Link>
-        </p>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 8, flexWrap: "wrap", gap: 10 }}>
+          <Link className="link-more" href="/register">Crear cuenta nueva</Link>
+          <Link className="small muted" href="/reset">Olvidé mi contraseña</Link>
+        </div>
     </AuthShell>
   );
 }

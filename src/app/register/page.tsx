@@ -13,7 +13,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
         <form action={registerAction} className="stack">
           <div>
             <label htmlFor="displayName">Nombre visible</label>
-            <input id="displayName" name="displayName" type="text" maxLength={40} required autoComplete="nickname" />
+            <input id="displayName" name="displayName" type="text" maxLength={40} autoFocus required autoComplete="nickname" />
           </div>
           <div>
             <label htmlFor="username">Usuario</label>
