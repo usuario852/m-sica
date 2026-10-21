@@ -44,7 +44,19 @@ export default function ScorePicker({ initial, color = "#3A5BFF" }: { initial: n
     const v = VALUES[best];
     if (v !== lastRead.current) { lastRead.current = v; setN(v); sfx.click(); buzz(4); }
   };
-  const set = (v: number) => { const c = Math.min(10, Math.max(1, Math.round(v * 2) / 2)); lastRead.current = c; setN(c); scrollTo(c, true); };
+  const set = (v: number) => {
+    const c = Math.min(10, Math.max(1, Math.round(v * 2) / 2));
+    lastRead.current = c;
+    setN(c);
+    scrollTo(c, true);
+    if (c === 10) {
+      sfx.celebrate();
+      buzz(14);
+    } else {
+      sfx.click();
+      buzz(8);
+    }
+  };
 
   return (
     <fieldset className="ruler-pick" style={{ border: 0, padding: 0, margin: 0, ["--me" as string]: color }}>

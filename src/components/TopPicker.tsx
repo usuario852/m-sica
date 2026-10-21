@@ -17,9 +17,24 @@ export default function TopPicker({ tracks, initial }: { tracks: string[]; initi
   }
   const [topIndices, setTopIndices] = useState<number[]>(initialIndices);
   const toggle = (idx: number) => {
-    sfx.click();
-    buzz(6);
-    setTopIndices((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : cur.length >= size ? cur : [...cur, idx]));
+    setTopIndices((cur) => {
+      const isRemoving = cur.includes(idx);
+      if (isRemoving) {
+        sfx.click();
+        buzz(6);
+        return cur.filter((x) => x !== idx);
+      }
+      if (cur.length >= size) return cur;
+      const next = [...cur, idx];
+      if (next.length === size) {
+        sfx.celebrate();
+        buzz(14);
+      } else {
+        sfx.click();
+        buzz(8);
+      }
+      return next;
+    });
   };
   const move = (i: number, d: -1 | 1) => {
     sfx.kick();
