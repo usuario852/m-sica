@@ -2,6 +2,7 @@ import Link from "next/link";
 import { registerAction } from "../actions";
 import { Flash } from "@/components/ui";
 import AuthShell from "@/components/AuthShell";
+import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Crear cuenta" };
 
@@ -41,7 +42,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
           <input id="password" name="password" type="password" minLength={8} autoComplete="new-password" required />
           <p className="hint">Mínimo 8 caracteres.</p>
         </div>
-        <button className="btn big" type="submit">Crear cuenta</button>
+        <PendingButton className="btn big" pendingText="Creando cuenta...">Crear cuenta</PendingButton>
       </form>
       <p className="small muted">
         ¿Ya tienes cuenta?{" "}

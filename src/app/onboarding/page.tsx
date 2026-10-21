@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createGroupAction, joinGroupAction, logoutAction } from "../actions";
 import { Flash } from "@/components/ui";
+import PendingButton from "@/components/PendingButton";
+import ConfirmButton from "@/components/ConfirmButton";
 import { requireUser } from "@/lib/session";
 import { getDb } from "@/lib/db";
 import { myGroups } from "@/lib/domain/groups";
@@ -91,9 +93,9 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
             />
             <p className="hint">El propietario del grupo aprueba cada solicitud antes del ingreso.</p>
           </div>
-          <button className={q.code ? "btn big" : "btn ghost"} type="submit">
+          <PendingButton className={q.code ? "btn big" : "btn ghost"} pendingText="Enviando solicitud...">
             Pedir ingreso al grupo
-          </button>
+          </PendingButton>
         </form>
 
         <form action={createGroupAction} className="card stack" style={{ border: "1px solid rgba(255,255,255,0.12)", borderRadius: 16 }}>
@@ -107,10 +109,14 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
             <label htmlFor="name">Nombre del grupo</label>
             <input id="name" name="name" type="text" maxLength={60} placeholder="ej. Club del Disco Nocturno" required />
           </div>
-          <button className="btn" type="submit">Crear mi grupo</button>
+          <PendingButton className="btn" pendingText="Creando grupo...">Crear mi grupo</PendingButton>
         </form>
 
-        <form action={logoutAction} style={{ marginTop: 8 }}><button className="btn ghost small" type="submit">Cerrar sesión</button></form>
+        <form action={logoutAction} style={{ marginTop: 8 }}>
+          <ConfirmButton confirmMessage="¿Seguro que quieres cerrar sesión?" className="btn ghost small">
+            Cerrar sesión
+          </ConfirmButton>
+        </form>
       </div>
     </main>
   );

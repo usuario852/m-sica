@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loginAction } from "../actions";
 import { Flash } from "@/components/ui";
 import AuthShell from "@/components/AuthShell";
+import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Entrar" };
 
@@ -20,7 +21,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
             <label htmlFor="password">Contraseña</label>
             <input id="password" name="password" type="password" autoComplete="current-password" required />
           </div>
-          <button className="btn big" type="submit">Entrar</button>
+          <PendingButton className="btn big" pendingText="Iniciando sesión...">Entrar</PendingButton>
         </form>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 8, flexWrap: "wrap", gap: 10 }}>
           <Link className="link-more" href="/register">Crear cuenta nueva</Link>
