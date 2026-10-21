@@ -212,7 +212,16 @@ export default async function Members({ params, searchParams }: { params: Promis
                         <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><button className="btn small" disabled={i === 0}>Adelantar turno</button></form>
                         <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><button className="btn small" disabled={i === n - 1}>Atrasar turno</button></form>
                         {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><button className="btn small">Código para recuperar su cuenta</button></form>}
-                        {m.user_id !== user.id && <form action={transferOwnerAction.bind(null, slug, m.user_id)}><button className="btn small">Hacerlo propietario</button></form>}
+                        {m.user_id !== user.id && (
+                          <form action={transferOwnerAction.bind(null, slug, m.user_id)}>
+                            <ConfirmButton
+                              confirmMessage={`¿Estás seguro de transferir la propiedad del grupo a ${m.display_name}? Dejarás de ser el propietario.`}
+                              className="btn small"
+                            >
+                              Hacerlo propietario
+                            </ConfirmButton>
+                          </form>
+                        )}
                       </div>
                     </details>
                   )}
@@ -254,7 +263,14 @@ export default async function Members({ params, searchParams }: { params: Promis
             </div>
             <p className="code-big">{invite ?? "Sin código"}</p>
             {invite && <ShareInvite code={invite} groupName={ctx.name} />}
-            <form action={rotateInviteAction.bind(null, slug)}><button className="btn ghost small">Generar otro y anular este</button></form>
+            <form action={rotateInviteAction.bind(null, slug)}>
+              <ConfirmButton
+                confirmMessage="¿Quieres generar un nuevo código? El código anterior dejará de funcionar inmediatamente."
+                className="btn ghost small"
+              >
+                Generar otro y anular este
+              </ConfirmButton>
+            </form>
           </section>
         )}
 
