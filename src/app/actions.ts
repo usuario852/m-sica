@@ -34,12 +34,14 @@ async function guarded<T>(back: Back, fn: () => Promise<T>): Promise<T> {
 // ---------- cuenta ----------
 export async function registerAction(f: FormData) {
   const db = await getDb();
-  await guarded("/register", async () => {
+  const code = s(f, "code").trim();
+  const back = code ? `/register?code=${encodeURIComponent(code)}` : "/register";
+  await guarded(back, async () => {
     const id = await auth.register(db, { username: s(f, "username"), displayName: s(f, "displayName"), password: s(f, "password") });
     const sess = await auth.createSession(db, id);
     await setSessionCookie(sess.token, sess.expires);
   });
-  redirect("/onboarding");
+  redirect(code ? `/onboarding?code=${encodeURIComponent(code)}` : "/onboarding");
 }
 
 export async function loginAction(f: FormData) {

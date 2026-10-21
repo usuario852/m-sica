@@ -198,6 +198,55 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <p className="artist rise d2" style={{ marginTop: 10, fontSize: "1.15rem", fontWeight: 600 }}>
                 {isPicker ? "¿Qué les vas a hacer escuchar esta semana?" : "En cuanto lo proponga, aparece aquí y empieza la semana."}
               </p>
+              {isPicker ? (
+                <div className="rise d3" style={{ marginTop: 16 }}>
+                  <Link
+                    href={`/g/${slug}/pick`}
+                    className="btn big"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 10,
+                      background: "linear-gradient(135deg, var(--p, #3A5BFF) 0%, #6366f1 100%)",
+                      boxShadow: "0 8px 24px -4px rgba(58, 91, 255, 0.4)",
+                      padding: "14px 28px",
+                      fontSize: "1.1rem",
+                      fontWeight: 700,
+                      borderRadius: 14,
+                    }}
+                  >
+                    <span aria-hidden="true" style={{ fontSize: "1.25rem" }}>💿</span>
+                    <span>Elegir álbum de esta semana</span>
+                  </Link>
+                </div>
+              ) : (
+                <div
+                  className="card rise d3"
+                  style={{
+                    marginTop: 18,
+                    padding: "14px 18px",
+                    borderRadius: 16,
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 14,
+                  }}
+                >
+                  <span style={{ fontSize: "1.6rem" }} aria-hidden="true">⏳</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
+                      Esperando la elección de {picker.display_name}
+                    </p>
+                    <p className="small muted" style={{ margin: "4px 0 0" }}>
+                      Mientras tanto, revive los álbumes pasados en el archivo o mira las estadísticas.
+                    </p>
+                  </div>
+                  <Link href={`/g/${slug}/archive`} className="btn ghost small" style={{ flexShrink: 0 }}>
+                    Ver archivo
+                  </Link>
+                </div>
+              )}
             </>
           )}
 
