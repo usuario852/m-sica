@@ -203,6 +203,16 @@ export default async function Archive({ params, searchParams }: { params: Promis
             {pickers.map(([id, name, color]) => <Link key={id} href={keep({ picker: id })} aria-current={picker === id ? "true" : undefined}><i style={{ background: color }} />{name}</Link>)}
           </nav>
         )}
+        {genres.length > 1 && (
+          <nav className="chips" aria-label="Filtrar por estilo o género" style={{ marginTop: 2 }}>
+            <Link href={keep({ genre: undefined })} aria-current={!q.genre ? "true" : undefined}>Todos los géneros</Link>
+            {genres.map((g) => (
+              <Link key={g} href={keep({ genre: g })} aria-current={q.genre === g ? "true" : undefined}>
+                {g}
+              </Link>
+            ))}
+          </nav>
+        )}
         {all.length === 0 ? (
           <section className="empty-hero">
             <Disc slices={members.map((m) => ({ color: m.avatar_color, filled: false }))} size={180} ink="var(--fg)" hole="var(--bg)" stroke={2.5} holeR={8} label="Disco vacío: todavía no hay álbumes revelados" />

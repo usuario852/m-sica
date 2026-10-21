@@ -8,6 +8,8 @@ interface ShareAlbumProps {
   albumId: string;
   albumTitle: string;
   albumArtist: string;
+  rating?: number | null;
+  cycleId?: string;
 }
 
 export default function ShareAlbum({
@@ -15,17 +17,23 @@ export default function ShareAlbum({
   albumId,
   albumTitle,
   albumArtist,
+  rating,
+  cycleId,
 }: ShareAlbumProps) {
   const [copied, setCopied] = useState(false);
 
   const getShareUrl = () => {
     if (typeof window !== "undefined") {
+      if (cycleId) return `${window.location.origin}/g/${slug}/archive/${cycleId}`;
       return `${window.location.origin}/g/${slug}/album/${albumId}`;
     }
     return "";
   };
 
   const getShareMessage = () => {
+    if (typeof rating === "number") {
+      return `🎧 En el Club de Música escuchamos «${albumTitle}» de ${albumArtist} (nota media: ${rating.toFixed(1)}/10 ★). Entra a ver las reseñas y opiniones del grupo: ${getShareUrl()}`;
+    }
     return `🎧 Esta semana en el Club de Música escuchamos «${albumTitle}» de ${albumArtist}. Entra a escucharlo y calificarlo aquí: ${getShareUrl()}`;
   };
 

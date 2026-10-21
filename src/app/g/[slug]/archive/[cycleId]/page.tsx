@@ -22,6 +22,7 @@ import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
 import { ServiceIcon } from "@/components/StreamingDock";
 import OptimisticReactions from "@/components/OptimisticReactions";
+import ShareAlbum from "@/components/ShareAlbum";
 
 export const metadata = { title: "Álbum revelado" };
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
@@ -138,6 +139,14 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <section id="wa" className="stack-s" aria-labelledby="wa-h">
           <h2 id="wa-h" style={{ fontSize: "1.4rem" }}>Para el grupo de WhatsApp</h2>
           {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="small">{waFail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Oído está escribiendo el mensaje.</span><AutoRefresh /></div>) : null}
+          <ShareAlbum
+            slug={slug}
+            albumId={same[0].album_id}
+            albumTitle={payload.album.title}
+            albumArtist={payload.album.artist}
+            rating={payload.stats.mean}
+            cycleId={cycleId}
+          />
         </section>
 
         {sortedReviews.length >= 2 && (
