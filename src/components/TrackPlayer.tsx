@@ -24,6 +24,7 @@ export default function TrackPlayer({ tracks }: { tracks: PlayTrack[] }) {
       audio.current.onended = () => {
         setCur(null);
         setPct(0);
+        buzz(4);
       };
       audio.current.onerror = () => {
         setCur(null);

@@ -287,9 +287,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 
 /* barra superior de cada pantalla */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: env(safe-area-inset-top); }
-.wordmark { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.6rem; letter-spacing: -0.04em; text-decoration: none; min-height: 44px; }
+.wordmark { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.6rem; letter-spacing: -0.04em; text-decoration: none; min-height: 44px; transition: opacity 150ms, transform 150ms; }
+.wordmark:active { transform: scale(0.97); }
 .wordmark svg { animation: spin 9s linear infinite; }
-.me { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; text-decoration: none; border: 2px solid currentColor; box-shadow: 0 3px 0 currentColor; }
+.me { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; text-decoration: none; border: 2px solid currentColor; box-shadow: 0 3px 0 currentColor; transition: transform 150ms ease, box-shadow 150ms ease; }
+.me:hover { transform: translateY(-2px); box-shadow: 0 5px 0 currentColor; }
+.me:active { transform: translateY(1px); box-shadow: 0 1px 0 currentColor; }
 .top-sub { font-size: 0.95rem; font-weight: 600; margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; background: var(--fg); color: var(--p, var(--bg)); }
 .tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 12px; border: 1.5px solid currentColor; font-size: 0.875rem; font-weight: 600; }
