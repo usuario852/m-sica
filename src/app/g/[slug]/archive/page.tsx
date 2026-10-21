@@ -54,10 +54,25 @@ export default async function Archive({ params, searchParams }: { params: Promis
         <div>
           <h1 className="display-m" style={{ marginTop: 10 }}>Archivo</h1>
           {all.length > 0 && (
-            <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem", fontWeight: 600 }}>
-              {items.length === all.length ? `${all.length} ${all.length === 1 ? "álbum" : "álbumes"}` : `${items.length} de ${all.length}`}
-              {sel ? ` que trajo ${sel.name}` : ""}.
-            </p>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <span className="band-chip" style={{ background: "rgba(255, 255, 255, 0.08)", fontWeight: 700 }}>
+                💿 {all.length} {all.length === 1 ? "álbum revelado" : "álbumes revelados"}
+              </span>
+              {(() => {
+                const ratings = all.map((i) => i.mean).filter((x): x is number => typeof x === "number");
+                const avg = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null;
+                return avg !== null ? (
+                  <span className="band-chip" style={{ background: "rgba(255, 255, 255, 0.08)", fontWeight: 700 }}>
+                    ★ {avg.toFixed(1)} media histórica
+                  </span>
+                ) : null;
+              })()}
+              {sel && (
+                <span className="band-chip" style={{ background: sel.color, color: inkOn(sel.color), fontWeight: 800 }}>
+                  Elegidos por {sel.name}
+                </span>
+              )}
+            </div>
           )}
         </div>
         {all.length > 0 && (
@@ -198,7 +213,28 @@ export default async function Archive({ params, searchParams }: { params: Promis
             <Link className="btn big" href={`/g/${slug}`}>Ver el álbum de esta semana</Link>
           </section>
         ) : items.length === 0 ? (
-          <div className="panel"><p>Ningún álbum coincide con esos filtros. <Link href={base}>Quitar filtros</Link></p></div>
+          <div
+            className="panel flat stack-s"
+            style={{
+              padding: "36px 20px",
+              textAlign: "center",
+              borderRadius: 16,
+              background: "rgba(255, 255, 255, 0.03)",
+              border: "1px dashed rgba(255, 255, 255, 0.14)",
+              alignItems: "center",
+            }}
+          >
+            <span style={{ fontSize: "2.4rem", lineHeight: 1 }} aria-hidden="true">🔍</span>
+            <h3 style={{ fontSize: "1.2rem", fontWeight: 700, margin: "6px 0 0" }}>
+              No encontramos ningún álbum con esos filtros
+            </h3>
+            <p className="small muted" style={{ maxWidth: 360, margin: "2px 0 12px" }}>
+              {q.artist ? `No hay resultados para «${q.artist}». Prueba buscando solo por nombre de artista o disco.` : "Prueba restableciendo los filtros para ver todo el archivo."}
+            </p>
+            <Link href={base} className="btn small" style={{ fontWeight: 700 }}>
+              Ver todos los álbumes
+            </Link>
+          </div>
         ) : view === "month" ? (
           <div className="stack" style={{ gap: 28 }}>
             {months.map(({ k, list }) => {
