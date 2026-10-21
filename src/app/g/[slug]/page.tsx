@@ -13,6 +13,7 @@ import CoverMorph from "@/components/CoverMorph";
 import { findAlbum, getAlbum } from "@/lib/music/deezer";
 import HomeVinylPlayer from "@/components/HomeVinylPlayer";
 import StreamingDock from "@/components/StreamingDock";
+import PendingButton from "@/components/PendingButton";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
@@ -417,9 +418,9 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                         required
                         style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
                       />
-                      <button className="btn ghost small" type="submit" style={{ padding: "4px 10px" }}>
+                      <PendingButton className="btn ghost small" pendingText="Guardando..." style={{ padding: "4px 10px" }}>
                         Actualizar
-                      </button>
+                      </PendingButton>
                     </form>
                   </details>
                 </div>
@@ -438,9 +439,9 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                     required
                     style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
                   />
-                  <button className="btn ghost small" type="submit" style={{ padding: "5px 12px" }}>
+                  <PendingButton className="btn ghost small" pendingText="Apostando..." style={{ padding: "5px 12px" }}>
                     Apostar
-                  </button>
+                  </PendingButton>
                 </form>
               )}
             </div>
@@ -467,7 +468,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <summary style={{ cursor: "pointer", fontWeight: 700 }}>Avisos ({notes.length})</summary>
               <div className="stack-s" style={{ marginTop: 12 }}>
                 {notes.map((n: any) => <p key={n.id} className="small">{n.body}</p>)}
-                <form action={dismissNotificationsAction.bind(null, slug)}><button className="btn ghost small" type="submit">Marcar como vistos</button></form>
+                <form action={dismissNotificationsAction.bind(null, slug)}><PendingButton className="btn ghost small" pendingText="Guardando...">Marcar como vistos</PendingButton></form>
               </div>
             </details>
           )}
@@ -498,7 +499,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               {ready.ready ? (
                 <>
                   <p>Están todas. Al revelar, el grupo ve las notas y reseñas y no hay vuelta atrás.</p>
-                  <form action={revealAction.bind(null, slug, cycle.id)}><button className="btn big" type="submit" style={{ width: "100%" }}>Revelar las cuatro perspectivas</button></form>
+                  <form action={revealAction.bind(null, slug, cycle.id)}><PendingButton className="btn big" pendingText="Revelando las cuatro perspectivas..." style={{ width: "100%" }}>Revelar las cuatro perspectivas</PendingButton></form>
                 </>
               ) : (
                 <>
@@ -508,7 +509,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                       <strong>{m.name}</strong>
                       <span className="small">{m.listened ? "ya escuchó" : "aún no escucha"}</span>
                       <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} style={{ flex: "1 1 200px" }} required minLength={3} />
-                      <button className="btn ghost small" type="submit">Revelar sin su reseña</button>
+                      <PendingButton className="btn ghost small" pendingText="Registrando...">Revelar sin su reseña</PendingButton>
                     </form>
                   ))}
                   <p className="hint">Queda registrado y el grupo recibe un aviso. No revela nada por sí solo.</p>

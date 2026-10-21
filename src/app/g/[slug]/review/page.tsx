@@ -10,6 +10,7 @@ import QuotePicker from "@/components/QuotePicker";
 import { aiEnabled } from "@/lib/ai/budget";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
+import PendingButton from "@/components/PendingButton";
 import { fixText } from "@/lib/text";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
@@ -89,8 +90,24 @@ export default async function Review({ params, searchParams }: { params: Promise
           </div>
 
           <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
-            <button className="btn big" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Entregar reseña"}</button>
-            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Borrador</button>}
+            <PendingButton
+              className="btn big"
+              pendingText={mine.submitted ? "Guardando cambios..." : "Entregando reseña..."}
+              name="intent"
+              value="submit"
+            >
+              {mine.submitted ? "Guardar cambios" : "Entregar reseña"}
+            </PendingButton>
+            {!mine.submitted && (
+              <PendingButton
+                className="btn ghost"
+                pendingText="Guardando borrador..."
+                name="intent"
+                value="draft"
+              >
+                Borrador
+              </PendingButton>
+            )}
           </div>
         </form>
       </main>
