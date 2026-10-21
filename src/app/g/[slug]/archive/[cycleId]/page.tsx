@@ -207,7 +207,24 @@ export default async function Detail({ params, searchParams }: { params: Promise
                   <ol className="mini-top">{r.top.map((t: string, i: number) => <li key={t}><b>{i + 1}</b> {t}</li>)}</ol>
                 ) : r.fav_track ? <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p> : null}
                 {r.late && <p className="small" style={{ fontWeight: 700 }}>Llegó después de la revelación</p>}
-                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
+                {r.quote && (
+                  <blockquote
+                    style={{
+                      margin: "8px 0 10px",
+                      padding: "8px 12px",
+                      borderRadius: 12,
+                      background: "rgba(255, 255, 255, 0.05)",
+                      borderLeft: "3.5px solid var(--me, var(--accent))",
+                      fontSize: "1rem",
+                      fontStyle: "italic",
+                      fontWeight: 600,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    “{r.quote}”
+                  </blockquote>
+                )}
+                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500, lineHeight: 1.5 }}>{r.body}</p>
                 <OptimisticReactions
                   slug={slug}
                   cycleId={cycleId}
