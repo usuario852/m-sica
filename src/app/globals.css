@@ -58,9 +58,10 @@ summary { min-height: 44px; display: flex; align-items: center; }
   .bottomnav { display: none; }
   .side { display: flex; flex-direction: column; gap: var(--s5); position: sticky; top: 0; height: 100dvh; padding: var(--s5) var(--s4); border-right: 1px solid var(--line); background: var(--bg2); }
   .side nav { display: flex; flex-direction: column; gap: var(--s1); }
-  .side nav a { display: flex; align-items: center; gap: var(--s3); padding: 10px 12px; border-radius: var(--r-m); text-decoration: none; font-weight: 600; color: var(--muted); min-height: 44px; }
-  .side nav a:hover { background: var(--surface); color: var(--fg); }
-  .side nav a[aria-current="page"] { background: var(--surface); color: var(--fg); box-shadow: inset 3px 0 0 var(--accent); }
+  .side nav a { display: flex; align-items: center; gap: var(--s3); padding: 10px 12px; border-radius: var(--r-m); text-decoration: none; font-weight: 600; color: var(--muted); min-height: 44px; transition: background 150ms ease, color 150ms ease, transform 120ms ease; }
+  .side nav a:hover { background: var(--surface); color: var(--fg); transform: translateX(2px); }
+  .side nav a:active { transform: scale(0.98); }
+  .side nav a[aria-current="page"] { background: var(--surface); color: var(--fg); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
   .main { padding: var(--s6) var(--s6) var(--s7); }
   .topbar-mobile { display: none; }
 }
