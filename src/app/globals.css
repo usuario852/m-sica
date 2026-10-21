@@ -372,6 +372,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .bottomnav a { flex-direction: row; height: 48px; min-height: 48px; border-radius: 24px; color: var(--fg); font-size: 0.95rem; font-weight: 700; }
 .bottomnav a::before { display: none; }
 .bottomnav a[aria-current="page"] { background: var(--fg); color: var(--bg); }
+.bottomnav.liquid { position: fixed; display: flex; overflow: hidden; touch-action: pan-y; user-select: none; }
+.bottomnav.liquid a { position: relative; z-index: 2; flex: 1; text-decoration: none; transition: color 180ms ease, transform 120ms cubic-bezier(.2,.8,.2,1); }
+.bottomnav.liquid a:active { transform: scale(0.94); }
+.bottomnav.liquid a[aria-current="page"] { background: transparent; color: var(--p, var(--bg)); }
+.lg-lens { position: absolute; top: 4px; bottom: 4px; border-radius: 26px; background: var(--fg); z-index: 1; pointer-events: none; opacity: 0; transition: transform 260ms cubic-bezier(.25,1.2,.4,1), width 260ms cubic-bezier(.25,1.2,.4,1), opacity 180ms ease; box-shadow: 0 4px 16px rgb(0 0 0 / 0.22); }
+.bottomnav.liquid.sliding .lg-lens { transition: none; }
 .shell { padding-bottom: calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)); }
 
 /* bandas de personas (Grupo) */
