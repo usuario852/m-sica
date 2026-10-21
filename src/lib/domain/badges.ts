@@ -7,6 +7,16 @@ export interface Badge {
   desc: string;
 }
 
+export const CLUB_BADGES_CATALOG: Array<{ id: string; emoji: string; title: string; criteria: string }> = [
+  { id: "sniper", emoji: "🎯", title: "Francotirador", criteria: "Es el más calibrado con el gusto colectivo (menor distancia a la media del grupo)." },
+  { id: "hard", emoji: "🌶️", title: "Crítico Exigente", criteria: "No regala notas: tiene el promedio de calificación más estricto del club." },
+  { id: "generous", emoji: "💖", title: "Corazón Dulce", criteria: "Pone amor a cada escucha: tiene el promedio de notas más generoso del club." },
+  { id: "star_picker", emoji: "👑", title: "Selector Estrella", criteria: "Sus elecciones de álbumes son las mejor valoradas de la historia del grupo." },
+  { id: "writer", emoji: "✍️", title: "La Pluma", criteria: "Escribe las reseñas más extensas, detalladas y profundas del club." },
+  { id: "flash", emoji: "⚡", title: "El Relámpago", criteria: "Ha sido el primero en entregar su reseña en más semanas." },
+  { id: "punctual", emoji: "🛡️", title: "Puntualidad Perfecta", criteria: "Tiene un récord impecable: entrega siempre a tiempo sin un solo retraso." },
+];
+
 export interface MemberStats {
   userId: string;
   name: string;

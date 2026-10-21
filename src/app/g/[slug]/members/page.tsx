@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { currentInvite, listMembers, pendingRequests } from "@/lib/domain/groups";
-import { getGroupMemberStatsAndBadges } from "@/lib/domain/badges";
+import { getGroupMemberStatsAndBadges, CLUB_BADGES_CATALOG } from "@/lib/domain/badges";
 import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
@@ -75,12 +75,23 @@ export default async function Members({ params, searchParams }: { params: Promis
           </section>
         )}
 
-        <details className="panel" style={{ padding: "12px 16px", borderRadius: 14, cursor: "pointer", background: "rgba(255,255,255,0.03)" }}>
-          <summary style={{ fontWeight: 700, fontSize: "0.95rem" }}>💡 ¿Cómo funciona el orden y las medallas?</summary>
-          <div className="stack-s small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
+        <details className="panel" style={{ padding: "14px 18px", borderRadius: 16, cursor: "pointer", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <summary style={{ fontWeight: 700, fontSize: "0.95rem" }}>💡 ¿Cómo funciona el orden y cómo ganar medallas?</summary>
+          <div className="stack-s small muted" style={{ marginTop: 12, lineHeight: 1.5 }}>
             <p>1. <strong>Rotación continua:</strong> Cuando se revela el disco de la semana, el turno pasa automáticamente al siguiente integrante.</p>
-            <p>2. <strong>Medallas del club:</strong> Se recalculan en vivo con cada revelación (🎯 Francotirador, 🌶️ Exigente, 💖 Corazón Dulce, 👑 Selector Estrella).</p>
-            <p>3. <strong>Personalización:</strong> Puedes cambiar tu nombre o tu color en cualquier momento tocando en «Personalizar mi perfil».</p>
+            <p>2. <strong>Personalización:</strong> Puedes cambiar tu nombre o tu color en cualquier momento tocando en «Personalizar mi perfil».</p>
+            <p style={{ marginTop: 8, fontWeight: 700, color: "var(--fg)" }}>🏆 Medallas oficiales del Club (se recalculan solas tras cada revelación):</p>
+            <div style={{ display: "grid", gap: 8, marginTop: 4 }}>
+              {CLUB_BADGES_CATALOG.map((b) => (
+                <div key={b.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "6px 10px", borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+                  <span style={{ fontSize: "1.2rem", lineHeight: 1 }} aria-hidden="true">{b.emoji}</span>
+                  <div>
+                    <strong style={{ color: "var(--fg)" }}>{b.title}</strong>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.78rem" }}>{b.criteria}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </details>
 
