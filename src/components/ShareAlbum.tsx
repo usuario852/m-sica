@@ -43,6 +43,8 @@ export default function ShareAlbum({
     try {
       await navigator.clipboard.writeText(getShareUrl());
       setCopied(true);
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(false), 2400);
     } catch {
       // Fallback
