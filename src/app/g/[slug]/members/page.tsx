@@ -10,6 +10,7 @@ import TopBar from "@/components/TopBar";
 import { inkOn, personVars } from "@/lib/people";
 import ShareInvite from "@/components/ShareInvite";
 import ProfileCustomizer from "@/components/ProfileCustomizer";
+import ConfirmButton from "@/components/ConfirmButton";
 import { decideJoinAction, deleteGroupAction, issueResetAction, leaveGroupAction, moveMemberAction, resetGroupHistoryAction, rotateInviteAction, setCyclePickerAction, transferOwnerAction, updateMemberProfileAction } from "@/app/actions";
 
 export const metadata = { title: "Grupo" };
@@ -279,20 +280,33 @@ export default async function Members({ params, searchParams }: { params: Promis
             <p className="muted small" style={{ margin: "4px 0 10px 0" }}>Opciones exclusivas del propietario para reiniciar el club y reimportar o eliminar el grupo definitivamente.</p>
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
               <form action={resetGroupHistoryAction.bind(null, slug)}>
-                <button className="btn ghost danger small" type="submit">
+                <ConfirmButton
+                  className="btn ghost danger small"
+                  confirmMessage="¿Seguro que deseas borrar el historial de álbumes para importar en limpio? Esta acción eliminará los discos y notas previas."
+                >
                   Borrar historial musical para reimportar en limpio
-                </button>
+                </ConfirmButton>
               </form>
               <form action={deleteGroupAction.bind(null, slug)}>
-                <button className="btn danger small" type="submit">
+                <ConfirmButton
+                  className="btn danger small"
+                  confirmMessage="¿Estás completamente seguro de eliminar este grupo? Se perderán todas las semanas, miembros y reseñas."
+                >
                   Eliminar este grupo definitivamente
-                </button>
+                </ConfirmButton>
               </form>
             </div>
           </section>
         )}
         {!owner && (
-          <form action={leaveGroupAction.bind(null, slug)}><button className="btn danger small">Salir del grupo</button></form>
+          <form action={leaveGroupAction.bind(null, slug)}>
+            <ConfirmButton
+              className="btn danger small"
+              confirmMessage="¿Seguro que deseas salir del grupo? Perderás acceso a las semanas del club."
+            >
+              Salir del grupo
+            </ConfirmButton>
+          </form>
         )}
       </main>
     </div>

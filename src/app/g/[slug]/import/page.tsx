@@ -8,6 +8,7 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { Flash } from "@/components/ui";
 import ImportUpload from "@/components/ImportUpload";
 import PendingButton from "@/components/PendingButton";
+import ConfirmButton from "@/components/ConfirmButton";
 import { importApproveAction, importDiscardAction, importEditAction, importMappingAction, resetGroupHistoryAction } from "@/app/actions";
 
 export const metadata = { title: "Importar el chat" };
@@ -123,8 +124,22 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
               </section>
             ))}
             <div className="row" style={{ gap: 10, marginTop: 10 }}>
-              <form action={importDiscardAction.bind(null, slug)}><button className="btn ghost" type="submit">Descartar y subir otro chat</button></form>
-              <form action={resetGroupHistoryAction.bind(null, slug)}><button className="btn ghost danger small" type="submit">Borrar historial previo para importar en limpio</button></form>
+              <form action={importDiscardAction.bind(null, slug)}>
+                <ConfirmButton
+                  className="btn ghost"
+                  confirmMessage="¿Seguro que deseas descartar este borrador? Se perderán las revisiones hechas a este chat."
+                >
+                  Descartar y subir otro chat
+                </ConfirmButton>
+              </form>
+              <form action={resetGroupHistoryAction.bind(null, slug)}>
+                <ConfirmButton
+                  className="btn ghost danger small"
+                  confirmMessage="¿Seguro que deseas borrar el historial previo para importar en limpio? Esta acción no se puede deshacer."
+                >
+                  Borrar historial previo para importar en limpio
+                </ConfirmButton>
+              </form>
             </div>
           </>
         )}
