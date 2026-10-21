@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { buzz, sfx } from "@/lib/sfx";
 
 const b64 = (s: string) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
 
@@ -20,6 +21,8 @@ export default function PushToggle() {
   }, []);
 
   async function turnOn() {
+    sfx.click();
+    buzz(8);
     setState("busy"); setErr("");
     try {
       const perm = await Notification.requestPermission();
@@ -30,10 +33,14 @@ export default function PushToggle() {
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
       const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
       if (!r.ok) throw new Error();
+      sfx.celebrate();
+      buzz(14);
       setState("on");
     } catch { setErr("No se pudo activar en este teléfono. Prueba de nuevo."); setState("off"); }
   }
   async function turnOff() {
+    sfx.click();
+    buzz(6);
     setState("busy");
     try {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -45,6 +52,8 @@ export default function PushToggle() {
   const [testSent, setTestSent] = useState(false);
 
   async function testNotification() {
+    sfx.click();
+    buzz(8);
     try {
       if ("serviceWorker" in navigator) {
         const reg = await navigator.serviceWorker.ready;
@@ -58,6 +67,8 @@ export default function PushToggle() {
           body: "¡Tu teléfono está listo! Te avisaremos si te falta entregar tu reseña antes del sábado.",
         });
       }
+      sfx.celebrate();
+      buzz(12);
       setTestSent(true);
       setTimeout(() => setTestSent(false), 3000);
     } catch {
