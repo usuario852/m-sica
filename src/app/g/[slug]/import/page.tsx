@@ -60,7 +60,42 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
               </form>
             </section>
 
-            <p style={{ fontWeight: 600 }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
+            {(() => {
+              const approvedCount = draft.cycles.filter((c) => c.status === "imported").length;
+              const totalCount = draft.cycles.length;
+              const pendingCount = draft.cycles.filter((c) => c.status !== "imported" && c.status !== "skipped").length;
+              return (
+                <div
+                  className="card row"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "12px 18px",
+                    borderRadius: 14,
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    margin: "12px 0 6px",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                    📊 Progreso de importación: {approvedCount} de {totalCount} semanas aprobadas
+                  </span>
+                  <span
+                    style={{
+                      background: pendingCount === 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(58, 91, 255, 0.2)",
+                      color: pendingCount === 0 ? "#10b981" : "#818cf8",
+                      fontSize: "0.8rem",
+                      padding: "4px 10px",
+                      borderRadius: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {pendingCount === 0 ? "✓ Todo aprobado" : `${pendingCount} pendientes`}
+                  </span>
+                </div>
+              );
+            })()}
+            <p style={{ fontWeight: 600, margin: "6px 0 10px" }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
             {draft.cycles.map((c) => (
               <section key={c.key} id={c.key} className={`panel stack import-c ${c.status}`} aria-label={`${c.title || "Sin título"} de ${c.artist || "artista desconocido"}`}>
                 {c.isOpen && (
