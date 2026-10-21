@@ -44,7 +44,7 @@ export default function ColorPicker({ current, name, taken }: { current: string;
           );
         })}
       </div>
-      <PendingButton className="btn big" pendingText="Guardando color..." style={{ background: p.c, color: p.on }}>
+      <PendingButton className="btn big" pendingText="Guardando color..." onClick={() => { buzz(12); sfx.kick(); }} style={{ background: p.c, color: p.on }}>
         Usar {p.name.toLowerCase()}
       </PendingButton>
     </div>

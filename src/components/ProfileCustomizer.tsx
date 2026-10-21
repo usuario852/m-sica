@@ -48,6 +48,7 @@ export default function ProfileCustomizer({
 
   const handleClose = () => {
     sfx.click();
+    buzz(6);
     setOpen(false);
   };
 
@@ -267,6 +268,7 @@ export default function ProfileCustomizer({
                 <PendingButton
                   className="btn small"
                   pendingText="Guardando..."
+                  onClick={() => { buzz(12); sfx.kick(); }}
                   style={{
                     background: activePal.c,
                     color: activePal.on,
