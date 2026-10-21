@@ -35,7 +35,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const db = await getDb();
   const a = (await db.query<any>(`SELECT * FROM albums WHERE id=$1 AND group_id=$2`, [albumId, ctx.groupId]))[0];
   if (!a) notFound();
-  const cyc = (await db.query<any>(`SELECT picker_id, status FROM cycles WHERE album_id=$1`, [albumId]))[0];
+  const cyc = (await db.query<any>(`SELECT id, picker_id, status FROM cycles WHERE album_id=$1`, [albumId]))[0];
   const canEdit = ctx.role === "owner" || cyc?.picker_id === user.id;
   const pk = cyc ? (await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [cyc.picker_id]))[0] : null;
   const qr = a.ytm_url ? await QRCode.toString(a.ytm_url, { type: "svg", margin: 1, width: 180 }) : null;
@@ -95,6 +95,16 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             <h1 className="lp-title">{a.title}</h1>
             <span>{selfTitled ? "Disco homónimo" : a.artist}{year ? ` · ${year}` : ""}{a.label ? ` · ${a.label}` : ""}</span>
             {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
+            {facts.length > 0 && (
+              <dl className="ficha-mini" style={{ marginTop: 8 }} aria-label="Ficha técnica del disco">
+                {facts.map((f) => (
+                  <div key={f.k}>
+                    <dt>{f.k}</dt>
+                    <dd>{f.v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </span>
         </header>
         <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", "La historia"]} panes={[
@@ -135,6 +145,23 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             <span aria-hidden="true">✍️</span> Calificar y opinar sobre este disco
           </Link>
         )}
+        {cyc?.status === "revealed" && (
+          <Link
+            href={`/g/${slug}/archive/${cyc.id}`}
+            className="btn ghost big"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              fontWeight: 700,
+              borderRadius: 14,
+              textDecoration: "none",
+            }}
+          >
+            <span aria-hidden="true">🏆</span> Ver cómo lo calificó el Club y las notas
+          </Link>
+        )}
 
         <ShareAlbum
           slug={slug}
@@ -146,11 +173,34 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
         {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
-        {tracks.length > 0 && (
+        {tracks.length > 0 ? (
           <section className="stack-s mag-sec" aria-labelledby="h-tracks">
             <div className="lp-side"><span>{tracks.length} temas{minutes > 1 ? ` · ${Math.round(minutes)} min` : ""}</span><span>{dz ? "Toca para 30 s" : "Sin muestras"}</span></div>
             <TrackPlayer tracks={tracks} />
           </section>
+        ) : (
+          <div
+            className="card"
+            style={{
+              padding: "16px 20px",
+              borderRadius: 16,
+              background: "rgba(255, 255, 255, 0.04)",
+              border: "1px solid rgba(255, 255, 255, 0.1)",
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
+            <span style={{ fontSize: "1.5rem" }} aria-hidden="true">🎵</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
+                Lista de canciones no disponible en la ficha
+              </p>
+              <p className="small muted" style={{ margin: "2px 0 0" }}>
+                Escucha el álbum completo con los enlaces directos de arriba.
+              </p>
+            </div>
+          </div>
         )}
 
         {story && story.creditos.length > 0 && (
