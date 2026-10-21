@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { buzz, sfx } from "@/lib/sfx";
 
 /**
  * Tu top de canciones: tocas los temas en el orden que quieras (1, 2, 3…). El tamaño sugerido es un tercio del disco,
@@ -15,12 +16,37 @@ export default function TopPicker({ tracks, initial }: { tracks: string[]; initi
     }
   }
   const [topIndices, setTopIndices] = useState<number[]>(initialIndices);
-  const toggle = (idx: number) => setTopIndices((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : cur.length >= size ? cur : [...cur, idx]));
-  const move = (i: number, d: -1 | 1) => setTopIndices((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const c = [...cur]; [c[i], c[j]] = [c[j], c[i]]; return c; });
+  const toggle = (idx: number) => {
+    sfx.click();
+    buzz(6);
+    setTopIndices((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : cur.length >= size ? cur : [...cur, idx]));
+  };
+  const move = (i: number, d: -1 | 1) => {
+    sfx.kick();
+    buzz(8);
+    setTopIndices((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const c = [...cur]; [c[i], c[j]] = [c[j], c[i]]; return c; });
+  };
   return (
     <fieldset className="toppick">
       <legend style={{ fontSize: "1.1rem", fontWeight: 700 }}>Tu top</legend>
-      <p className="small" style={{ marginTop: 2 }}>Toca tus temas en orden. Hasta {size} (un tercio del disco); puedes poner menos.</p>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 2, flexWrap: "wrap", gap: 6 }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          Toca tus temas en orden. Hasta {size} (un tercio del disco); puedes poner menos.
+        </p>
+        <span
+          className="small"
+          style={{
+            padding: "2px 8px",
+            borderRadius: 12,
+            fontWeight: 700,
+            fontSize: "0.76rem",
+            background: topIndices.length === size ? "rgba(16, 185, 129, 0.15)" : "rgba(255, 255, 255, 0.08)",
+            color: topIndices.length === size ? "#10b981" : "inherit",
+          }}
+        >
+          {topIndices.length === size ? "✓ Top completo" : `${topIndices.length} de ${size} elegidos`}
+        </span>
+      </div>
       <input type="hidden" name="top" value={JSON.stringify(topIndices.map((idx) => tracks[idx]))} />
       {topIndices.length > 0 && (
         <ol className="toppick-chosen" aria-label="Tu top en orden">
