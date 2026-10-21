@@ -56,7 +56,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     </select>
                   </div>
                 ))}
-                <button className="btn" type="submit">Guardar</button>
+                <PendingButton className="btn" pendingText="Guardando...">Guardar</PendingButton>
               </form>
             </section>
 
@@ -142,8 +142,8 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     ))}
                   </div>
                   <div className="row">
-                    <button className="btn ghost small" type="submit">Guardar cambios</button>
-                    {c.status !== "skipped" && <button className="btn ghost small" type="submit" name="skip" value="1">No importar esta semana</button>}
+                    <PendingButton className="btn ghost small" pendingText="Guardando...">Guardar cambios</PendingButton>
+                    {c.status !== "skipped" && <PendingButton className="btn ghost small" name="skip" value="1" pendingText="Omitiendo...">No importar esta semana</PendingButton>}
                   </div>
                 </form>
                 <form action={importApproveAction.bind(null, slug, c.key)}>

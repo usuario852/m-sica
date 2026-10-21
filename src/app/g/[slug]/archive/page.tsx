@@ -297,7 +297,14 @@ export default async function Archive({ params, searchParams }: { params: Promis
               <div><label htmlFor="genre">Género</label><select id="genre" name="genre" defaultValue={q.genre ?? ""}><option value="">Todos</option>{genres.map((g) => <option key={g}>{g}</option>)}</select></div>
               <div><label htmlFor="year">Año</label><select id="year" name="year" defaultValue={q.year ?? ""}><option value="">Todos</option>{years.map((y) => <option key={y}>{y}</option>)}</select></div>
               <div><label htmlFor="sort">Orden</label><select id="sort" name="sort" defaultValue={sort}><option value="recent">Más recientes</option><option value="rating">Mejor nota media</option></select></div>
-              <button className="btn" type="submit">Aplicar</button>
+              <div className="row" style={{ gap: 8, marginTop: 4, flexWrap: "wrap" }}>
+                <button className="btn" type="submit">Aplicar</button>
+                {(q.artist || q.genre || q.year) && (
+                  <Link href={keep({ artist: undefined, genre: undefined, year: undefined })} className="btn ghost">
+                    ✕ Restablecer filtros
+                  </Link>
+                )}
+              </div>
             </form>
           </details>
         )}
