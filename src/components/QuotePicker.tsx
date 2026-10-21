@@ -4,8 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
 import { autoSaveDraftAction } from "@/app/actions";
 
-/** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por Oído. */
-export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }: { defaultBody: string; defaultQuote: string; slug?: string; cycleId?: string }) {
+const INSPIRATION_PROMPTS = [
+  { label: "⚡ Lo mejor del disco", text: "¿Qué tema o momento te atrapó de inmediato?" },
+  { label: "🔊 Sonido y producción", text: "¿Qué te pareció la mezcla, los instrumentos y la voz?" },
+  { label: "💭 Atmósfera y vibra", text: "¿Qué vibra, época o emoción te transmitió este álbum?" },
+  { label: "🔁 ¿Lo volverías a oír?", text: "¿Es un disco para guardar en favoritos o solo de una escucha?" },
+];
+
+/** Editor de reseña con "frase destacada", guardado automático en servidor + backup local y disparadores de inspiración. */
+export default function QuotePicker({
+  defaultBody,
+  defaultQuote,
+  slug,
+  cycleId,
+}: {
+  defaultBody: string;
+  defaultQuote: string;
+  slug?: string;
+  cycleId?: string;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState(defaultBody);
   const [quote, setQuote] = useState(defaultQuote);
@@ -15,24 +32,96 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
   const [err, setErr] = useState("");
   const [quoteErr, setQuoteErr] = useState("");
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [hasLocalBackup, setHasLocalBackup] = useState(false);
   const saveTimer = useRef<NodeJS.Timeout | null>(null);
 
-  const handleBodyChange = (newBody: string) => {
-    setBody(newBody);
+  const localKey = slug && cycleId ? `musica_draft_${slug}_${cycleId}` : null;
+
+  // Comprobar backup local si el cuerpo inicial estaba vacío
+  useEffect(() => {
+    if (!localKey || defaultBody.trim()) return;
+    try {
+      const saved = localStorage.getItem(localKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.body && parsed.body.trim()) {
+          setHasLocalBackup(true);
+        }
+      }
+    } catch {
+      // Ignorar errores de localStorage
+    }
+  }, [localKey, defaultBody]);
+
+  const restoreLocalBackup = () => {
+    if (!localKey) return;
+    try {
+      const saved = localStorage.getItem(localKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.body) {
+          setBody(parsed.body);
+          if (parsed.quote) setQuote(parsed.quote);
+          sfx.click();
+          buzz(10);
+          setHasLocalBackup(false);
+          scheduleSave(parsed.body, parsed.quote ?? quote);
+        }
+      }
+    } catch {
+      setHasLocalBackup(false);
+    }
+  };
+
+  const scheduleSave = (currentBody: string, currentQuote: string) => {
+    // Backup instantáneo local
+    if (localKey && typeof window !== "undefined") {
+      try {
+        localStorage.setItem(localKey, JSON.stringify({ body: currentBody, quote: currentQuote, time: Date.now() }));
+      } catch {
+        // Ignorar
+      }
+    }
+
     if (!slug || !cycleId) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSaveStatus("Escribiendo...");
     saveTimer.current = setTimeout(async () => {
       try {
         setSaveStatus("Guardando borrador...");
-        const res = await autoSaveDraftAction(slug, cycleId, newBody, quote);
+        const res = await autoSaveDraftAction(slug, cycleId, currentBody, currentQuote);
         if (res?.ok) {
           setSaveStatus(`✓ Guardado a las ${res.savedAt}`);
         }
       } catch {
         setSaveStatus(null);
       }
-    }, 1600);
+    }, 1500);
+  };
+
+  const handleBodyChange = (newBody: string) => {
+    setBody(newBody);
+    scheduleSave(newBody, quote);
+  };
+
+  const handleQuoteChange = (newQuote: string) => {
+    setQuote(newQuote);
+    scheduleSave(body, newQuote);
+  };
+
+  const insertPrompt = (promptText: string) => {
+    sfx.click();
+    buzz(8);
+    const separator = body.trim() ? "\n\n" : "";
+    const updated = `${body.trim()}${separator}• ${promptText}\n`;
+    setBody(updated);
+    scheduleSave(updated, quote);
+    setTimeout(() => {
+      if (ref.current) {
+        ref.current.focus();
+        ref.current.setSelectionRange(updated.length, updated.length);
+      }
+    }, 50);
   };
 
   useEffect(() => {
@@ -72,6 +161,7 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
       if (!r.ok) throw new Error(j.error);
       if (j.quote) {
         setQuote(j.quote);
+        scheduleSave(body, j.quote);
         sfx.kick();
         buzz(8);
       }
@@ -82,11 +172,52 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
     const el = ref.current;
     if (!el) return;
     const sel = body.slice(el.selectionStart, el.selectionEnd).trim();
-    if (sel) setQuote(sel.slice(0, 280));
+    if (sel) {
+      const trimmed = sel.slice(0, 280);
+      setQuote(trimmed);
+      scheduleSave(body, trimmed);
+      sfx.click();
+      buzz(6);
+    }
   }
 
   return (
     <div className="stack">
+      {hasLocalBackup && (
+        <div
+          className="card row"
+          style={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            background: "rgba(58, 91, 255, 0.12)",
+            border: "1px solid rgba(58, 91, 255, 0.35)",
+            padding: "10px 14px",
+            borderRadius: 14,
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: "1.2rem" }} aria-hidden="true">💾</span>
+            <span className="small">Tienes un borrador anterior guardado en este navegador.</span>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn small" onClick={restoreLocalBackup}>
+              Restaurar
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                if (localKey) localStorage.removeItem(localKey);
+                setHasLocalBackup(false);
+              }}
+            >
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
+
       <div>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
           <label htmlFor="body" style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>Reseña</label>
@@ -118,6 +249,34 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
           maxLength={8000}
           placeholder="Con una frase basta. Nadie la lee hasta la revelación."
         />
+
+        {/* Sugerencias de inspiración para romper el bloqueo del escritor */}
+        {!body.trim() && (
+          <div className="stack-s" style={{ marginTop: 10 }}>
+            <span className="small muted" style={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+              💡 ¿No sabes qué decir? Toca una para empezar:
+            </span>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              {INSPIRATION_PROMPTS.map((p, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  className="btn ghost small"
+                  style={{
+                    fontSize: "0.78rem",
+                    padding: "5px 10px",
+                    borderRadius: 20,
+                    background: "rgba(255, 255, 255, 0.04)",
+                  }}
+                  onClick={() => insertPrompt(p.text)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 6, flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <p className="hint num" style={{ margin: 0, fontWeight: 700 }}>
@@ -159,15 +318,36 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
             <p className="small" style={{ fontWeight: 700 }}>Tus ideas, ordenadas (no agrega opiniones ni cambia tu nota):</p>
             <p style={{ whiteSpace: "pre-wrap" }}>{sug}</p>
             <div className="row">
-              <button type="button" className="btn small" onClick={() => { setBody(sug); setSug(null); }}>Usar este texto</button>
-              <button type="button" className="btn ghost small" onClick={() => setSug(null)}>Dejar el mío</button>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  setBody(sug);
+                  scheduleSave(sug, quote);
+                  setSug(null);
+                }}
+              >
+                Usar este texto
+              </button>
+              <button type="button" className="btn ghost small" onClick={() => setSug(null)}>
+                Dejar el mío
+              </button>
             </div>
           </div>
         )}
       </div>
+
       <div>
         <label htmlFor="quote" style={{ fontWeight: 700 }}>Frase destacada (opcional)</label>
-        <input id="quote" name="quote" type="text" value={quote} onChange={(e) => setQuote(e.target.value)} maxLength={280} placeholder="Ej. El disco más atmosférico del año..." />
+        <input
+          id="quote"
+          name="quote"
+          type="text"
+          value={quote}
+          onChange={(e) => handleQuoteChange(e.target.value)}
+          maxLength={280}
+          placeholder="Ej. El disco más atmosférico del año..."
+        />
         <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: "wrap" }}>
           {slug && (
             <button
@@ -186,7 +366,18 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
             </button>
           )}
           <button type="button" className="btn ghost small" onClick={useSelection}>Usar texto seleccionado</button>
-          {quote && <button type="button" className="btn ghost small" onClick={() => setQuote("")}>Quitar frase</button>}
+          {quote && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                setQuote("");
+                scheduleSave(body, "");
+              }}
+            >
+              Quitar frase
+            </button>
+          )}
         </div>
         {quoteErr && <p className="hint" role="alert" style={{ color: "var(--danger)" }}>{quoteErr}</p>}
         <p className="hint" style={{ marginTop: 6 }}>

@@ -52,13 +52,24 @@ export default async function Review({ params, searchParams }: { params: Promise
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} cycleId={cycle.id} />
 
           <section className="card stack-s" style={{ padding: "14px 18px", borderRadius: 16, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div className="row" style={{ alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: "1.2rem" }} aria-hidden="true">🔒</span>
-              <strong style={{ fontSize: "0.95rem" }}>Secreto absoluto hasta la revelación</strong>
+            <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: "1.2rem" }} aria-hidden="true">🔒</span>
+                <strong style={{ fontSize: "0.95rem" }}>Secreto absoluto hasta la revelación</strong>
+              </div>
+              {mine.submitted && (
+                <span style={{ fontSize: "0.78rem", fontWeight: 700, background: "rgba(16, 185, 129, 0.2)", color: "#10b981", padding: "3px 8px", borderRadius: 6 }}>
+                  ✓ Entregada
+                </span>
+              )}
             </div>
             <p className="small muted" style={{ margin: "2px 0 0 0", lineHeight: 1.5 }}>
               Tu nota y tu texto son 100% invisibles para los demás (incluyendo al líder del grupo) hasta el <strong>{fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</strong> o cuando todos hayan entregado.
-              {mine.submitted ? <span style={{ color: "#17A864", display: "block", marginTop: 4, fontWeight: 700 }}>✓ Tu reseña ya está entregada. Puedes editarla todas las veces que quieras antes del cierre.</span> : null}
+              {mine.submitted ? (
+                <span style={{ color: "#10b981", display: "block", marginTop: 4, fontWeight: 700 }}>
+                  ✓ Tu voto ya cuenta en el termómetro del Club. Puedes editar tu reseña todas las veces que quieras antes del cierre.
+                </span>
+              ) : null}
             </p>
           </section>
 
