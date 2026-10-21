@@ -176,8 +176,33 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
               {detail.links?.apple && <><input type="hidden" name="altLabel2" value="Apple Music" /><input type="hidden" name="altUrl2" value={detail.links.apple} /></>}
               <label htmlFor="ctx" style={{ margin: 0 }}>¿Por qué lo traes? (opcional)</label>
               <textarea id="ctx" name="context" maxLength={600} placeholder="Una línea para el grupo" style={{ minHeight: 70 }} value={why} onChange={(e) => setWhy(e.target.value)} />
+              <details className="panel flat stack-s" style={{ margin: "4px 0", background: "rgba(255,255,255,0.04)", borderRadius: 12 }}>
+                <summary style={{ fontSize: "0.88rem", fontWeight: 700, cursor: "pointer" }}>
+                  📅 ¿Cuándo vencerá? (Por defecto: sábado 10:00 p. m.)
+                </summary>
+                <div className="row" style={{ alignItems: "end", gap: 8, marginTop: 8 }}>
+                  <div style={{ flex: "1 1 140px" }}>
+                    <label htmlFor="sheet-targetDate" className="small">Fecha de cierre</label>
+                    <input id="sheet-targetDate" name="targetDate" type="date" defaultValue={(() => {
+                      const now = new Date();
+                      const lima = new Date(now.getTime() - 5 * 3600_000);
+                      const day = lima.getUTCDay();
+                      const diff = (6 - day + 7) % 7 || 7;
+                      const target = new Date(lima.getTime() + diff * 86_400_000);
+                      return target.toISOString().slice(0, 10);
+                    })()} />
+                  </div>
+                  <div style={{ flex: "1 1 110px" }}>
+                    <label htmlFor="sheet-targetTime" className="small">Hora (Lima)</label>
+                    <input id="sheet-targetTime" name="targetTime" type="time" defaultValue="22:00" />
+                  </div>
+                </div>
+                <p className="small muted" style={{ margin: "4px 0 0" }}>
+                  Automáticamente el sábado a las 10:00 p. m. También puedes ajustarlo en cualquier momento mientras el disco esté en curso.
+                </p>
+              </details>
               <p className="small">{detail.links?.ytm ? "Encontré el enlace de YouTube Music." : "No encontré el enlace de YouTube Music; podrás pegarlo después en la ficha."}</p>
-              <button className="btn big" type="submit">Proponer para el sábado</button>
+              <button className="btn big" type="submit">Proponer este álbum</button>
             </form>
             <button type="button" className="btn ghost" onClick={close}>Seguir buscando</button>
           </div>

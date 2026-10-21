@@ -14,6 +14,7 @@ import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
 import PendingButton from "@/components/PendingButton";
 import FichaTabs from "@/components/FichaTabs";
 import CoverMorph from "@/components/CoverMorph";
+import { ServiceIcon } from "@/components/StreamingDock";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getStory, captionLine, STORY_VERSION, aiInBackground, aiFailure, albumStory } from "@/lib/ai/oido";
@@ -93,9 +94,19 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", "La historia"]} panes={[
           <div key="t">
 <div className="stack" style={{ gap: 18 }}>
-        <div className="row">
-          {a.ytm_url && <a className="btn big" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 220px" }}><img src="/ytm-icon.png" alt="" width={24} height={24} style={{ borderRadius: "50%" }} />Escuchar en YouTube Music</a>}
-          {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          {a.ytm_url && (
+            <a className="btn big streaming-btn" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 10, flex: "1 1 220px" }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+              Escuchar en YouTube Music
+            </a>
+          )}
+          {(a.alt_links ?? []).map((l: any) => (
+            <a key={l.url} className="btn ghost big streaming-btn" href={l.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "1 1 160px" }}>
+              <ServiceIcon label={l.label || ""} url={l.url} size={20} />
+              {l.label || "Escuchar"}
+            </a>
+          ))}
         </div>
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
         {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}

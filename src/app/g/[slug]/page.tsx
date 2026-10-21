@@ -10,6 +10,9 @@ import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
 import Disc, { type Slice, BRAND_SLICES } from "@/components/Disc";
 import CoverMorph from "@/components/CoverMorph";
+import { findAlbum, getAlbum } from "@/lib/music/deezer";
+import HomeVinylPlayer from "@/components/HomeVinylPlayer";
+import StreamingDock from "@/components/StreamingDock";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
@@ -66,6 +69,21 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => aiInBackground(db, ctx.groupId, `story:${album.id}`, () => albumStory(db, user.id, album.id, { force: !!story })));
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
+  let previewUrl: string | null = null;
+  let previewTrackTitle: string | null = null;
+  if (album && !album.is_fixture) {
+    try {
+      const dz = album.deezer_id ? await getAlbum(album.deezer_id) : await findAlbum(album.title, album.artist);
+      const topTrack = dz?.tracks?.find((t: any) => t.preview);
+      if (topTrack) {
+        previewUrl = topTrack.preview;
+        previewTrackTitle = topTrack.title;
+      }
+    } catch {
+      // Deezer preview is an optional delight enhancement
+    }
+  }
+
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
   const who = progress ? members.map((m) => ({ name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id), color: m.avatar_color })) : [];
@@ -94,28 +112,21 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         <div style={{ marginTop: 8 }}><Flash e={q.e} m={q.m} /></div>
 
         <section aria-labelledby="hero-title">
-          <div className="sleeve-stage">
-            <div className="vinyl" aria-hidden={!progress}>
-              <div>
-                {progress ? (
-                  <Disc slices={slices} size="100%" ink="#15110F" hole={picker.avatar_color} empty="rgba(255,255,255,.12)" stroke={3} holeR={7} label={`${progress.submitted} de ${progress.total} reseñas entregadas`} />
-                ) : (
-                  <Disc slices={members.map((m) => ({ color: m.avatar_color, filled: true }))} size="100%" ink="#15110F" hole={picker.avatar_color} stroke={3} holeR={7} />
-                )}
-              </div>
-            </div>
-            {album ? (
-              <CoverMorph name={`cover-${album.id}`}>
-                <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Lista de canciones de ${album.title}`}>
-                  <Cover url={album.cover_url} title={album.title} priority />
-                </Link>
-              </CoverMorph>
-            ) : (
-              <div className="sleeve">
-                <div className="cover-ph" style={{ aspectRatio: "1", height: "100%", border: 0, background: "var(--p-soft)", color: "var(--fg)" }}><span>{isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`}</span></div>
-              </div>
-            )}
-          </div>
+          <HomeVinylPlayer
+            slug={slug}
+            albumId={album?.id ?? null}
+            albumTitle={album?.title ?? null}
+            albumArtist={album?.artist ?? null}
+            coverUrl={album?.cover_url ?? null}
+            pickerAvatarColor={picker.avatar_color}
+            pickerName={picker.display_name}
+            isPicker={isPicker}
+            slices={progress ? slices : members.map((m) => ({ color: m.avatar_color, filled: true }))}
+            submittedCount={progress?.submitted ?? 0}
+            totalCount={progress?.total ?? members.length}
+            previewUrl={previewUrl}
+            previewTrackTitle={previewTrackTitle}
+          />
 
           {album ? (
             <>
@@ -172,15 +183,15 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           )}
           {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
 
-          <div className="cta-dock home-dock">
-            {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
-            {listening && <Link className="btn big" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver o editar mi reseña" : "Escribir mi reseña"}</Link>}
-            {album?.ytm_url && (
-              <a className="btn ghost round" href={album.ytm_url} target="_blank" rel="noopener noreferrer" aria-label="Escuchar en YouTube Music">
-                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-              </a>
-            )}
-          </div>
+          <StreamingDock
+            slug={slug}
+            isPicker={isPicker}
+            listening={listening}
+            cycleStatus={cycle.status}
+            hasReviewed={!!mine?.submitted}
+            ytmUrl={album?.ytm_url}
+            altLinks={album?.alt_links}
+          />
 
           {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
         </section>

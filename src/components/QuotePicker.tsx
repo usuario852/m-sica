@@ -1,5 +1,7 @@
 "use client";
+
 import { useRef, useState } from "react";
+import { buzz, sfx } from "@/lib/sfx";
 
 /** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por Oído. */
 export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defaultBody: string; defaultQuote: string; slug?: string }) {
@@ -20,6 +22,8 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       setSug(j.text);
+      sfx.click();
+      buzz(6);
     } catch (e: any) { setErr(e?.message || "No se pudo."); } finally { setBusy(false); }
   }
 
@@ -34,7 +38,11 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
       const r = await fetch("/api/oido/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, text: body }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      if (j.quote) setQuote(j.quote);
+      if (j.quote) {
+        setQuote(j.quote);
+        sfx.kick();
+        buzz(8);
+      }
     } catch (e: any) { setQuoteErr(e?.message || "No se pudo sugerir la frase."); } finally { setQuoteBusy(false); }
   }
 

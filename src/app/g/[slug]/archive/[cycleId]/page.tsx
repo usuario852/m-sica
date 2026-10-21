@@ -20,6 +20,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
+import { ServiceIcon } from "@/components/StreamingDock";
 
 export const metadata = { title: "Álbum revelado" };
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
@@ -59,7 +60,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   }
   const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
-  const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
+  const albRow = (await db.query<any>(`SELECT tracklist, ytm_url, alt_links FROM albums WHERE id=$1`, [same[0].album_id]))[0];
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
   const pk = payload.picker;
@@ -82,9 +83,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <h1 className="display-m">{payload.album.title}</h1>
           <p style={{ fontWeight: 600, fontSize: "1.1rem", marginTop: 8 }}>{payload.album.artist}{payload.album.releaseDate ? `, ${payload.album.releaseDate.slice(0, 4)}` : ""}.{pk ? ` Lo trajo ${pk.name}.` : ""}</p>
         </div>
-        <div className="row">
-          <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 200px" }}>Ver la revelación</Link>
-          <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 160px" }}>Temas y enlaces</Link>
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 180px" }}>Ver la revelación</Link>
+          <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 140px" }}>Temas y ficha</Link>
+          {albRow?.ytm_url && (
+            <a className="btn ghost round streaming-btn" href={albRow.ytm_url} target="_blank" rel="noopener noreferrer" title="Escuchar en YouTube Music" aria-label="Escuchar en YouTube Music">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+            </a>
+          )}
+          {(albRow?.alt_links ?? []).map((l: any) => (
+            <a key={l.url} className="btn ghost round streaming-btn" href={l.url} target="_blank" rel="noopener noreferrer" title={l.label || "Escuchar"} aria-label={l.label || "Escuchar"}>
+              <ServiceIcon label={l.label || ""} url={l.url} size={20} />
+            </a>
+          ))}
         </div>
 
         {canEditCover && (
