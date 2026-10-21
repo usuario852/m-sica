@@ -5,7 +5,7 @@ import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { after } from "next/server";
 import { chatHistory, getRecs, getSummary, getTrivia, aiInBackground, aiFailure, albumTrivia, summarize, recommend } from "@/lib/ai/oido";
 import AutoRefresh from "@/components/AutoRefresh";
-import { Flash } from "@/components/ui";
+import { Cover, Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
 import ScreenTint from "@/components/ScreenTint";
 import SafeImg from "@/components/SafeImg";
@@ -166,9 +166,11 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                 {revealed.map((r: any) => <Link key={r.id} href={`?tab=sum&c=${r.id}`} aria-current={r.id === cur.id ? "true" : undefined}>{r.title}</Link>)}
               </div>
             )}
-            <div className="row" style={{ flexWrap: "nowrap" }}>
-              {cur.cover_url ? <SafeImg src={cur.cover_url} size={64} /> : null}
-              <div><p style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "-0.02em" }}>{cur.title}</p><p className="small muted">{cur.artist}, ciclo {cur.ordinal}</p></div>
+            <div className="row" style={{ flexWrap: "nowrap", gap: 12, alignItems: "center" }}>
+              <div style={{ width: 64, height: 64, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
+                <Cover url={cur.cover_url} title={cur.title} />
+              </div>
+              <div><p style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "-0.02em", margin: 0 }}>{cur.title}</p><p className="small muted" style={{ margin: "2px 0 0" }}>{cur.artist}, ciclo {cur.ordinal}</p></div>
             </div>
             {summary ? (
               <>
@@ -223,7 +225,18 @@ export default async function AiPage({ params, searchParams }: { params: Promise
             <p style={{ fontWeight: 600 }}>Ideas para tu próximo turno, armadas con lo que el grupo ya puntuó. Cada una se comprueba en Deezer y ninguna está en el archivo.</p>
             {recs?.recs.map((r, i) => (
               <div key={i} className="rec rise" style={{ animationDelay: `${i * 80}ms` }}>
-                {r.cover /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={r.cover} alt="" referrerPolicy="no-referrer" /> : <span className="hit-ph" />}
+                {r.cover /* eslint-disable-next-line @next/next/no-img-element */ ? (
+                  <img
+                    src={r.cover}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = `/api/cover/${encodeURIComponent(r.title)}`;
+                    }}
+                  />
+                ) : (
+                  <span className="hit-ph" />
+                )}
                 <div className="stack-s" style={{ minWidth: 0, gap: 4 }}>
                   <strong style={{ fontSize: "1.1rem", letterSpacing: "-0.02em" }}>{r.title}</strong>
                   <span className="small muted">{r.artist}{r.year ? `, ${r.year}` : ""}. {r.kind === "explorar" ? "Para explorar" : "Va con el grupo"}</span>
