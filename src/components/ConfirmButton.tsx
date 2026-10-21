@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { buzz } from "@/lib/sfx";
+import { buzz, sfx } from "@/lib/sfx";
 
 interface ConfirmButtonProps {
   children: ReactNode;
@@ -29,8 +29,12 @@ export default function ConfirmButton({
       style={style}
       onClick={(e) => {
         buzz(12);
+        sfx.click();
         if (!window.confirm(confirmMessage)) {
           e.preventDefault();
+        } else {
+          buzz(16);
+          sfx.kick();
         }
       }}
     >

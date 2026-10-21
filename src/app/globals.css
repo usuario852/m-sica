@@ -573,7 +573,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .tp-n { font-weight: 700; opacity: 0.8; }
 .tp-t { position: relative; padding-bottom: 6px; overflow-wrap: anywhere; }
 .tp-bar { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--acc, var(--fg)); transition: width 250ms linear; }
-.tp-play { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--fg); background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
+.tp-play { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--fg); background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.8,.2,1), background 160ms ease, box-shadow 160ms ease; }
+.tp-play:hover { transform: scale(1.08); }
+.tp-play:active { transform: scale(0.92); }
 .tp-play[aria-pressed="true"] { background: var(--acc, var(--fg)); color: var(--on-acc, var(--p)); border-color: transparent; }
 .tp-play.off { border: 0; }
 .story { display: grid; gap: 18px; }
