@@ -475,8 +475,10 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .fp2-wipe, .fp2-inner, .fp2-score, .fp2-quote, .fp2-track span { animation: none !important; } }
 .review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 10px; }
 .review-block { background: var(--p); color: var(--on-p); border: 2px solid var(--fg); border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.react { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid var(--on-p, currentColor); background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; }
-.react.on { background: var(--on-p); color: var(--p); }
+.react { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid var(--on-p, currentColor); background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: transform 140ms cubic-bezier(.2,.8,.2,1), background 160ms ease, box-shadow 160ms ease; }
+.react:hover { transform: translateY(-1px) scale(1.04); box-shadow: 0 4px 12px rgb(0 0 0 / 0.14); }
+.react:active { transform: translateY(1px) scale(0.95); }
+.react.on { background: var(--on-p); color: var(--p); box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
 .bar-track { height: 22px; border-radius: 11px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; display: block; }
 .bar-track > span { display: block; height: 100%; border-radius: 11px; }
 .auth2 { position: relative; min-height: 100dvh; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
