@@ -38,6 +38,7 @@ export default function HomeVinylPlayer({
 }: HomeVinylPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -70,6 +71,8 @@ export default function HomeVinylPlayer({
       audioRef.current.onerror = () => {
         setIsPlaying(false);
         setProgressPct(0);
+        setErrorMsg("No se pudo cargar la muestra de audio en este momento.");
+        setTimeout(() => setErrorMsg(null), 3500);
       };
     }
 
@@ -84,7 +87,11 @@ export default function HomeVinylPlayer({
       buzz(8);
       a.play()
         .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+        .catch(() => {
+          setIsPlaying(false);
+          setErrorMsg("La muestra de audio no pudo reproducirse.");
+          setTimeout(() => setErrorMsg(null), 3500);
+        });
     }
   };
 
@@ -205,6 +212,13 @@ export default function HomeVinylPlayer({
           >
             <span>{isPicker ? "Tu disco va aquí" : `${pickerName} está eligiendo`}</span>
           </div>
+        </div>
+      )}
+      {errorMsg && (
+        <div style={{ position: "absolute", bottom: -36, left: 0, right: 0, zIndex: 10 }}>
+          <p className="flash e" style={{ margin: 0, fontSize: "0.82rem", textAlign: "center" }}>
+            {errorMsg}
+          </p>
         </div>
       )}
     </div>

@@ -86,8 +86,23 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
           )}
         </div>
         <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => handleBodyChange(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
-        <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
-          <p className="hint num" style={{ margin: 0 }}>{body.trim() ? body.trim().split(/\s+/).length : 0} palabras</p>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 6, flexWrap: "wrap", gap: 8 }}>
+          <div className="row" style={{ alignItems: "center", gap: 8 }}>
+            <p className="hint num" style={{ margin: 0, fontWeight: 700 }}>
+              {(() => {
+                const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+                const chars = body.length;
+                return `${words} ${words === 1 ? "palabra" : "palabras"} · ${chars} caracteres`;
+              })()}
+            </p>
+            {(() => {
+              const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+              if (words === 0) return null;
+              if (words < 10) return <span style={{ fontSize: "0.78rem", color: "#f59e0b", fontWeight: 600 }}>💡 Cuéntanos un poco más</span>;
+              if (words < 35) return <span style={{ fontSize: "0.78rem", color: "#10b981", fontWeight: 600 }}>✓ Buena longitud</span>;
+              return <span style={{ fontSize: "0.78rem", color: "#3A5BFF", fontWeight: 600 }}>🔥 Gran detalle</span>;
+            })()}
+          </div>
           {slug && <button type="button" className="btn ghost small" onClick={polish} disabled={busy || body.trim().length < 15} aria-busy={busy}>{busy ? "Ordenando…" : "Ordenar mis ideas con Oído"}</button>}
         </div>
         {err && <p className="hint" role="alert">{err}</p>}
