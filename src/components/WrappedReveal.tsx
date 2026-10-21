@@ -157,7 +157,7 @@ export default function WrappedReveal({
   const last = scenes.length - 1;
   const scene = scenes[Math.min(idx, last)];
   const go = useCallback((k: number) => setIdx(Math.max(0, Math.min(last, k))), [last]);
-  const manual = useCallback((k: number) => { setPlaying(false); sfx.click(); go(k); }, [go]);
+  const manual = useCallback((k: number) => { setPlaying(false); sfx.click(); buzz(6); go(k); }, [go]);
   const start = () => { setPlaying(true); sfx.click(); buzz(6); go(1); };
 
   useEffect(() => { reduce.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches; if (autoplay && !reduce.current) setPlaying(true); }, [autoplay]);
@@ -276,7 +276,7 @@ export default function WrappedReveal({
               </svg>
             </button>
           )}
-          <button type="button" className="fp-btn" onClick={() => { setPlaying((v) => !v); sfx.click(); }} aria-pressed={playing} aria-label={playing ? "Pausar" : "Avanzar solo"}>
+          <button type="button" className="fp-btn" onClick={() => { setPlaying((v) => !v); sfx.click(); buzz(6); }} aria-pressed={playing} aria-label={playing ? "Pausar" : "Avanzar solo"}>
             {playing ? <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg> : <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>}
           </button>
           <Link className="fp-btn" href={exitHref} aria-label="Salir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>
@@ -309,7 +309,7 @@ export default function WrappedReveal({
             <div className="wr-intro-row">
               {!playing && <button type="button" className="wr-start" onClick={start}>Empezar</button>}
               <label className="sr" htmlFor="ord">Orden</label>
-              <select id="ord" value={order} onChange={(e) => { setOrder(e.target.value as Order); }}>
+              <select id="ord" value={order} onChange={(e) => { sfx.click(); buzz(6); setOrder(e.target.value as Order); }}>
                 <option value="arrival">Como fueron entregando</option>
                 <option value="asc">De la más baja a la más alta</option>
                 <option value="desc">De la más alta a la más baja</option>
@@ -357,7 +357,7 @@ export default function WrappedReveal({
                 {copied ? "✓ Copiado" : "📋 Copiar texto"}
               </button>
             </div>
-            <label className="toggle" style={{ margin: 0, alignSelf: "center" }}><input type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} />Incluir la nota de cada uno</label>
+            <label className="toggle" style={{ margin: 0, alignSelf: "center" }}><input type="checkbox" checked={withNames} onChange={(e) => { sfx.click(); buzz(6); setWithNames(e.target.checked); }} />Incluir la nota de cada uno</label>
             <div className="row" style={{ justifyContent: "center" }}>
               <Link className="btn ghost" href={exitHref} style={{ color: scene.fg, borderColor: scene.fg }}>Leer las reseñas completas</Link>
               <button type="button" className="btn ghost" onClick={() => { manual(0); }} style={{ color: scene.fg, borderColor: scene.fg }}>Ver de nuevo</button>

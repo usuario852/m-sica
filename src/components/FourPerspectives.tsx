@@ -153,7 +153,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
       <div className="fp2-top">
         <Disc slices={people.map((p, i) => ({ color: p.color, filled: i < revealedCount }))} size={60} ink={g.on} hole={g.c} empty={empty} stroke={4} holeR={14} label={`${revealedCount} de ${people.length} notas reveladas`} />
         <div className="row" style={{ gap: 0 }}>
-          <button type="button" className="fp-btn" onClick={() => setPlaying((v) => !v)} aria-pressed={playing} aria-label={playing ? "Pausar el avance automático" : "Avanzar solo"}>
+          <button type="button" className="fp-btn" onClick={() => { setPlaying((v) => !v); sfx.click(); buzz(6); }} aria-pressed={playing} aria-label={playing ? "Pausar el avance automático" : "Avanzar solo"}>
             {playing ? <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg> : <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>}
           </button>
           <Link className="fp-btn" href={exitHref} aria-label="Salir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>
@@ -261,7 +261,7 @@ export default function FourPerspectives({ payload, autoplay, exitHref, groupNam
                 </button>
               </div>
               <label className="toggle" style={{ margin: 0, alignSelf: "flex-start" }}>
-                <input type="checkbox" checked={withNames} onChange={(e) => setWithNames(e.target.checked)} />Incluir la nota de cada uno
+                <input type="checkbox" checked={withNames} onChange={(e) => { sfx.click(); buzz(6); setWithNames(e.target.checked); }} />Incluir la nota de cada uno
               </label>
               <div className="row">
                 <Link className="btn ghost" href={exitHref} style={{ color: g.on, borderColor: g.on }}>Leer las reseñas completas</Link>
