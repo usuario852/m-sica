@@ -22,6 +22,7 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
 import { findAlbum, getAlbum } from "@/lib/music/deezer";
+import ShareAlbum from "@/components/ShareAlbum";
 
 export const metadata = { title: "Ficha del álbum" };
 export const maxDuration = 90;
@@ -108,6 +109,35 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             </a>
           ))}
         </div>
+        {cyc?.status === "listening" && (
+          <Link
+            href={`/g/${slug}/review`}
+            className="btn big"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              background: "linear-gradient(135deg, #3A5BFF 0%, #10b981 100%)",
+              color: "#fff",
+              fontWeight: 800,
+              fontSize: "1.02rem",
+              borderRadius: 14,
+              boxShadow: "0 4px 16px rgba(58, 91, 255, 0.25)",
+              textDecoration: "none",
+            }}
+          >
+            <span aria-hidden="true">✍️</span> Calificar y opinar sobre este disco
+          </Link>
+        )}
+
+        <ShareAlbum
+          slug={slug}
+          albumId={a.id}
+          albumTitle={a.title}
+          albumArtist={a.artist}
+        />
+
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
         {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
