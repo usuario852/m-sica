@@ -203,12 +203,17 @@ export default function WrappedReveal({
 
   async function share() {
     const s = payload.stats;
-    let text = `${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
+    let text = `🎧 ${payload.album.title}, de ${payload.album.artist}\n${groupName}: ${fmt(s.mean)} de media (${s.votes} notas)`;
     if (withNames) text += "\n" + payload.perspectives.map((p) => `${p.name} ${fmt(p.rating)}`).join(", ");
     if (W.tema) text += `\nEl tema de la semana: ${W.tema.title}`;
+    if (predictionWinner) text += `\n🏆 Oído de Oro (Quiniela): ${predictionWinner.name} (${fmt(predictionWinner.guess)})`;
     try {
-      if (navigator.share) await navigator.share({ title: payload.album.title, text });
-      else { await navigator.clipboard.writeText(text); setStatus("Copiado. Pégalo en el grupo de WhatsApp."); }
+      if (navigator.share) {
+        await navigator.share({ title: payload.album.title, text });
+      } else {
+        const wa = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(wa, "_blank", "noopener,noreferrer");
+      }
     } catch { /* canceló */ }
   }
 
