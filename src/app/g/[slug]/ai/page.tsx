@@ -17,6 +17,7 @@ import WhoWrote from "@/components/WhoWrote";
 import { duel, monthAwards, revealedRows, whoWrote, guessQs, hiloAlbums } from "@/lib/domain/games";
 import GamesHub from "@/components/GamesHub";
 import { listMembers } from "@/lib/domain/groups";
+import DuelShareButton from "@/components/DuelShareButton";
 
 export const metadata = { title: "Oído" };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -140,6 +141,14 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                     </div>
                   )}
                   {du.closest && <p className="small">Donde más coincidieron: {du.closest.title} ({f1(du.closest.ra)} y {f1(du.closest.rb)}).</p>}
+                  <DuelShareButton
+                    aName={du.a}
+                    bName={du.b}
+                    shared={du.shared}
+                    avgGap={du.avgGap}
+                    clash={du.clash}
+                    closest={du.closest}
+                  />
                 </div>
               )}
             </section>
