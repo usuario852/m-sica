@@ -15,6 +15,7 @@ import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
+import { getPredictions } from "@/lib/domain/predictions";
 
 export const metadata = { title: "Mi reseña" };
 
@@ -28,10 +29,12 @@ export default async function Review({ params, searchParams }: { params: Promise
   const album = (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0];
   const mine = await getMyReview(db, user.id, cycle.id);
   const tracks: string[] = Array.isArray(album.tracklist) ? album.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
+  const bets = await getPredictions(db, cycle.id);
+  const myBet = bets.find((b) => b.userId === user.id);
   return (
     <div className="ground ground-page grain" style={{ ...screenVars(album.palette, user.avatarColor), ["--me" as string]: user.avatarColor, ["--on-me" as string]: inkOn(user.avatarColor) }}>
       <ScreenTint color={screenColor(album.palette, user.avatarColor)} />
-      <main className="main stack" style={{ maxWidth: 720, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
+      <main className="main stack" style={{ maxWidth: 720, paddingTop: "calc(16px + env(safe-area-inset-top))", paddingBottom: "calc(100px + env(safe-area-inset-bottom))" }}>
         <Link className="link-more" href={`/g/${slug}`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
         </Link>
@@ -47,11 +50,34 @@ export default async function Review({ params, searchParams }: { params: Promise
           <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} cycleId={cycle.id} />
-          <p style={{ fontWeight: 500 }}>
-            Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} o cuando entreguen todos). Antes de eso solo se ve que ya entregaste.
-            {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}
-          </p>
-          <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)" }}>
+
+          <section className="card stack-s" style={{ padding: "14px 18px", borderRadius: 16, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div className="row" style={{ alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: "1.2rem" }} aria-hidden="true">🔒</span>
+              <strong style={{ fontSize: "0.95rem" }}>Secreto absoluto hasta la revelación</strong>
+            </div>
+            <p className="small muted" style={{ margin: "2px 0 0 0", lineHeight: 1.5 }}>
+              Tu nota y tu texto son 100% invisibles para los demás (incluyendo al líder del grupo) hasta el <strong>{fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</strong> o cuando todos hayan entregado.
+              {mine.submitted ? <span style={{ color: "#17A864", display: "block", marginTop: 4, fontWeight: 700 }}>✓ Tu reseña ya está entregada. Puedes editarla todas las veces que quieras antes del cierre.</span> : null}
+            </p>
+          </section>
+
+          <div className="row" style={{ alignItems: "center", justifyContent: "space-between", padding: "12px 16px", borderRadius: 14, background: "rgba(255, 190, 11, 0.08)", border: "1px solid rgba(255, 190, 11, 0.2)" }}>
+            <div className="row" style={{ gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: "1.2rem" }} aria-hidden="true">🎲</span>
+              <div>
+                <strong style={{ fontSize: "0.9rem", display: "block" }}>La Quiniela del Club</strong>
+                <span className="small muted">
+                  {myBet ? `Pronosticaste un ${myBet.guess} de media para este disco.` : "Aún no dejas tu pronóstico de qué nota le dará el grupo."}
+                </span>
+              </div>
+            </div>
+            <Link href={`/g/${slug}#quiniela`} className="btn ghost small" style={{ fontWeight: 700 }}>
+              {myBet ? "Cambiar pronóstico" : "Apostar"}
+            </Link>
+          </div>
+
+          <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
             <button className="btn big" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Entregar reseña"}</button>
             {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Borrador</button>}
           </div>
