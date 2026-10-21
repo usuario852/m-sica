@@ -21,6 +21,7 @@ import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
 import { ServiceIcon } from "@/components/StreamingDock";
+import OptimisticReactions from "@/components/OptimisticReactions";
 
 export const metadata = { title: "Álbum revelado" };
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
@@ -64,6 +65,23 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
   const pk = payload.picker;
+
+  // Dinámicas del grupo: Duelo y Conexiones entre miembros
+  const sortedReviews = [...full.reviews].sort((a: any, b: any) => Number(b.rating) - Number(a.rating));
+  const highest = sortedReviews[0];
+  const lowest = sortedReviews[sortedReviews.length - 1];
+  const spread = highest && lowest && sortedReviews.length >= 2 ? Number(highest.rating) - Number(lowest.rating) : 0;
+
+  const favCounts = new Map<string, string[]>();
+  for (const r of full.reviews) {
+    const fav = r.fav_track?.trim();
+    if (fav) {
+      const list = favCounts.get(fav) ?? [];
+      list.push(r.display_name);
+      favCounts.set(fav, list);
+    }
+  }
+  const topFav = [...favCounts.entries()].filter(([, names]) => names.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
   return (
     <div className="ground ground-page grain" style={screenVars(payload.album.palette, pk?.color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(payload.album.palette, pk?.color ?? "#3A5BFF")} />
@@ -120,6 +138,42 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="small">{waFail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Oído está escribiendo el mensaje.</span><AutoRefresh /></div>) : null}
         </section>
 
+        {sortedReviews.length >= 2 && (
+          <section className="panel flat stack-s" style={{ background: "rgba(255, 255, 255, 0.05)", borderRadius: 18, border: "1.5px solid rgb(255 255 255 / 0.12)", padding: "16px 20px" }}>
+            <h2 style={{ fontSize: "1.2rem", letterSpacing: "-0.02em", margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              ⚡ Dinámicas del Grupo
+            </h2>
+            <div className="row" style={{ gap: 12, marginTop: 8, flexWrap: "wrap" }}>
+              {spread >= 1.5 && highest && lowest && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>⚔️ El Duelo de Opiniones</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    <strong>{highest.display_name}</strong> le puso <b>{fmt(Number(highest.rating))}</b> vs. <strong>{lowest.display_name}</strong> que le puso <b>{fmt(Number(lowest.rating))}</b>.
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Brecha de {fmt(spread)} puntos entre ambos extremos.</p>
+                </div>
+              )}
+              {topFav && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🤝 Punto de Encuentro</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    Coincidieron en el tema favorito: «<b>{topFav[0]}</b>».
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Elegido por {topFav[1].join(" y ")}.</p>
+                </div>
+              )}
+              {spread < 1.0 && sortedReviews.length >= 3 && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🕊️ Gran Consenso</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    Casi unánimes: todos puntuaron dentro de un margen estrecho de {fmt(spread)} puntos.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
         <section aria-labelledby="rev" className="stack">
           <h2 id="rev" style={{ fontSize: "1.8rem", letterSpacing: "-0.035em" }}>Lo que dijo cada uno</h2>
           <div className="review-grid">
@@ -134,17 +188,15 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 ) : r.fav_track ? <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p> : null}
                 {r.late && <p className="small" style={{ fontWeight: 700 }}>Llegó después de la revelación</p>}
                 <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
-                <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
-                  {REACTIONS.map(([val, label]) => {
-                    const n = reactionsFor(r.user_id).filter((x: any) => x.emoji === val).length;
-                    const mine = reactionsFor(r.user_id).some((x: any) => x.emoji === val && x.user_id === user.id);
-                    return (
-                      <form key={val} action={reactAction.bind(null, slug, cycleId, r.user_id, val)}>
-                        <button type="submit" className={`react ${mine ? "on" : ""}`} aria-pressed={mine}>{label}{n > 0 ? ` ${n}` : ""}</button>
-                      </form>
-                    );
-                  })}
-                </div>
+                <OptimisticReactions
+                  slug={slug}
+                  cycleId={cycleId}
+                  reviewUserId={r.user_id}
+                  reviewerName={r.display_name}
+                  currentUserId={user.id}
+                  initialReactions={reactionsFor(r.user_id)}
+                  reactionsConfig={REACTIONS}
+                />
                 {isOwner && (
                   <details style={{ marginTop: 8, fontSize: "0.85rem" }}>
                     <summary style={{ cursor: "pointer", color: "inherit", opacity: 0.8 }}>Reasignar autor de esta reseña</summary>

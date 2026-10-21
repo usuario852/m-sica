@@ -9,7 +9,11 @@ export interface Records {
   pickers: { name: string; color: string; mean: number; albums: number }[];
   divided: { cycleId: string; title: string; cover: string | null; min: number; max: number; spread: number } | null;
   consensus: { cycleId: string; title: string; cover: string | null; min: number; max: number; spread: number } | null;
-  soul: { best: { name: string; color: string; match: number; shared: number } | null; worst: { name: string; color: string; match: number; shared: number } | null } | null;
+  soul: {
+    best: { name: string; color: string; match: number; shared: number } | null;
+    worst: { name: string; color: string; match: number; shared: number } | null;
+    all?: { name: string; color: string; match: number; shared: number }[];
+  } | null;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -43,7 +47,7 @@ export function computeRecords(rows: { cycleId: string; title: string; cover: st
     pickers,
     divided: div && div.max - div.min >= 1 ? pack(div) : null,
     consensus: con && con !== div ? pack(con) : null,
-    soul: pairs.length ? { best: pairs[0], worst: pairs.length > 1 ? pairs[pairs.length - 1] : null } : null,
+    soul: pairs.length ? { best: pairs[0], worst: pairs.length > 1 ? pairs[pairs.length - 1] : null, all: pairs } : null,
   };
 }
 

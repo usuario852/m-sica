@@ -327,6 +327,13 @@ export async function reactAction(slug: string, cycleId: string, reviewUserId: s
   redirect(`/g/${slug}/archive/${cycleId}`);
 }
 
+export async function toggleReactionOptimisticAction(slug: string, cycleId: string, reviewUserId: string, emoji: string) {
+  const { user } = await requireGroup(slug);
+  await reveal.toggleReaction(await getDb(), user.id, cycleId, reviewUserId, emoji);
+  revalidatePath(`/g/${slug}/archive/${cycleId}`);
+  return { ok: true };
+}
+
 export async function dismissNotificationsAction(slug: string) {
   const { user, ctx } = await requireGroup(slug);
   await (await getDb()).query(`UPDATE notifications SET read_at = now() WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL`, [user.id, ctx.groupId]);

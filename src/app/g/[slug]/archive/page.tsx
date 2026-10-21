@@ -88,6 +88,23 @@ export default async function Archive({ params, searchParams }: { params: Promis
                 <p className="rec-big">{rec.soul.best.name}</p>
                 <p className="rec-sub">{rec.soul.best.match}% de coincidencia en {rec.soul.best.shared} discos.</p>
                 {rec.soul.worst && <p className="rec-sub2">Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).</p>}
+                {rec.soul.all && rec.soul.all.length > 2 && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary style={{ cursor: "pointer", fontSize: "0.82rem", fontWeight: 700, opacity: 0.9 }}>
+                      Ver afinidad con todo el grupo ({rec.soul.all.length})
+                    </summary>
+                    <ol className="rec-list" style={{ marginTop: 6 }}>
+                      {rec.soul.all.map((m) => (
+                        <li key={m.name}>
+                          <i style={{ background: m.color }} />
+                          {m.name}
+                          <b>{m.match}%</b>
+                          <span>{m.shared} discos</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </div>
             )}
           </section>

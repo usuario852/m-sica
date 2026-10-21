@@ -183,6 +183,64 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           )}
           {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
 
+          {listening && (
+            mine?.submitted ? (
+              <div
+                className="card rise d4"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "12px 16px",
+                  borderRadius: 16,
+                  background: "color-mix(in srgb, #10b981 12%, transparent)",
+                  border: "1.5px solid color-mix(in srgb, #10b981 35%, transparent)",
+                  marginTop: 12,
+                }}
+              >
+                <span style={{ fontSize: "1.35rem" }} aria-hidden="true">🔒</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ fontWeight: 800, fontSize: "0.92rem", color: "#10b981", margin: 0 }}>
+                    Tu reseña está entregada y bajo llave
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>
+                    Nadie puede ver tu nota hasta el sábado a las 10:00 p. m. Puedes editarla en cualquier momento si cambias de opinión.
+                  </p>
+                </div>
+                <Link href={`/g/${slug}/review`} className="btn ghost small" style={{ flexShrink: 0, padding: "5px 12px" }}>
+                  Editar
+                </Link>
+              </div>
+            ) : (
+              <div
+                className="card rise d4"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "12px 16px",
+                  borderRadius: 16,
+                  background: "color-mix(in srgb, var(--accent, #3A5BFF) 12%, transparent)",
+                  border: "1.5px solid color-mix(in srgb, var(--accent, #3A5BFF) 35%, transparent)",
+                  marginTop: 12,
+                }}
+              >
+                <span style={{ fontSize: "1.35rem" }} aria-hidden="true">🎧</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ fontWeight: 800, fontSize: "0.92rem", margin: 0 }}>
+                    Tu turno: Escucha el disco y califícalo
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>
+                    Elige tu app favorita abajo. Tu nota se mantiene en secreto hasta la revelación.
+                  </p>
+                </div>
+                <Link href={`/g/${slug}/review`} className="btn small" style={{ flexShrink: 0, padding: "5px 14px" }}>
+                  Escribir
+                </Link>
+              </div>
+            )
+          )}
+
           <StreamingDock
             slug={slug}
             isPicker={isPicker}
