@@ -118,8 +118,13 @@ export default function InstallApp() {
                 p.prompt();
                 const r = await p.userChoice.catch(() => null);
                 (window as any).__installPrompt = null;
-                if (r?.outcome === "accepted") setDone(true);
-                else setMode("other");
+                if (r?.outcome === "accepted") {
+                  setDone(true);
+                  sfx.celebrate();
+                  buzz(20);
+                } else {
+                  setMode("other");
+                }
               }}
             >
               Instalar ahora
