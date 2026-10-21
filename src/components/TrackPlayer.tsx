@@ -46,48 +46,68 @@ export default function TrackPlayer({ tracks }: { tracks: PlayTrack[] }) {
   }
 
   return (
-    <ol className="tp">
-      {tracks.map((t) => (
-        <li key={t.n} className={cur === t.n ? "on" : ""}>
-          <span className="tp-n">
-            {cur === t.n ? (
-              <span className="eq-bars" style={{ height: 12 }} aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-            ) : (
-              t.n
-            )}
-          </span>
-          <span className="tp-t">
-            {t.title}
-            <span className="tp-bar" style={{ width: cur === t.n ? `${pct}%` : 0 }} aria-hidden="true" />
-          </span>
-          <span className="small tp-len">{mmss(t.lengthMs)}</span>
-          {t.preview ? (
-            <button
-              type="button"
-              className="tp-play"
-              onClick={() => play(t)}
-              aria-label={`${cur === t.n ? "Pausar" : "Escuchar 30 s de"} ${t.title}`}
-              aria-pressed={cur === t.n}
-            >
+    <div>
+      <ol className="tp">
+        {tracks.map((t) => (
+          <li
+            key={t.n}
+            className={cur === t.n ? "on" : ""}
+            onClick={t.preview ? () => play(t) : undefined}
+            style={{ cursor: t.preview ? "pointer" : "default" }}
+          >
+            <span className="tp-n">
               {cur === t.n ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" />
-                </svg>
+                <span className="eq-bars" style={{ height: 12 }} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
               ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M8 5v14l11-7z" fill="currentColor" />
-                </svg>
+                t.n
               )}
-            </button>
-          ) : (
-            <span className="tp-play off" aria-hidden="true" />
-          )}
-        </li>
-      ))}
-    </ol>
+            </span>
+            <span className="tp-t">
+              {t.title}
+              <span className="tp-bar" style={{ width: cur === t.n ? `${pct}%` : 0 }} aria-hidden="true" />
+            </span>
+            <span className="small tp-len">
+              {cur === t.n ? `${Math.round((pct / 100) * 30)}s` : mmss(t.lengthMs)}
+            </span>
+            {t.preview ? (
+              <button
+                type="button"
+                className="tp-play"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  play(t);
+                }}
+                aria-label={`${cur === t.n ? "Pausar" : "Escuchar 30 s de"} ${t.title}`}
+                aria-pressed={cur === t.n}
+              >
+                {cur === t.n ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" fill="currentColor" />
+                  </svg>
+                )}
+              </button>
+            ) : (
+              <span className="tp-play off" aria-hidden="true" />
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 8, opacity: 0.75, flexWrap: "wrap", gap: 6 }}>
+        <span className="small muted" style={{ fontSize: "0.76rem" }}>
+          🎧 Muestras de 30 s cortesía de Deezer
+        </span>
+        <span className="small muted" style={{ fontSize: "0.76rem" }}>
+          Toca cualquier tema para escuchar
+        </span>
+      </div>
+    </div>
   );
 }
