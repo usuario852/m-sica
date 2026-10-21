@@ -7,6 +7,8 @@ interface StreamingDockProps {
   listening: boolean;
   cycleStatus: string;
   hasReviewed: boolean;
+  albumTitle?: string | null;
+  albumArtist?: string | null;
   ytmUrl?: string | null;
   altLinks?: Array<{ label: string; url: string }> | null;
 }
@@ -55,55 +57,106 @@ export default function StreamingDock({
   listening,
   cycleStatus,
   hasReviewed,
+  albumTitle,
+  albumArtist,
   ytmUrl,
   altLinks,
 }: StreamingDockProps) {
   const validAltLinks = (altLinks ?? []).filter((l) => l && l.url && /^https?:\/\//i.test(l.url));
+  const effectiveYtmUrl =
+    ytmUrl ||
+    (albumTitle && albumArtist
+      ? `https://music.youtube.com/search?q=${encodeURIComponent(`${albumArtist} ${albumTitle}`)}`
+      : null);
+
+  const hasSpotify = validAltLinks.some((l) => `${l.label} ${l.url}`.toLowerCase().includes("spotify"));
+  const fallbackSpotifyUrl =
+    !hasSpotify && albumTitle && albumArtist
+      ? `https://open.spotify.com/search/${encodeURIComponent(`${albumArtist} ${albumTitle}`)}`
+      : null;
 
   return (
-    <div className="cta-dock home-dock">
-      {cycleStatus === "awaiting_album" && isPicker && (
-        <Link className="btn big" href={`/g/${slug}/pick`}>
-          Elegir álbum
-        </Link>
-      )}
+    <div style={{ marginTop: 18 }}>
+      <div className="cta-dock home-dock" style={{ margin: 0 }}>
+        {cycleStatus === "awaiting_album" && isPicker && (
+          <Link className="btn big" href={`/g/${slug}/pick`}>
+            Elegir álbum
+          </Link>
+        )}
+
+        {listening && (
+          <Link className="btn big" href={`/g/${slug}/review`}>
+            {hasReviewed ? "Ver o editar mi reseña" : "Escribir mi reseña"}
+          </Link>
+        )}
+
+        {/* Botón principal de YouTube Music */}
+        {effectiveYtmUrl && (
+          <a
+            className="btn ghost round streaming-btn"
+            href={effectiveYtmUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Escuchar en YouTube Music"
+            title="Escuchar en YouTube Music"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" fill="currentColor" />
+            </svg>
+          </a>
+        )}
+
+        {/* Fallback Spotify directo si no está configurado */}
+        {fallbackSpotifyUrl && (
+          <a
+            className="btn ghost round streaming-btn"
+            href={fallbackSpotifyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Buscar en Spotify"
+            title="Buscar en Spotify"
+          >
+            <ServiceIcon label="Spotify" url="https://open.spotify.com" />
+          </a>
+        )}
+
+        {/* Enlaces alternativos de streaming (Spotify, Apple Music, Bandcamp, etc.) */}
+        {validAltLinks.map((l) => (
+          <a
+            key={l.url}
+            className="btn ghost round streaming-btn"
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Escuchar en ${l.label || "servicio externo"}`}
+            title={l.label || "Escuchar"}
+          >
+            <ServiceIcon label={l.label || ""} url={l.url} />
+          </a>
+        ))}
+      </div>
 
       {listening && (
-        <Link className="btn big" href={`/g/${slug}/review`}>
-          {hasReviewed ? "Ver o editar mi reseña" : "Escribir mi reseña"}
-        </Link>
-      )}
-
-      {/* Botón principal de YouTube Music */}
-      {ytmUrl && (
-        <a
-          className="btn ghost round streaming-btn"
-          href={ytmUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Escuchar en YouTube Music"
-          title="Escuchar en YouTube Music"
+        <details
+          style={{
+            marginTop: 8,
+            fontSize: "0.82rem",
+            color: "var(--muted)",
+            cursor: "pointer",
+            background: "rgba(255, 255, 255, 0.03)",
+            padding: "8px 12px",
+            borderRadius: 12,
+            border: "1px solid rgba(255, 255, 255, 0.06)",
+          }}
         >
-          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M8 5v14l11-7z" fill="currentColor" />
-          </svg>
-        </a>
+          <summary style={{ fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6, userSelect: "none" }}>
+            <span aria-hidden="true">🎧</span> ¿Cómo escucharlo gratis y sin cortes?
+          </summary>
+          <p style={{ margin: "6px 0 0", lineHeight: 1.5, color: "var(--fg)", fontSize: "0.8rem" }}>
+            Si no tienes suscripción de pago en Spotify o Apple Music, toca el botón de reproducción ▶️ arriba: abre <strong>YouTube Music</strong> en web o app donde puedes escuchar el disco completo pista por pista sin costo y en orden.
+          </p>
+        </details>
       )}
-
-      {/* Enlaces alternativos de streaming (Spotify, Apple Music, Bandcamp, etc.) */}
-      {validAltLinks.map((l) => (
-        <a
-          key={l.url}
-          className="btn ghost round streaming-btn"
-          href={l.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Escuchar en ${l.label || "servicio externo"}`}
-          title={l.label || "Escuchar"}
-        >
-          <ServiceIcon label={l.label || ""} url={l.url} />
-        </a>
-      ))}
     </div>
   );
 }

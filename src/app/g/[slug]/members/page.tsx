@@ -102,7 +102,21 @@ export default async function Members({ params, searchParams }: { params: Promis
             const st = statsMap.get(m.user_id);
             const isMe = m.user_id === user.id;
             return (
-              <li key={m.user_id} className="band" style={{ ...personVars(m.avatar_color), display: "flex", alignItems: "flex-start", gap: 14 }}>
+              <li
+                key={m.user_id}
+                className={`band ${isMe ? "band-me" : ""}`}
+                style={{
+                  ...personVars(m.avatar_color),
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 14,
+                  border: isMe ? "1.5px solid rgba(58, 91, 255, 0.45)" : undefined,
+                  boxShadow: isMe ? "0 4px 22px rgba(58, 91, 255, 0.16)" : undefined,
+                  background: isMe ? "linear-gradient(90deg, rgba(58, 91, 255, 0.08) 0%, transparent 100%)" : undefined,
+                  borderRadius: 16,
+                  transition: "all 0.2s ease",
+                }}
+              >
                 <div
                   style={{
                     width: 44,
@@ -125,7 +139,12 @@ export default async function Members({ params, searchParams }: { params: Promis
                 </div>
                 <div style={{ minWidth: 0, flex: "1 1 auto" }}>
                   <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <p className="band-name" style={{ margin: 0 }}>{isMe ? `Tú, ${m.display_name}` : m.display_name}</p>
+                    <p className="band-name" style={{ margin: 0 }}>{m.display_name}</p>
+                    {isMe && (
+                      <span className="band-chip" style={{ background: "rgba(58, 91, 255, 0.25)", color: "#70a0ff", fontWeight: 800 }}>
+                        Tú
+                      </span>
+                    )}
                     <span className="band-chip" style={{ background: k === 0 ? "rgba(23, 168, 100, 0.2)" : undefined, color: k === 0 ? "#17a864" : undefined }}>
                       {turnText(k)}
                     </span>

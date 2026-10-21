@@ -383,6 +383,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             listening={listening}
             cycleStatus={cycle.status}
             hasReviewed={!!mine?.submitted}
+            albumTitle={album?.title}
+            albumArtist={album?.artist}
             ytmUrl={album?.ytm_url}
             altLinks={album?.alt_links}
           />

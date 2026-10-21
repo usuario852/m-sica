@@ -52,6 +52,48 @@ export function monthAwards(rows: Row[]): { month: string; awards: Award[] } | n
   // la reseña más larga del mes como "la que más tenía que decir"
   const longest = [...inMonth].sort((a, b) => b.body.length - a.body.length)[0];
   if (longest) awards.push({ title: "El que más tenía que decir", who: longest.name, color: longest.color, detail: `Su reseña de ${longest.title} fue la más larga del mes.` });
+
+  // Álbum con mayor consenso y álbum más polarizante
+  const cyclesInMonth = [...new Set(inMonth.map((r) => r.cycleId))];
+  const albumDispersions = cyclesInMonth.map((cId) => {
+    const subset = inMonth.filter((r) => r.cycleId === cId);
+    if (subset.length < 2) return null;
+    const ratings = subset.map((r) => r.rating);
+    const m = mean(ratings);
+    const variance = mean(ratings.map((x) => Math.pow(x - m, 2)));
+    const stdDev = Math.sqrt(variance);
+    return {
+      title: subset[0].title,
+      color: subset[0].color,
+      mean: m,
+      stdDev,
+      min: Math.min(...ratings),
+      max: Math.max(...ratings),
+    };
+  }).filter((x): x is NonNullable<typeof x> => x !== null);
+
+  if (albumDispersions.length > 0) {
+    const polarizing = [...albumDispersions].sort((a, b) => b.stdDev - a.stdDev)[0];
+    if (polarizing && polarizing.stdDev >= 0.8) {
+      awards.push({
+        title: "El disco más polarizante",
+        who: polarizing.title,
+        color: "#f43f5e",
+        detail: `Desató debate con notas entre ${f(polarizing.min)} y ${f(polarizing.max)} (desviación de ±${f(polarizing.stdDev)}).`,
+      });
+    }
+
+    const consensus = [...albumDispersions].sort((a, b) => a.stdDev - b.stdDev)[0];
+    if (consensus && consensus.stdDev <= 1.0) {
+      awards.push({
+        title: "Mayor consenso de la tribu",
+        who: consensus.title,
+        color: "#10b981",
+        detail: `Casi todos coincidieron: media de ${f(consensus.mean)} con apenas ±${f(consensus.stdDev)} de variación.`,
+      });
+    }
+  }
+
   return { month, awards };
 }
 
