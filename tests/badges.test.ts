@@ -44,4 +44,18 @@ describe("computeBadges", () => {
     const carlos = stats.get("u1");
     expect(carlos?.badges.some((b) => b.id === "sniper")).toBe(true);
   });
+
+  it("awards punctual badge when a member has 3 or more on-time reviews and zero late reviews", () => {
+    const records: RawReviewRecord[] = [
+      { cycleId: "c1", pickerId: "u1", userId: "u1", rating: 8, body: "Buena", submittedAt: "2026-01-01T10:00:00Z", late: false },
+      { cycleId: "c2", pickerId: "u2", userId: "u1", rating: 8, body: "Buena", submittedAt: "2026-01-08T10:00:00Z", late: false },
+      { cycleId: "c3", pickerId: "u3", userId: "u1", rating: 8, body: "Buena", submittedAt: "2026-01-15T10:00:00Z", late: false },
+      { cycleId: "c1", pickerId: "u1", userId: "u2", rating: 8, body: "Tarde", submittedAt: "2026-01-01T10:00:00Z", late: true },
+      { cycleId: "c2", pickerId: "u2", userId: "u2", rating: 8, body: "Buena", submittedAt: "2026-01-08T10:00:00Z", late: false },
+      { cycleId: "c3", pickerId: "u3", userId: "u2", rating: 8, body: "Buena", submittedAt: "2026-01-15T10:00:00Z", late: false },
+    ];
+    const stats = computeBadges(members, records);
+    expect(stats.get("u1")?.badges.some((b) => b.id === "punctual")).toBe(true);
+    expect(stats.get("u2")?.badges.some((b) => b.id === "punctual")).toBe(false);
+  });
 });

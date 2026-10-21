@@ -27,6 +27,7 @@ export interface RawReviewRecord {
   rating: number;
   body: string;
   submittedAt: string | Date;
+  late?: boolean;
 }
 
 export function computeBadges(
@@ -242,6 +243,19 @@ export function computeBadges(
     });
   }
 
+  // 🛡️ Puntualidad Perfecta (0 late submissions with at least 3 reviews)
+  for (const m of members) {
+    const revs = userReviews.get(m.id) ?? [];
+    if (revs.length >= 3 && revs.every((r) => !r.late)) {
+      statsMap.get(m.id)?.badges.push({
+        id: "punctual",
+        emoji: "🛡️",
+        title: "Puntualidad Perfecta",
+        desc: `Tiene un récord impecable: ${revs.length} reseñas entregadas siempre a tiempo sin un solo retraso.`,
+      });
+    }
+  }
+
   return statsMap;
 }
 
@@ -262,8 +276,9 @@ export async function getGroupMemberStatsAndBadges(db: Db, groupId: string): Pro
     rating: string | number;
     body: string;
     submitted_at: string | Date;
+    late: boolean | null;
   }>(
-    `SELECT r.cycle_id, c.picker_id, r.user_id, r.rating, r.body, r.submitted_at
+    `SELECT r.cycle_id, c.picker_id, r.user_id, r.rating, r.body, r.submitted_at, r.late
        FROM reviews r
        JOIN cycles c ON c.id = r.cycle_id
       WHERE c.group_id = $1 AND c.status = 'revealed' AND r.submitted_at IS NOT NULL`,
@@ -277,6 +292,7 @@ export async function getGroupMemberStatsAndBadges(db: Db, groupId: string): Pro
     rating: Number(r.rating),
     body: r.body ?? "",
     submittedAt: r.submitted_at,
+    late: Boolean(r.late),
   }));
 
   return computeBadges(members, records);

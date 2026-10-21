@@ -96,7 +96,28 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
             </span>
           )}
         </div>
-        <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => handleBodyChange(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
+        <textarea
+          id="body"
+          name="body"
+          ref={ref}
+          value={body}
+          onChange={(e) => handleBodyChange(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              sfx.kick();
+              buzz(10);
+              const form = e.currentTarget.form;
+              if (form) {
+                const submitBtn = form.querySelector('button[value="submit"]') as HTMLButtonElement;
+                if (submitBtn) submitBtn.click();
+                else form.requestSubmit();
+              }
+            }
+          }}
+          maxLength={8000}
+          placeholder="Con una frase basta. Nadie la lee hasta la revelación."
+        />
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 6, flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ alignItems: "center", gap: 8 }}>
             <p className="hint num" style={{ margin: 0, fontWeight: 700 }}>

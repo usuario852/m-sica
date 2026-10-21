@@ -72,6 +72,7 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                     <img
                       src={silver.coverUrl}
                       alt=""
+                      loading="eager"
                       style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }}
                       referrerPolicy="no-referrer"
                     />
@@ -168,6 +169,8 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                   <img
                     src={gold.coverUrl}
                     alt=""
+                    loading="eager"
+                    fetchPriority="high"
                     style={{
                       width: "100%",
                       height: "100%",
@@ -268,6 +271,7 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                     <img
                       src={bronze.coverUrl}
                       alt=""
+                      loading="eager"
                       style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }}
                       referrerPolicy="no-referrer"
                     />
