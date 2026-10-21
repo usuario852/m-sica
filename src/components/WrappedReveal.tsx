@@ -230,6 +230,19 @@ export default function WrappedReveal({
       <div className="wr-top">
         <span className="wr-meta">{payload.album.title} · {payload.album.artist}</span>
         <span className="row" style={{ gap: 4 }}>
+          {idx < scenes.length - 1 && (
+            <button
+              type="button"
+              className="fp-btn"
+              onClick={() => { manual(scenes.length - 1); }}
+              aria-label="Saltar al resumen final"
+              title="Saltar al resumen"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M5 4l10 8-10 8V4zm11 0h3v16h-3V4z" />
+              </svg>
+            </button>
+          )}
           <button type="button" className="fp-btn" onClick={() => { setPlaying((v) => !v); sfx.click(); }} aria-pressed={playing} aria-label={playing ? "Pausar" : "Avanzar solo"}>
             {playing ? <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" /></svg> : <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>}
           </button>
