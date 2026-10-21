@@ -6,6 +6,7 @@ import { listMembers } from "@/lib/domain/groups";
 import { records } from "@/lib/domain/insights";
 import TopBar from "@/components/TopBar";
 import Disc from "@/components/Disc";
+import ArchivePodium from "@/components/ArchivePodium";
 import { personVars, inkOn } from "@/lib/people";
 
 export const metadata = { title: "Archivo" };
@@ -55,15 +56,42 @@ export default async function Archive({ params, searchParams }: { params: Promis
           {all.length > 0 && (
             <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem", fontWeight: 600 }}>
               {items.length === all.length ? `${all.length} ${all.length === 1 ? "álbum" : "álbumes"}` : `${items.length} de ${all.length}`}
-              {sel ? ` que trajo ${sel.name}` : ""}. Cuanto más alta la nota, más grande la portada.
+              {sel ? ` que trajo ${sel.name}` : ""}.
             </p>
           )}
         </div>
         {all.length > 0 && (
-          <nav className="seg" aria-label="Cómo ver el archivo">
-            <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>Por mes</Link>
-            <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>Mejor nota</Link>
-          </nav>
+          <>
+            <nav className="seg" aria-label="Cómo ver el archivo">
+              <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>📅 Por mes</Link>
+              <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>🏆 Salón de la Fama</Link>
+            </nav>
+            <form method="get" className="row" style={{ gap: 8, alignItems: "center", marginTop: 4 }} aria-label="Búsqueda rápida">
+              {picker && <input type="hidden" name="picker" value={picker} />}
+              {view === "rank" && <input type="hidden" name="view" value="rank" />}
+              <input
+                name="artist"
+                type="search"
+                placeholder="Buscar artista o disco..."
+                defaultValue={q.artist ?? ""}
+                style={{
+                  flex: "1 1 auto",
+                  padding: "9px 14px",
+                  borderRadius: 12,
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  color: "inherit",
+                  fontSize: "0.95rem",
+                }}
+              />
+              <button type="submit" className="btn small" style={{ fontWeight: 700 }}>Buscar</button>
+              {q.artist && (
+                <Link href={keep({ artist: undefined })} className="btn ghost small" style={{ padding: "8px 12px" }}>
+                  ✕ Limpiar
+                </Link>
+              )}
+            </form>
+          </>
         )}
         {rec && !picker && (rec.pickers.length > 1 || rec.divided || rec.soul) && (
           <section className="recs" aria-label="Récords">
@@ -162,22 +190,7 @@ export default async function Archive({ params, searchParams }: { params: Promis
             })}
           </div>
         ) : (
-          <div className="mosaic-wrap">
-            <ul className="mosaic">
-              {items.map((i) => (
-                <li key={i.cycleId}>
-                  <Link className={`tile ${sizeOf(i.mean)}`} style={{ ["--pc" as string]: i.pickerColor, ["--pon" as string]: inkOn(i.pickerColor) }} href={`/g/${slug}/archive/${i.cycleId}`} aria-label={`${i.title}, ${i.artist}${i.mean !== null ? `, media ${i.mean.toFixed(1)}` : ""}, lo trajo ${i.pickerName}`}>
-                    {i.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={i.coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="tile-ph" aria-hidden="true" style={{ background: i.pickerColor }} />}
-                    {i.mean !== null && <span className="tab">{i.mean.toFixed(1)}</span>}
-                    <span className="meta">
-                      <span className="t">{i.title}</span>
-                      <span className="by">Lo trajo {i.pickerName}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ArchivePodium slug={slug} items={items} />
         )}
         {all.length > 0 && (
           <details className="filters-box" open={Boolean(q.artist || q.genre || q.year)}>
