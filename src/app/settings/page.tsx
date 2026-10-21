@@ -9,6 +9,7 @@ import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import { homeFor, requireUser } from "@/lib/session";
 import ConfirmButton from "@/components/ConfirmButton";
+import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Ajustes" };
 
@@ -54,7 +55,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <input id="autoplay" name="autoplay" type="checkbox" defaultChecked={user.autoplayReveal} style={{ width: 22, height: 22 }} />
             <label htmlFor="autoplay" style={{ margin: 0 }}>Que la revelación avance sola</label>
           </div>
-          <button className="btn" type="submit">Guardar</button>
+          <PendingButton className="btn" pendingText="Guardando...">Guardar</PendingButton>
         </form>
         <form action={passwordAction} className="card stack">
           <h2>Cambiar contraseña</h2>
@@ -66,7 +67,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label htmlFor="next">Contraseña nueva</label>
             <input id="next" name="next" type="password" minLength={8} autoComplete="new-password" required />
           </div>
-          <button className="btn ghost" type="submit">Cambiar contraseña</button>
+          <PendingButton className="btn ghost" pendingText="Cambiando contraseña...">Cambiar contraseña</PendingButton>
         </form>
         <form action={logoutAction} style={{ marginTop: 8 }}>
           <ConfirmButton confirmMessage="¿Seguro que quieres cerrar sesión?" className="btn ghost">
