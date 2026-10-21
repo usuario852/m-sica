@@ -208,6 +208,8 @@ export default function QuotePicker({
               type="button"
               className="btn ghost small"
               onClick={() => {
+                sfx.click();
+                buzz(6);
                 if (localKey) localStorage.removeItem(localKey);
                 setHasLocalBackup(false);
               }}
@@ -322,6 +324,8 @@ export default function QuotePicker({
                 type="button"
                 className="btn small"
                 onClick={() => {
+                  sfx.click();
+                  buzz(8);
                   setBody(sug);
                   scheduleSave(sug, quote);
                   setSug(null);
@@ -329,7 +333,7 @@ export default function QuotePicker({
               >
                 Usar este texto
               </button>
-              <button type="button" className="btn ghost small" onClick={() => setSug(null)}>
+              <button type="button" className="btn ghost small" onClick={() => { sfx.click(); buzz(6); setSug(null); }}>
                 Dejar el mío
               </button>
             </div>
@@ -371,6 +375,8 @@ export default function QuotePicker({
               type="button"
               className="btn ghost small"
               onClick={() => {
+                sfx.click();
+                buzz(6);
                 setQuote("");
                 scheduleSave(body, "");
               }}
