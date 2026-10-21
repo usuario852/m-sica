@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
 import { autoSaveDraftAction } from "@/app/actions";
 
@@ -34,6 +34,17 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
       }
     }, 1600);
   };
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (body !== defaultBody && (!saveStatus || !saveStatus.startsWith("✓"))) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [body, defaultBody, saveStatus]);
 
   async function polish() {
     if (!slug) return;

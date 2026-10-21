@@ -112,22 +112,67 @@ export default async function Archive({ params, searchParams }: { params: Promis
             )}
             {rec.soul?.best && (
               <div className="rec-card" style={{ ["--rc" as string]: rec.soul.best.color, ["--ron" as string]: inkOn(rec.soul.best.color) }}>
-                <p className="rec-k">Tu alma gemela musical</p>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <p className="rec-k" style={{ margin: 0 }}>Tu alma gemela musical</p>
+                  <Link
+                    href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${rec.soul.best.userId}`}
+                    className="small"
+                    style={{
+                      textDecoration: "none",
+                      color: "inherit",
+                      background: "rgba(0,0,0,0.18)",
+                      padding: "2px 8px",
+                      borderRadius: 10,
+                      fontWeight: 700,
+                      fontSize: "0.75rem",
+                    }}
+                  >
+                    ⚔️ Ver Duelo
+                  </Link>
+                </div>
                 <p className="rec-big">{rec.soul.best.name}</p>
                 <p className="rec-sub">{rec.soul.best.match}% de coincidencia en {rec.soul.best.shared} discos.</p>
-                {rec.soul.worst && <p className="rec-sub2">Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).</p>}
+                {rec.soul.worst && (
+                  <p className="rec-sub2">
+                    Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).{" "}
+                    <Link
+                      href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${rec.soul.worst.userId}`}
+                      style={{ textDecoration: "underline", color: "inherit", fontWeight: 700 }}
+                    >
+                      Duelo ⚔️
+                    </Link>
+                  </p>
+                )}
                 {rec.soul.all && rec.soul.all.length > 2 && (
                   <details style={{ marginTop: 8 }}>
                     <summary style={{ cursor: "pointer", fontSize: "0.82rem", fontWeight: 700, opacity: 0.9 }}>
                       Ver afinidad con todo el grupo ({rec.soul.all.length})
                     </summary>
-                    <ol className="rec-list" style={{ marginTop: 6 }}>
+                    <ol className="rec-list" style={{ marginTop: 6, listStyle: "none", padding: 0 }}>
                       {rec.soul.all.map((m) => (
-                        <li key={m.name}>
-                          <i style={{ background: m.color }} />
-                          {m.name}
-                          <b>{m.match}%</b>
-                          <span>{m.shared} discos</span>
+                        <li key={m.userId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "3px 0" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                            <i style={{ background: m.color, width: 10, height: 10, borderRadius: "50%", flexShrink: 0, display: "inline-block" }} />
+                            <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</strong>
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                            <b style={{ fontSize: "0.95rem" }}>{m.match}%</b>
+                            <Link
+                              href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${m.userId}`}
+                              className="small"
+                              style={{
+                                color: "inherit",
+                                background: "rgba(0,0,0,0.18)",
+                                padding: "2px 6px",
+                                borderRadius: 8,
+                                fontSize: "0.72rem",
+                                textDecoration: "none",
+                                fontWeight: 700,
+                              }}
+                            >
+                              Duelo ⚔️
+                            </Link>
+                          </span>
                         </li>
                       ))}
                     </ol>
