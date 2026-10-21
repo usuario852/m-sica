@@ -225,9 +225,51 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             )}
           </div>
           {progress && (
-            <p className="small" style={{ marginTop: 8, fontWeight: 600 }}>
-              {missingNames.length === 0 ? "Entregaron todos. Ya se puede revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
-            </p>
+            <div
+              className="group-thermometer"
+              style={{
+                marginTop: 10,
+                padding: "12px 16px",
+                borderRadius: 14,
+                background: "rgba(255, 255, 255, 0.04)",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+              }}
+            >
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)" }}>
+                  Participación del Club
+                </span>
+                <span style={{ fontSize: "0.85rem", fontWeight: 800 }}>
+                  {progress.submitted} de {progress.total} ({progress.total > 0 ? Math.round((progress.submitted / progress.total) * 100) : 0}%)
+                </span>
+              </div>
+              <div
+                style={{
+                  width: "100%",
+                  height: 8,
+                  borderRadius: 4,
+                  background: "rgba(255, 255, 255, 0.1)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progress.total > 0 ? Math.round((progress.submitted / progress.total) * 100) : 0}%`,
+                    height: "100%",
+                    borderRadius: 4,
+                    background: "linear-gradient(90deg, #3A5BFF 0%, #10b981 100%)",
+                    transition: "width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)",
+                  }}
+                />
+              </div>
+              <p className="small" style={{ margin: "8px 0 0", fontWeight: 600 }}>
+                {missingNames.length === 0
+                  ? "🎉 ¡Entregaron todos! El propietario ya puede revelar el álbum."
+                  : doneNames.length === 0
+                  ? "⏳ Nadie entregó todavía. ¡Sé el primero en calificar!"
+                  : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
+              </p>
+            </div>
           )}
           {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
 
