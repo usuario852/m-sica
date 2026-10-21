@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Disc, { BRAND_SLICES } from "./Disc";
+import { buzz, sfx } from "@/lib/sfx";
 
 const FULL = 96; // px de jalón (ya amortiguado) para llenar las cuatro porciones
 
@@ -31,7 +32,10 @@ export default function PullToRefresh() {
       if (dy <= 0 || window.scrollY > 0) { pullRef.current = 0; setPull(0); return; }
       pullRef.current = Math.min(130, dy * 0.55);
       const n = Math.min(4, Math.floor((pullRef.current / FULL) * 4));
-      if (n > filledRef.current) { try { navigator.vibrate?.(6); } catch {} }
+      if (n > filledRef.current) {
+        buzz(6);
+        sfx.click();
+      }
       filledRef.current = n;
       setPull(pullRef.current);
     };
@@ -39,6 +43,8 @@ export default function PullToRefresh() {
       if (start.current === null) return;
       start.current = null;
       if (filledRef.current >= 4) {
+        sfx.whoosh(0.35);
+        buzz(14);
         setBusy(true); setPull(70);
         router.refresh();
         setTimeout(() => { setBusy(false); setPull(0); pullRef.current = 0; filledRef.current = 0; }, 1000);

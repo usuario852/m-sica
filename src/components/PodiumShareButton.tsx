@@ -45,6 +45,8 @@ export default function PodiumShareButton({
     try {
       await navigator.clipboard.writeText(getShareText());
       setCopied(true);
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(false), 2400);
     } catch {
       // Fallback

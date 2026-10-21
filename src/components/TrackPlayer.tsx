@@ -53,6 +53,15 @@ export default function TrackPlayer({ tracks }: { tracks: PlayTrack[] }) {
             key={t.n}
             className={cur === t.n ? "on" : ""}
             onClick={t.preview ? () => play(t) : undefined}
+            onKeyDown={(e) => {
+              if (t.preview && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                play(t);
+              }
+            }}
+            tabIndex={t.preview ? 0 : undefined}
+            role={t.preview ? "button" : undefined}
+            aria-label={t.preview ? `${cur === t.n ? "Pausar" : "Escuchar muestra de"} ${t.title}` : undefined}
             style={{ cursor: t.preview ? "pointer" : "default" }}
           >
             <span className="tp-n">
