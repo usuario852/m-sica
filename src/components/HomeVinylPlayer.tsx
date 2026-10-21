@@ -101,17 +101,35 @@ export default function HomeVinylPlayer({
       <div
         className={`vinyl ${isPlaying ? "playing" : ""}`}
         aria-hidden={slices.length === 0}
-        onClick={previewUrl ? togglePlay : undefined}
-        role={previewUrl ? "button" : undefined}
-        tabIndex={previewUrl ? 0 : undefined}
+        onClick={(e) => {
+          if (previewUrl) {
+            togglePlay(e);
+          } else {
+            sfx.whoosh(0.3);
+            buzz(6);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (previewUrl) {
+              togglePlay(e as any);
+            } else {
+              sfx.whoosh(0.3);
+              buzz(6);
+            }
+          }
+        }}
+        role="button"
+        tabIndex={0}
         aria-label={
           previewUrl
             ? isPlaying
               ? `Pausar muestra de ${previewTrackTitle || albumTitle}`
               : `Reproducir muestra de 30 s de ${previewTrackTitle || albumTitle}`
-            : undefined
+            : `Disco de vinilo de ${albumTitle || "la semana"}`
         }
-        style={{ cursor: previewUrl ? "pointer" : "default" }}
+        style={{ cursor: "pointer" }}
       >
         <div>
           {slices.length > 0 ? (

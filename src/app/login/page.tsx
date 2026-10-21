@@ -11,6 +11,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
     <AuthShell lead="Un disco por semana. Cuatro oídos. Nadie ve la nota del otro hasta la revelación.">
         <Flash e={q.e} m={q.m} />
         <form action={loginAction} className="stack">
+          {q.next && <input type="hidden" name="next" value={q.next} />}
           <div>
             <label htmlFor="username">Usuario</label>
             <input id="username" name="username" type="text" autoComplete="username" autoCapitalize="none" required />

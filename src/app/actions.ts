@@ -44,10 +44,16 @@ export async function registerAction(f: FormData) {
 
 export async function loginAction(f: FormData) {
   const db = await getDb();
-  await guarded("/login", async () => {
+  const nextTarget = s(f, "next");
+  const isSafeNext = nextTarget && nextTarget.startsWith("/") && !nextTarget.startsWith("//");
+  const back = isSafeNext ? `/login?next=${encodeURIComponent(nextTarget)}` : "/login";
+  await guarded(back, async () => {
     const sess = await auth.login(db, { username: s(f, "username"), password: s(f, "password"), ip: await clientIp() });
     await setSessionCookie(sess.token, sess.expires);
   });
+  if (isSafeNext) {
+    redirect(nextTarget);
+  }
   const u = await requireUser();
   redirect(await homeFor(u));
 }
