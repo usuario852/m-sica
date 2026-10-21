@@ -68,6 +68,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <button className="btn ghost" type="submit">Cambiar</button>
         </form>
         <form action={logoutAction}><button className="btn ghost" type="submit">Cerrar sesión</button></form>
+        <div style={{ textAlign: "center", padding: "16px 0 32px", opacity: 0.75 }}>
+          <p className="small muted" style={{ margin: 0, fontSize: "0.82rem" }}>
+            🎧 <strong>Club de Música</strong> · v0.1
+          </p>
+          <p className="small muted" style={{ margin: "3px 0 0", fontSize: "0.78rem" }}>
+            Un espacio cálido y sin algoritmos para escuchar discos completos juntos.
+          </p>
+        </div>
       </div>
     </main>
   );

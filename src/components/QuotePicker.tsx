@@ -119,7 +119,7 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
           placeholder="Con una frase basta. Nadie la lee hasta la revelación."
         />
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: 6, flexWrap: "wrap", gap: 8 }}>
-          <div className="row" style={{ alignItems: "center", gap: 8 }}>
+          <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <p className="hint num" style={{ margin: 0, fontWeight: 700 }}>
               {(() => {
                 const words = body.trim() ? body.trim().split(/\s+/).length : 0;
@@ -134,8 +134,24 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
               if (words < 35) return <span style={{ fontSize: "0.78rem", color: "#10b981", fontWeight: 600 }}>✓ Buena longitud</span>;
               return <span style={{ fontSize: "0.78rem", color: "#3A5BFF", fontWeight: 600 }}>🔥 Gran detalle</span>;
             })()}
+            <span className="small muted" style={{ fontSize: "0.74rem" }}>⌨️ Ctrl+Enter para enviar</span>
           </div>
-          {slug && <button type="button" className="btn ghost small" onClick={polish} disabled={busy || body.trim().length < 15} aria-busy={busy}>{busy ? "Ordenando…" : "Ordenar mis ideas con Oído"}</button>}
+          {slug && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={polish}
+              disabled={busy || body.trim().length < 15}
+              aria-busy={busy}
+              style={{
+                borderColor: busy ? "#3A5BFF" : undefined,
+                boxShadow: busy ? "0 0 12px rgba(58, 91, 255, 0.3)" : undefined,
+                transition: "all 0.2s ease",
+              }}
+            >
+              {busy ? "🪄 Ordenando…" : "🪄 Ordenar mis ideas con Oído"}
+            </button>
+          )}
         </div>
         {err && <p className="hint" role="alert">{err}</p>}
         {sug && (
@@ -154,8 +170,19 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug, cycleId }
         <input id="quote" name="quote" type="text" value={quote} onChange={(e) => setQuote(e.target.value)} maxLength={280} placeholder="Ej. El disco más atmosférico del año..." />
         <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: "wrap" }}>
           {slug && (
-            <button type="button" className="btn ghost small" onClick={generateAIQuote} disabled={quoteBusy || !body.trim()} aria-busy={quoteBusy}>
-              {quoteBusy ? "Generando…" : "✨ Sugerir frase con IA"}
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={generateAIQuote}
+              disabled={quoteBusy || !body.trim()}
+              aria-busy={quoteBusy}
+              style={{
+                borderColor: quoteBusy ? "#10b981" : undefined,
+                boxShadow: quoteBusy ? "0 0 12px rgba(16, 185, 129, 0.3)" : undefined,
+                transition: "all 0.2s ease",
+              }}
+            >
+              {quoteBusy ? "✨ Generando frase…" : "✨ Sugerir frase con IA"}
             </button>
           )}
           <button type="button" className="btn ghost small" onClick={useSelection}>Usar texto seleccionado</button>
