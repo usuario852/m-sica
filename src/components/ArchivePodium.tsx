@@ -2,6 +2,7 @@ import Link from "next/link";
 import { inkOn } from "@/lib/people";
 import type { ArchiveItem } from "@/lib/domain/archive";
 import PodiumShareButton from "./PodiumShareButton";
+import { Cover } from "./ui";
 
 interface ArchivePodiumProps {
   slug: string;
@@ -67,19 +68,8 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                 >
                   🥈 2.º Puesto
                 </span>
-                <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 120 }}>
-                  {silver.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={silver.coverUrl}
-                      alt=""
-                      loading="eager"
-                      style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }}
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div style={{ width: "100%", height: "100%", borderRadius: 12, background: silver.pickerColor }} />
-                  )}
+                <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 120, borderRadius: 12, overflow: "hidden" }}>
+                  <Cover url={silver.coverUrl} title={silver.title} />
                   {silver.mean !== null && (
                     <span
                       style={{
@@ -164,26 +154,8 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
               >
                 👑 1.º Oro Histórico
               </span>
-              <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 150 }}>
-                {gold.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={gold.coverUrl}
-                    alt=""
-                    loading="eager"
-                    fetchPriority="high"
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                      borderRadius: 14,
-                      boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-                    }}
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div style={{ width: "100%", height: "100%", borderRadius: 14, background: gold.pickerColor }} />
-                )}
+              <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 150, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 24px rgba(0,0,0,0.5)" }}>
+                <Cover url={gold.coverUrl} title={gold.title} priority />
                 {gold.mean !== null && (
                   <span
                     style={{
@@ -266,19 +238,8 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                 >
                   🥉 3.º Puesto
                 </span>
-                <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 120 }}>
-                  {bronze.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={bronze.coverUrl}
-                      alt=""
-                      loading="eager"
-                      style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12 }}
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div style={{ width: "100%", height: "100%", borderRadius: 12, background: bronze.pickerColor }} />
-                  )}
+                <div style={{ position: "relative", width: "100%", aspectRatio: "1/1", maxWidth: 120, borderRadius: 12, overflow: "hidden" }}>
+                  <Cover url={bronze.coverUrl} title={bronze.title} />
                   {bronze.mean !== null && (
                     <span
                       style={{
@@ -365,20 +326,9 @@ export default function ArchivePodium({ slug, items }: ArchivePodiumProps) {
                     >
                       #{rank}
                     </span>
-                    {item.coverUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.coverUrl}
-                        alt=""
-                        style={{ width: 48, height: 48, borderRadius: 10, objectFit: "cover" }}
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <span
-                        className="tile-ph"
-                        style={{ width: 48, height: 48, borderRadius: 10, background: item.pickerColor }}
-                      />
-                    )}
+                    <div style={{ width: 48, height: 48, flex: "none", borderRadius: 10, overflow: "hidden" }}>
+                      <Cover url={item.coverUrl} title={item.title} />
+                    </div>
                     <span className="grow" style={{ minWidth: 0 }}>
                       <strong
                         style={{
