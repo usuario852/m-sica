@@ -104,6 +104,8 @@ export default function Trivia({ qs, album }: { qs: TriviaQ[]; album: string }) 
             type="button"
             className="btn ghost small"
             onClick={() => {
+              sfx.click();
+              buzz(8);
               setI(0);
               setPick(null);
               setScore(0);
@@ -215,6 +217,7 @@ export default function Trivia({ qs, album }: { qs: TriviaQ[]; album: string }) 
               className="btn"
               onClick={() => {
                 sfx.click();
+                buzz(6);
                 setI(i + 1);
                 setPick(null);
               }}

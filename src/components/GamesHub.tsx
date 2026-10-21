@@ -56,7 +56,7 @@ export default function GamesHub({ who, guess, hilo, trivia }: { who: WhoQ[]; gu
     const c = COLORS[game];
     return (
       <section className="gm-stage" style={{ ["--gc" as string]: c, ["--gon" as string]: inkOn(c) }}>
-        <button type="button" className="gm-back" onClick={() => { setGame(null); sfx.click(); }}>
+        <button type="button" className="gm-back" onClick={() => { setGame(null); sfx.click(); buzz(6); }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Todos los juegos
         </button>
         {game === "who" && <WhoGame qs={who} />}
@@ -180,7 +180,7 @@ function WhoGame({ qs }: { qs: WhoQ[] }) {
       {pick && (
         <div className="gm-next">
           <p>{pick === q.answer ? "Bien visto." : `Era de ${q.answer}.`}</p>
-          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setPick(null); sfx.click(); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
+          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setPick(null); sfx.click(); buzz(6); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
         </div>
       )}
     </div>
@@ -227,11 +227,11 @@ function GuessGame({ qs }: { qs: GuessQ[] }) {
         <output className="gm-big">{fmt(v)}</output>
         <button type="button" className="gm-step" aria-label="Medio punto más" disabled={shown} onClick={() => { setV((x) => Math.min(10, x + 0.5)); sfx.click(); buzz(4); }}>+</button>
       </div>
-      <input type="range" min={1} max={10} step={0.5} value={v} disabled={shown} onChange={(e) => { setV(Number(e.target.value)); sfx.click(); }} aria-label="Tu apuesta" className="gm-range" />
+      <input type="range" min={1} max={10} step={0.5} value={v} disabled={shown} onChange={(e) => { setV(Number(e.target.value)); sfx.click(); buzz(3); }} aria-label="Tu apuesta" className="gm-range" />
       {!shown ? <button type="button" className="gm-btn" onClick={ver}>Ver su nota</button> : (
         <div className="gm-next">
           <p><span className="gm-real" style={{ background: q.color, color: inkOn(q.color) }}>{real !== null ? fmt(Math.round(real * 2) / 2) : ""}</span> {diff === 0 ? "¡Exacto! 10 puntos." : `Te fuiste por ${fmt(diff)}: ${p} puntos.`}</p>
-          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setShown(false); setV(7); sfx.click(); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
+          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setShown(false); setV(7); sfx.click(); buzz(6); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
         </div>
       )}
     </div>
@@ -293,7 +293,7 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
           <button type="button" className="gm-btn ghost" onClick={() => guess(false)}>Más baja</button>
         </div>
       ) : res ? (
-        <div className="gm-next"><p>Bien. Sigue la racha.</p><button type="button" className="gm-btn" onClick={() => { setI(i + 1); setRes(null); sfx.click(); }}>Siguiente</button></div>
+        <div className="gm-next"><p>Bien. Sigue la racha.</p><button type="button" className="gm-btn" onClick={() => { setI(i + 1); setRes(null); sfx.click(); buzz(6); }}>Siguiente</button></div>
       ) : (
         <div className="gm-next">
           <p>Se cortó en {streak}. {streak >= best && streak > 0 ? "¡Récord!" : ""}</p>
@@ -305,7 +305,7 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
               {copied ? "✓ Copiado" : "📋 Copiar racha"}
             </button>
           </div>
-          <button type="button" className="gm-btn" onClick={() => { setSeed((x) => x + 1); setI(0); setRes(null); setStreak(0); }}>Otra vez</button>
+          <button type="button" className="gm-btn" onClick={() => { setSeed((x) => x + 1); setI(0); setRes(null); setStreak(0); sfx.click(); buzz(8); }}>Otra vez</button>
         </div>
       )}
     </div>

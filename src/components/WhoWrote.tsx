@@ -108,6 +108,8 @@ export default function WhoWrote({ qs }: { qs: WhoQ[] }) {
             type="button"
             className="btn ghost small"
             onClick={() => {
+              sfx.click();
+              buzz(8);
               setI(0);
               setPick(null);
               setScore(0);
@@ -219,6 +221,7 @@ export default function WhoWrote({ qs }: { qs: WhoQ[] }) {
             className="btn small"
             onClick={() => {
               sfx.click();
+              buzz(6);
               setI(i + 1);
               setPick(null);
             }}
