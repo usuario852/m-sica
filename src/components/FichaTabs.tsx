@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { sfx } from "@/lib/sfx";
+import { buzz, sfx } from "@/lib/sfx";
 
 /** Dos pestañas (Temas / La historia) que se deslizan; la elegida queda en la dirección para volver a ella. */
 export default function FichaTabs({ initial, labels, panes }: { initial: number; labels: [string, string]; panes: React.ReactNode[] }) {
@@ -13,7 +13,9 @@ export default function FichaTabs({ initial, labels, panes }: { initial: number;
   }, [i]);
   const go = (n: number) => {
     if (n === i) return;
-    setI(n); sfx.click();
+    setI(n);
+    sfx.click();
+    buzz(8);
     const top = bar.current ? bar.current.getBoundingClientRect().top + window.scrollY - 70 : 0;
     if (window.scrollY > top) window.scrollTo({ top, behavior: "smooth" });
   };

@@ -636,8 +636,9 @@ a.sleeve:active { transform: scale(0.98); }
 
 /* ---------- ficha revista (v3) ---------- */
 .mag-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top) + 8px) var(--s4) 8px; background: color-mix(in srgb, var(--p) 84%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
-.mag-bar-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--fg); color: var(--fg); text-decoration: none; flex: none; transition: transform 120ms; }
-.mag-bar-btn:active { transform: scale(0.94); }
+.mag-bar-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--fg); color: var(--fg); text-decoration: none; flex: none; transition: transform 140ms cubic-bezier(.2,.8,.2,1), box-shadow 140ms cubic-bezier(.2,.8,.2,1); }
+.mag-bar-btn:hover { transform: translateY(-1px) scale(1.04); box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); }
+.mag-bar-btn:active { transform: translateY(1px) scale(0.94); }
 .mag-bar-btn.solid { background: var(--acc, var(--fg)); color: var(--on-acc, var(--p)); border-color: transparent; }
 .mag-bar-title { flex: 1; min-width: 0; text-align: center; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mag-main { padding-top: 0; }
@@ -773,7 +774,8 @@ a.sleeve:active { transform: scale(0.98); }
 .ftabs-bar { position: sticky; top: calc(env(safe-area-inset-top) + 60px); z-index: 20; display: grid; grid-template-columns: 1fr 1fr; height: 48px; padding: 4px; border-radius: 24px; background: color-mix(in srgb, var(--fg) 14%, var(--p, var(--bg))); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
 .ftabs-ind { position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: 40px; border-radius: 20px; background: var(--fg); transition: transform 380ms cubic-bezier(.3,1.3,.5,1); }
 .ftabs-ind.r { transform: translateX(100%); }
-.ftabs-bar button { position: relative; z-index: 1; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.95rem; color: var(--fg); cursor: pointer; transition: color 200ms; min-height: 40px; }
+.ftabs-bar button { position: relative; z-index: 1; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.95rem; color: var(--fg); cursor: pointer; transition: color 200ms, transform 120ms cubic-bezier(.2,.8,.2,1); min-height: 40px; }
+.ftabs-bar button:active { transform: scale(0.96); }
 .ftabs-bar button.on { color: var(--p, var(--bg)); }
 .ftabs-pane:not([hidden]) { animation: paneIn 380ms cubic-bezier(.2,.8,.2,1) both; }
 @keyframes paneIn { from { opacity: 0; transform: translateY(10px); } }

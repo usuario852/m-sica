@@ -153,7 +153,10 @@ export default function StreamingDock({
             border: "1px solid rgba(255, 255, 255, 0.06)",
           }}
         >
-          <summary style={{ fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6, userSelect: "none" }}>
+          <summary
+            onClick={() => { sfx.click(); buzz(6); }}
+            style={{ fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6, userSelect: "none" }}
+          >
             <span aria-hidden="true">🎧</span> ¿Cómo escucharlo gratis y sin cortes?
           </summary>
           <p style={{ margin: "6px 0 0", lineHeight: 1.5, color: "var(--fg)", fontSize: "0.8rem" }}>
