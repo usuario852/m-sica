@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import { homeFor, requireUser } from "@/lib/session";
+import ConfirmButton from "@/components/ConfirmButton";
 
 export const metadata = { title: "Ajustes" };
 
@@ -65,9 +66,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label htmlFor="next">Contraseña nueva</label>
             <input id="next" name="next" type="password" minLength={8} autoComplete="new-password" required />
           </div>
-          <button className="btn ghost" type="submit">Cambiar</button>
+          <button className="btn ghost" type="submit">Cambiar contraseña</button>
         </form>
-        <form action={logoutAction}><button className="btn ghost" type="submit">Cerrar sesión</button></form>
+        <form action={logoutAction} style={{ marginTop: 8 }}>
+          <ConfirmButton confirmMessage="¿Seguro que quieres cerrar sesión?" className="btn ghost">
+            Cerrar sesión
+          </ConfirmButton>
+        </form>
         <div style={{ textAlign: "center", padding: "16px 0 32px", opacity: 0.75 }}>
           <p className="small muted" style={{ margin: 0, fontSize: "0.82rem" }}>
             🎧 <strong>Club de Música</strong> · v0.1

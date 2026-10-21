@@ -5,6 +5,7 @@ import { setSound, soundOn, sfx } from "@/lib/sfx";
 export default function SoundToggle() {
   const [on, setOn] = useState(true);
   useEffect(() => setOn(soundOn()), []);
+
   return (
     <div className="stack-s" style={{ padding: "6px 0" }}>
       <label className="row" style={{ minHeight: 44, cursor: "pointer", alignItems: "center" }}>
@@ -21,12 +22,12 @@ export default function SoundToggle() {
         <span>
           <strong>Sonidos y vibración háptica</strong>
           <span className="small muted" style={{ display: "block" }}>
-            Clics al deslizar la barra y al poner la nota, y el golpe de la revelación.
+            Efectos acústicos sintetizados: clics al deslizar, golpe de revelación y arpegio de victoria.
           </span>
         </span>
       </label>
       {on && (
-        <div className="row" style={{ gap: 8, paddingLeft: 30, marginTop: 2 }}>
+        <div className="row" style={{ gap: 8, paddingLeft: 30, marginTop: 4, flexWrap: "wrap" }}>
           <button
             type="button"
             className="btn ghost small"
@@ -42,6 +43,22 @@ export default function SoundToggle() {
             style={{ fontSize: "0.78rem", padding: "4px 10px" }}
           >
             🥁 Probar golpe
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => sfx.celebrate()}
+            style={{ fontSize: "0.78rem", padding: "4px 10px" }}
+          >
+            🎺 Probar victoria
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => sfx.whoosh()}
+            style={{ fontSize: "0.78rem", padding: "4px 10px" }}
+          >
+            💨 Probar barrido
           </button>
         </div>
       )}
