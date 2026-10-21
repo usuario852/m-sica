@@ -152,6 +152,31 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
                 </dl>
               )}
+              {album.context && (
+                <div
+                  className="card rise d3"
+                  style={{
+                    margin: "14px 0",
+                    padding: "12px 16px",
+                    borderRadius: 14,
+                    background: "color-mix(in srgb, var(--p, #3A5BFF) 14%, transparent)",
+                    border: "1px solid color-mix(in srgb, var(--p, #3A5BFF) 30%, transparent)",
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 12,
+                  }}
+                >
+                  <span style={{ fontSize: "1.3rem", lineHeight: 1 }} aria-hidden="true">💬</span>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, color: "var(--p, #3A5BFF)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      Nota de {picker.display_name}
+                    </p>
+                    <p style={{ margin: "4px 0 0 0", fontSize: "0.95rem", fontStyle: "italic", lineHeight: 1.45 }}>
+                      “{album.context}”
+                    </p>
+                  </div>
+                </div>
+              )}
               <div className="home-desc rise d3">
                 {story && (story.resumen || story.entradilla) ? (
                   <>
