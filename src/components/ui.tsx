@@ -44,7 +44,22 @@ export function Cover({ url, title, className = "cover", priority }: { url: stri
     );
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={`Portada de ${title}`} className={className} referrerPolicy="no-referrer" decoding="async" fetchPriority={priority ? "high" : "auto"} />;
+  return (
+    <img
+      src={url}
+      alt={`Portada de ${title}`}
+      className={className}
+      referrerPolicy="no-referrer"
+      decoding="async"
+      fetchPriority={priority ? "high" : "auto"}
+      onError={(e) => {
+        const fallback = `/api/cover/${encodeURIComponent(title.slice(0, 80))}`;
+        if (!e.currentTarget.src.includes("/api/cover/")) {
+          e.currentTarget.src = fallback;
+        }
+      }}
+    />
+  );
 }
 
 const ICONS: Record<string, ReactNode> = {
