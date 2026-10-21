@@ -11,6 +11,7 @@ import { inkOn, personVars } from "@/lib/people";
 import ShareInvite from "@/components/ShareInvite";
 import ProfileCustomizer from "@/components/ProfileCustomizer";
 import ConfirmButton from "@/components/ConfirmButton";
+import PendingButton from "@/components/PendingButton";
 import { decideJoinAction, deleteGroupAction, issueResetAction, leaveGroupAction, moveMemberAction, resetGroupHistoryAction, rotateInviteAction, setCyclePickerAction, transferOwnerAction, updateMemberProfileAction } from "@/app/actions";
 
 export const metadata = { title: "Grupo" };
@@ -52,8 +53,8 @@ export default async function Members({ params, searchParams }: { params: Promis
               <p className="muted" style={{ marginTop: 4 }}>Quiere entrar. ¿Lo dejas pasar?</p>
             </div>
             <div className="row">
-              <form action={decideJoinAction.bind(null, slug, p.user_id, true)}><button className="btn small">Aprobar</button></form>
-              <form action={decideJoinAction.bind(null, slug, p.user_id, false)}><button className="btn ghost small">No</button></form>
+              <form action={decideJoinAction.bind(null, slug, p.user_id, true)}><PendingButton className="btn small" pendingText="Aprobando...">Aprobar</PendingButton></form>
+              <form action={decideJoinAction.bind(null, slug, p.user_id, false)}><PendingButton className="btn ghost small" pendingText="Rechazando...">No</PendingButton></form>
             </div>
           </div>
         ))}
@@ -71,7 +72,7 @@ export default async function Members({ params, searchParams }: { params: Promis
                   </option>
                 ))}
               </select>
-              <button className="btn small" type="submit">Asignar turno</button>
+              <PendingButton className="btn small" pendingText="Asignando turno...">Asignar turno</PendingButton>
             </form>
           </section>
         )}
@@ -206,12 +207,12 @@ export default async function Members({ params, searchParams }: { params: Promis
                         {cyc && m.user_id !== cyc.picker_id && (
                           <form action={setCyclePickerAction.bind(null, slug, cyc.id)}>
                             <input type="hidden" name="pickerId" value={m.user_id} />
-                            <button className="btn small" style={{ fontWeight: 700 }}>Darle el turno de esta semana</button>
+                            <PendingButton className="btn small" pendingText="Asignando..." style={{ fontWeight: 700 }}>Darle el turno de esta semana</PendingButton>
                           </form>
                         )}
-                        <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><button className="btn small" disabled={i === 0}>Adelantar turno</button></form>
-                        <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><button className="btn small" disabled={i === n - 1}>Atrasar turno</button></form>
-                        {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><button className="btn small">Código para recuperar su cuenta</button></form>}
+                        <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><PendingButton className="btn small" pendingText="Moviendo..." disabled={i === 0}>Adelantar turno</PendingButton></form>
+                        <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><PendingButton className="btn small" pendingText="Moviendo..." disabled={i === n - 1}>Atrasar turno</PendingButton></form>
+                        {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><PendingButton className="btn small" pendingText="Generando...">Código para recuperar su cuenta</PendingButton></form>}
                         {m.user_id !== user.id && (
                           <form action={transferOwnerAction.bind(null, slug, m.user_id)}>
                             <ConfirmButton

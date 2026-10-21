@@ -9,6 +9,7 @@ interface PendingButtonProps {
   ariaLabel?: string;
   name?: string;
   value?: string;
+  disabled?: boolean;
   style?: React.CSSProperties;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }
@@ -21,13 +22,14 @@ export default function PendingButton({
   ariaLabel,
   name,
   value,
+  disabled,
   style,
   onClick,
 }: PendingButtonProps) {
   const { pending } = useFormStatus();
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (!pending) {
+    if (!pending && !disabled) {
       sfx.click();
       buzz(8);
     }
@@ -41,7 +43,7 @@ export default function PendingButton({
       name={name}
       value={value}
       style={style}
-      disabled={pending}
+      disabled={disabled || pending}
       aria-busy={pending}
       aria-label={ariaLabel}
       onClick={handleClick}
