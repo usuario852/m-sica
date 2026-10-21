@@ -23,6 +23,7 @@ import { fixText } from "@/lib/text";
 import { ServiceIcon } from "@/components/StreamingDock";
 import OptimisticReactions from "@/components/OptimisticReactions";
 import ShareAlbum from "@/components/ShareAlbum";
+import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Álbum revelado" };
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
@@ -244,7 +245,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                           <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
                         ))}
                       </select>
-                      <button className="btn small" type="submit" style={{ padding: "4px 10px" }}>Reasignar</button>
+                      <PendingButton className="btn small" pendingText="Reasignando..." style={{ padding: "4px 10px" }}>Reasignar</PendingButton>
                     </form>
                   </details>
                 )}
@@ -274,7 +275,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                         <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
                       ))}
                     </select>
-                    <button className="btn small" type="submit">Asignar reseña</button>
+                    <PendingButton className="btn small" pendingText="Asignando...">Asignar reseña</PendingButton>
                   </form>
                 </div>
               ))}
@@ -290,7 +291,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <ScorePicker initial={null} color={user.avatarColor} />
               {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}
               <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Reseña</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
-              <button className="btn big" type="submit">Agregar mi reseña</button>
+              <PendingButton className="btn big" pendingText="Agregando reseña...">Agregar mi reseña</PendingButton>
             </form>
           </section>
         )}
@@ -304,7 +305,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <form action={addReevaluationAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
             <div style={{ width: 110 }}><label htmlFor="rating">Nota</label><select id="rating" name="rating">{Array.from({ length: 19 }, (_, i) => 10 - i * 0.5).map((n) => <option key={n} value={n}>{fmt(n)}</option>)}</select></div>
             <div style={{ flex: "1 1 220px" }}><label htmlFor="note">Por qué (opcional)</label><input id="note" name="note" type="text" maxLength={1000} /></div>
-            <button className="btn" type="submit">Añadir</button>
+            <PendingButton className="btn" pendingText="Añadiendo...">Añadir</PendingButton>
           </form>
         </section>
 
@@ -314,7 +315,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {full.comments.map((c: any) => <p key={c.id}><strong>{c.display_name}:</strong> {c.body}</p>)}
           <form action={commentAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
             <div style={{ flex: "1 1 240px" }}><label htmlFor="body">Escribe algo</label><input id="body" name="body" type="text" maxLength={1000} required /></div>
-            <button className="btn" type="submit">Publicar</button>
+            <PendingButton className="btn" pendingText="Publicando...">Publicar</PendingButton>
           </form>
         </section>
       </main>
