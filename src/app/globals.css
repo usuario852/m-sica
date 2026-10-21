@@ -476,6 +476,9 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 .search-field svg { position: absolute; left: 18px; pointer-events: none; }
 .search-field input { padding-left: 50px !important; min-height: 58px; border-radius: 29px !important; font-size: 1.1rem; font-weight: 600; }
 .spinner { position: absolute; right: 18px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: spin 700ms linear infinite; }
+.search-clear { position: absolute; right: 16px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--fg) 16%, transparent); color: var(--fg); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: transform 120ms, background 150ms; }
+.search-clear:hover { background: color-mix(in srgb, var(--fg) 26%, transparent); }
+.search-clear:active { transform: scale(0.92); }
 .hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .hits li { animation: rise 300ms both; }
 .hit { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 80px; padding: 8px 12px 8px 8px; border-radius: 22px; border: 2px solid color-mix(in srgb, var(--fg) 40%, transparent); background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: transform 120ms, background 150ms; }

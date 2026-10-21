@@ -6,6 +6,7 @@ import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import AlbumSearch from "@/components/AlbumSearch";
+import PendingButton from "@/components/PendingButton";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
 import { ARTIST_COOLDOWN, pastAlbums } from "@/lib/domain/cycles";
@@ -179,7 +180,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
             </p>
           </div>
           <div className="actions-bar">
-            <button className="btn big" type="submit">Proponer este álbum</button>
+            <PendingButton className="btn big" pendingText="Proponiendo álbum...">Proponer este álbum</PendingButton>
           </div>
         </form>
         </details>

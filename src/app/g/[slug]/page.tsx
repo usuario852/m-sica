@@ -481,14 +481,14 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 <div className="row" style={{ alignItems: "end" }}>
                   <div style={{ flex: "1 1 150px" }}><label htmlFor="dl-date">Día</label><input id="dl-date" name="date" type="date" required defaultValue={limaDate(cycle.target_at)} /></div>
                   <div style={{ flex: "1 1 120px" }}><label htmlFor="dl-time">Hora</label><input id="dl-time" name="time" type="time" required defaultValue={limaTime(cycle.target_at)} /></div>
-                  <button className="btn" type="submit" style={{ height: "fit-content" }}>Guardar fecha exacta</button>
+                  <PendingButton className="btn" pendingText="Guardando..." style={{ height: "fit-content" }}>Guardar fecha exacta</PendingButton>
                 </div>
                 <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                  <button className="btn ghost small" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 10:00 p. m.</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="plus_7d" formNoValidate>+7 días</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado 10:00 p. m.</button>
+                  <PendingButton className="btn ghost small" name="preset" value="tonight" pendingText="Guardando...">Hoy 10:00 p. m.</PendingButton>
+                  <PendingButton className="btn ghost small" name="preset" value="tomorrow" pendingText="Guardando...">Mañana 10:00 p. m.</PendingButton>
+                  <PendingButton className="btn ghost small" name="preset" value="plus_2d" pendingText="Guardando...">+2 días</PendingButton>
+                  <PendingButton className="btn ghost small" name="preset" value="plus_7d" pendingText="Guardando...">+7 días</PendingButton>
+                  <PendingButton className="btn ghost small" name="preset" value="next_saturday" pendingText="Guardando...">Próximo sábado 10:00 p. m.</PendingButton>
                 </div>
               </form>
             </details>
@@ -521,7 +521,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   {exceptions.map((e: any) => (
                     <form key={e.user_id} action={revokeExceptionAction.bind(null, slug, cycle.id, e.user_id)} className="row">
                       <span className="small"><strong>{e.display_name}</strong>: {e.reason}</span>
-                      <button className="btn ghost small" type="submit">Quitar</button>
+                      <PendingButton className="btn ghost small" pendingText="Quitando...">Quitar</PendingButton>
                     </form>
                   ))}
                 </div>

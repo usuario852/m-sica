@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
+import PendingButton from "@/components/PendingButton";
 
 interface Hit { id: number; title: string; artist: string; cover: string | null; tracks: number | null; type: string; repeat: string | null }
 interface Track { n: number; title: string; lengthMs: number | null; preview: string | null }
@@ -71,6 +72,7 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
   }
   function close() {
     buzz(6);
+    sfx.whoosh(0.2);
     audio.current?.pause();
     setPlaying(null);
     setDetail(null);
@@ -90,8 +92,30 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
   return (
     <div className="stack">
       <div role="tablist" aria-label="Cómo buscar" className="seg">
-        <button type="button" role="tab" aria-selected={mode === "search"} onClick={() => setMode("search")}>Buscar</button>
-        <button type="button" role="tab" aria-selected={mode === "link"} onClick={() => setMode("link")}>Pegar enlace</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "search"}
+          onClick={() => {
+            sfx.click();
+            buzz(8);
+            setMode("search");
+          }}
+        >
+          Buscar
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "link"}
+          onClick={() => {
+            sfx.click();
+            buzz(8);
+            setMode("link");
+          }}
+        >
+          Pegar enlace
+        </button>
       </div>
 
       {mode === "search" ? (
@@ -100,7 +124,24 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <label htmlFor="q" className="sr">Álbum o artista</label>
             <input id="q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Álbum o artista" autoComplete="off" enterKeyHint="search" />
-            {busy && <span className="spinner" aria-label="Buscando" />}
+            {busy ? (
+              <span className="spinner" aria-label="Buscando" />
+            ) : q.trim().length > 0 ? (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Limpiar búsqueda"
+                onClick={() => {
+                  sfx.click();
+                  buzz(6);
+                  setQ("");
+                  setHits([]);
+                  setErr("");
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+              </button>
+            ) : null}
           </div>
           {err && <p className="flash e" role="alert">{err}</p>}
           {q.trim().length >= 2 && !busy && !err && <p className="small" role="status">{hits.length ? `${hits.length} resultados` : "Nada con ese nombre. Prueba con el artista, o escríbelo a mano abajo."}</p>}
@@ -134,12 +175,29 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
           <p className="small">Datos y muestras de Deezer; enlaces a otras apps con song.link.</p>
         </>
       ) : (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (paste.trim()) open(`url=${encodeURIComponent(paste.trim())}`, -1); }}>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (paste.trim()) {
+              sfx.click();
+              buzz(8);
+              open(`url=${encodeURIComponent(paste.trim())}`, -1);
+            }
+          }}
+        >
           <div>
             <label htmlFor="lk">Pega el enlace de YouTube Music, Spotify o Apple Music</label>
             <input id="lk" type="url" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="https://music.youtube.com/…" inputMode="url" />
           </div>
-          <button className="btn big" type="submit" aria-busy={loadingId === -1}>{loadingId === -1 ? "Buscando…" : "Reconocer"}</button>
+          <button className="btn big" type="submit" aria-busy={loadingId === -1} disabled={loadingId === -1 || !paste.trim()}>
+            {loadingId === -1 ? (
+              <>
+                <span className="dots3" aria-hidden="true"><i /><i /><i /></span>
+                Buscando…
+              </>
+            ) : "Reconocer"}
+          </button>
           {err && <p className="flash e" role="alert">{err}</p>}
         </form>
       )}
@@ -237,7 +295,7 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
                 </p>
               </details>
               <p className="small">{detail.links?.ytm ? "Encontré el enlace de YouTube Music." : "No encontré el enlace de YouTube Music; podrás pegarlo después en la ficha."}</p>
-              <button className="btn big" type="submit">Proponer este álbum</button>
+              <PendingButton className="btn big" pendingText="Proponiendo álbum...">Proponer este álbum</PendingButton>
             </form>
             <button type="button" className="btn ghost" onClick={close}>Seguir buscando</button>
           </div>

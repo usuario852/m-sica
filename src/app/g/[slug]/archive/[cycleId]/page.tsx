@@ -130,7 +130,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <label htmlFor="arch-cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
               <div className="row" style={{ gap: 8 }}>
                 <input id="arch-cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={payload.album.coverUrl ?? ""} required style={{ flex: 1 }} />
-                <button className="btn small" type="submit">Guardar portada</button>
+                <PendingButton className="btn small" pendingText="Guardando...">Guardar portada</PendingButton>
               </div>
               <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta y los colores de la pantalla se recalcularán automáticamente.</p>
             </form>

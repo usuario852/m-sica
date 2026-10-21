@@ -223,7 +223,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                 <label htmlFor="cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
                 <div className="row" style={{ gap: 8 }}>
                   <input id="cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={a.cover_url ?? ""} required style={{ flex: 1 }} />
-                  <button className="btn small" type="submit">Guardar portada</button>
+                  <PendingButton className="btn small" pendingText="Guardando...">Guardar portada</PendingButton>
                 </div>
                 <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta de colores de la pantalla se adaptará automáticamente.</p>
               </form>
@@ -238,7 +238,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                   <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
                 </div>
               ))}
-              <button className="btn ghost" type="submit">Guardar enlaces</button>
+              <PendingButton className="btn ghost" pendingText="Guardando...">Guardar enlaces</PendingButton>
             </form>
             </details>
           </>

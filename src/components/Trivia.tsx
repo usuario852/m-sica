@@ -36,6 +36,8 @@ export default function Trivia({ qs, album }: { qs: TriviaQ[]; album: string }) 
     try {
       await navigator.clipboard.writeText(getShareText());
       setCopied(true);
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(false), 3000);
     } catch {}
   };

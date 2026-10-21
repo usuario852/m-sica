@@ -118,6 +118,8 @@ function End({
     try {
       await navigator.clipboard.writeText(shareText);
       setCopied(true);
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(false), 2400);
     } catch {}
   };
@@ -139,7 +141,7 @@ function End({
           {copied ? "✓ Copiado" : "📋 Copiar texto"}
         </button>
       </div>
-      <button type="button" className="gm-btn" onClick={again}>Jugar otra vez</button>
+      <button type="button" className="gm-btn" onClick={() => { sfx.click(); buzz(8); again(); }}>Jugar otra vez</button>
     </div>
   );
 }
@@ -208,7 +210,13 @@ function GuessGame({ qs }: { qs: GuessQ[] }) {
   const q = list[i];
   const diff = Math.abs(v - q.rating);
   const p = Math.max(0, Math.round(10 - diff * 4));
-  const ver = () => { setShown(true); setPts((x) => [...x, p]); setTimeout(() => { sfx.kick(); buzz(p >= 8 ? 20 : 8); }, 700); };
+  const ver = () => {
+    sfx.click();
+    buzz(6);
+    setShown(true);
+    setPts((x) => [...x, p]);
+    setTimeout(() => { sfx.kick(); buzz(p >= 8 ? 20 : 8); }, 700);
+  };
   return (
     <div className="gm-pad" aria-live="polite">
       <Dots total={list.length} at={i} hits={pts.map((x) => x >= 6)} />
@@ -244,6 +252,8 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
   const shownB = useCount(res !== null ? b.mean : null);
   const guess = (higher: boolean) => {
     if (res !== null) return;
+    sfx.click();
+    buzz(6);
     const ok = higher ? b.mean >= a.mean : b.mean <= a.mean;
     setRes(ok);
     setTimeout(() => { if (ok) { sfx.kick(); buzz(14); } else { sfx.click(); buzz(30); } }, 700);
@@ -263,6 +273,8 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
     try {
       await navigator.clipboard.writeText(shareStreak);
       setCopied(true);
+      sfx.celebrate();
+      buzz(14);
       setTimeout(() => setCopied(false), 2400);
     } catch {}
   };
