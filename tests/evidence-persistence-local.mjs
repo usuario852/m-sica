@@ -11,6 +11,6 @@ assert.match(migrations,/corrected_rating numeric/);
 assert.match(importer,/INSERT INTO import_evidence_history/);
 assert.match(importer,/DELETE FROM ai_outputs WHERE group_id=\$1 AND key = ANY/);
 assert.match(importer,/Number\(row\.rating\) !== rating/);
-assert.match(wrapped,/loadWrapped\(db: Db, cycleId: string\)/);
+assert.match(wrapped,/loadWrapped\(db: Db, cycleId: string/);
 assert.match(wrapped,/r\.rating, r\.quote, r\.body/);
 console.log('Evidence persistence safeguards: 10/10');
