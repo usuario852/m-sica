@@ -111,9 +111,14 @@ Reglas de oro:
   // Deduplicación conservadora: los fragmentos contiguos del mismo ciclo pueden repetirlo.
   const seen = new Map<string, any>();
   for (const c of extracted) {
-    const key = `${String(c.date ?? "")}::${String(c.link_msg ?? "")}::${String(c.album ?? "").toLowerCase()}`;
+    // Mismo álbum+artista+fecha = mismo ciclo, aunque cada ventana cite (o no) el mensaje del enlace.
+    // Sin título identificable se conserva el enlace como clave para no fusionar discos distintos.
+    const titleKey = n(String(c.album ?? "")) && n(String(c.artist ?? "")) ? `${n(String(c.album))}::${n(String(c.artist))}` : `link:${String(c.link_msg ?? "")}`;
+    const key = `${String(c.date ?? "")}::${titleKey}`;
     const prior = seen.get(key);
     if (!prior) { seen.set(key, c); continue; }
+    if (prior.link_msg == null && c.link_msg != null) prior.link_msg = c.link_msg;
+    if (c.isOpen === true) prior.isOpen = true;
     const merged = [...(Array.isArray(prior.reviews) ? prior.reviews : []), ...(Array.isArray(c.reviews) ? c.reviews : [])];
     prior.reviews = merged.filter((r: any, i: number) => merged.findIndex((x: any) => String(x.who) === String(r.who) && JSON.stringify(x.msgs) === JSON.stringify(r.msgs)) === i);
   }

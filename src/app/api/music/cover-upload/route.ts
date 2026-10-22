@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     headers.delete("content-length");
     headers.delete("transfer-encoding");
     headers.delete("content-encoding");
-    const boundedRequest = new Request(req.url, { method: "POST", headers, body: bytes });
+    const boundedRequest = new Request(req.url, { method: "POST", headers, body: new Blob([bytes as Uint8Array<ArrayBuffer>]) });
     data = await boundedRequest.formData();
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) return Response.json({ error: "La imagen supera los 5 MB." }, { status: 413 });

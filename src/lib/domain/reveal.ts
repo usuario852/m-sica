@@ -167,17 +167,25 @@ export function buildStats(ps: { name: string; rating: number }[]) {
  * (verificado dentro de la misma consulta). Sin revelación, lanza error sin leer ninguna reseña.
  */
 export async function getRevealPayload(db: Db, userId: string, cycleId: string): Promise<RevealPayload> {
+  // 1) pertenencia actual o pasada al club del ciclo; 2) ciclo revelado; 3) revelación dentro de un intervalo de membresía.
   const c = await db.query<any>(
-    `SELECT c.id, c.group_id, c.status, c.picker_id FROM cycles c
+    `SELECT c.id, c.group_id, c.status, c.picker_id, m.status AS member_status FROM cycles c
        JOIN memberships m ON m.group_id = c.group_id AND m.user_id = $2 AND m.status IN ('active','left')
-       JOIN reveal_events e ON e.cycle_id=c.id
-      WHERE c.id = $1 AND EXISTS (SELECT 1 FROM membership_periods mp
-        WHERE mp.group_id=c.group_id AND mp.user_id=$2
-          AND e.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR e.revealed_at<mp.left_at))`,
+      WHERE c.id = $1`,
     [cycleId, userId],
   );
   if (!c[0]) throw forbidden("No tienes acceso a este ciclo.");
-  if (c[0].status !== "revealed") throw new DomainError("NOT_REVEALED", "La revelación aún no ocurrió.");
+  if (c[0].status !== "revealed") {
+    // A un exintegrante no se le confirma el estado de ciclos posteriores.
+    if (c[0].member_status !== "active") throw forbidden("No tienes acceso a este ciclo.");
+    throw new DomainError("NOT_REVEALED", "La revelación aún no ocurrió.");
+  }
+  const inPeriod = await db.query(
+    `SELECT 1 FROM reveal_events e JOIN membership_periods mp ON mp.group_id=$3 AND mp.user_id=$2
+      WHERE e.cycle_id=$1 AND e.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR e.revealed_at<mp.left_at) LIMIT 1`,
+    [cycleId, userId, c[0].group_id],
+  );
+  if (!inPeriod[0]) throw forbidden("No tienes acceso a este ciclo.");
   const al = await db.query<any>(`SELECT a.* FROM albums a JOIN cycles c ON c.album_id=a.id WHERE c.id=$1`, [cycleId]);
   const [coverAtReveal] = await db.query<{ cover_url: string | null; cover_palette: string[] | null }>(
     `SELECT cover_url,cover_palette FROM reveal_events WHERE cycle_id=$1`, [cycleId]);

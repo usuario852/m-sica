@@ -461,8 +461,6 @@ export async function albumTrivia(db: Db, userId: string, albumId: string): Prom
   // Critica y valoraciones externas solo despues del Wrapped, incluida la llamada directa al servidor.
   const exposed = await db.query(`SELECT 1 FROM cycles WHERE album_id=$1 AND group_id=$2 AND status='revealed'`, [albumId, a.group_id]);
   if (!exposed[0]) throw invalid("La investigacion editorial se desbloquea despues de la revelacion.");
-  const cachedStory = await getStory(db, albumId);
-  if (cachedStory && cachedStory.v === STORY_VERSION && !opts.force) return cachedStory;
   const { getResearch } = await import("./research");
   // Etapa 2: solo redacta con evidencias YA cacheadas. La busqueda web corre en un trabajo anterior,
   // de modo que ninguna peticion de Next.js espera dos llamadas costosas seguidas.

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/ai/oido", () => ({
-  callOpenAI: async () => ({
+  // La segunda revisión semántica es una llamada independiente: sin flags verificados la nota queda pendiente.
+  callOpenAI: async (_db: unknown, _u: unknown, _g: unknown, kind: string) => kind === "import_review" ? { flags: [] } : ({
     cycles: [{ date: "2026-09-05", picker: "beto", album: "Outlandos d'Amour", artist: "The Police", link_msg: 1,
       reviews: [{ who: "caro", rating_msg: 5, rating: 8, top: ["Roxanne", "So Lonely"], msgs: [3, 4, 5] }, { who: "dani", rating_msg: 6, rating: 9, top: [], msgs: [6, 4] }] }],
   }),
@@ -34,6 +35,8 @@ describe("importador del chat", () => {
   it("arma el borrador con texto original y nota escrita sin redondeos; ignora mensajes ajenos; aprueba y ordena", async () => {
     const { db, ids, g } = await setup(3); // ana (líder), beto, caro
     const d = await buildDraft(db, ids[0], g.id, CHAT);
+    // Regresión: el mismo disco visto en dos ventanas de análisis no debe duplicar el ciclo.
+    expect(d.cycles).toHaveLength(1);
     const c = d.cycles[0];
     expect(c.ytm).toContain("OLAK5uy_moODfiNK6nLsFS9CjXwFPqtQgUnWeRDNE");
     const car = c.reviews.find((r) => r.who === "caro")!;

@@ -137,15 +137,6 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                           {(r.evidence ?? []).map(m => <div key={m.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--line, #7773)" }}>
                             <small>{m.at} · {m.who} · #{m.id}</small>
                             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.text}</p>
-                      {m.possibleRating !== null && <form action={importLinkEvidenceAction.bind(null, slug)} className="stack-s" style={{ marginTop: 8 }}>
-                        <input type="hidden" name="messageId" value={m.id} />
-                        <label htmlFor={`link-${m.id}`}>Vincular a una reseña del mismo autor</label>
-                        <select id={`link-${m.id}`} name="target" required defaultValue="" onChange={undefined}>
-                          <option value="" disabled>Selecciona la reseña</option>
-                          {draft.cycles.flatMap(c => c.reviews.map((r,i) => r.who === m.who && c.status !== "skipped" ? <option key={`${c.key}-${i}`} value={`${c.key}|${i}`}>{c.artist} — {c.title} · {r.who}</option> : null))}
-                        </select>
-                        <button className="btn ghost small" type="submit">Confirmar nota {m.possibleRating}/10</button>
-                      </form>}
                           </div>)}
                           {(r.evidence?.length ?? 0) === 0 && <p className="small">Esta versión no conserva mensajes fuente para esta reseña. Vuelve a analizar el chat para obtenerlos.</p>}
                           {(r.ratingOptions?.length ?? 0) > 1 && <div className="stack-s"><strong>Mensajes con posibles notas</strong>{r.ratingOptions?.map(o => <p key={o.messageId} style={{ whiteSpace: "pre-wrap" }}>{o.rating}/10 · {o.at} · #{o.messageId}: {o.text}</p>)}</div>}

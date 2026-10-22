@@ -28,8 +28,14 @@ describe("top y reseñas tardías", () => {
     await revealCycle(db, ids[0], cycle.id);
     await submitLateReview(db, ids[2], cycle.id, { body: "llegué tarde", rating: "6.5", top: ["X"] });
     await expect(submitLateReview(db, ids[2], cycle.id, { body: "otra", rating: 7 })).rejects.toThrow(/Ya tienes/);
+    // Regla vigente: la reseña tardía se lee completa, marcada como tardía, pero NO altera la media histórica.
     const p = await getRevealPayload(db, ids[0], cycle.id);
-    expect(p.perspectives.find((x) => x.userId === ids[2])).toMatchObject({ rating: 6.5, late: true });
+    expect(p.perspectives.find((x) => x.userId === ids[2])).toBeUndefined();
+    expect(p.stats.mean).toBe(7.5);
+    const { getRevealedReviews } = await import("@/lib/domain/reveal");
+    const full = await getRevealedReviews(db, ids[0], cycle.id);
+    expect(full.reviews.find((r: any) => r.user_id === ids[2])).toMatchObject({ late: true });
+    expect(Number(full.reviews.find((r: any) => r.user_id === ids[2]).rating)).toBe(6.5);
     void g;
   });
 });

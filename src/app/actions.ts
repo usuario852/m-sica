@@ -383,7 +383,8 @@ export async function generateTrajectoryAction(slug: string, memberId: string) {
   const back = `/g/${slug}/perfiles/${memberId}`;
   if (!/^[0-9a-f-]{36}$/i.test(memberId)) redirect(`/g/${slug}/perfiles`);
   const { generateTrajectoryReading } = await import("@/lib/ai/trajectory");
-  await guarded(back, () => generateTrajectoryReading(await getDb(), user.id, ctx.groupId, memberId));
+  const db = await getDb();
+  await guarded(back, () => generateTrajectoryReading(db, user.id, ctx.groupId, memberId));
   revalidatePath(back);
   redirect(back + "#evolucion-oido");
 }
