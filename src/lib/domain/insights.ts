@@ -10,7 +10,11 @@ export interface Records {
   pickers: { name: string; color: string; mean: number; albums: number }[];
   divided: { cycleId: string; title: string; cover: string | null; min: number; max: number; spread: number } | null;
   consensus: { cycleId: string; title: string; cover: string | null; min: number; max: number; spread: number } | null;
-  soul: { best: { name: string; color: string; match: number; shared: number } | null; worst: { name: string; color: string; match: number; shared: number } | null } | null;
+  soul: {
+    best: { userId: string; name: string; color: string; match: number; shared: number } | null;
+    worst: { userId: string; name: string; color: string; match: number; shared: number } | null;
+    all?: { userId: string; name: string; color: string; match: number; shared: number }[];
+  } | null;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -32,19 +36,19 @@ export function computeRecords(rows: { cycleId: string; title: string; cover: st
   const pack = (a: typeof albums[number] | undefined) => (a ? { cycleId: a.cycleId, title: a.title, cover: a.cover, min: a.min, max: a.max, spread: r1(a.max - a.min) } : null);
   // con quién coincides: 100 menos la distancia media (en puntos ×10), con al menos 2 discos en común
   const mine = new Map(rows.filter((r) => r.userId === me).map((r) => [r.cycleId, r.rating]));
-  const others = new Map<string, { name: string; color: string; diffs: number[] }>();
+  const others = new Map<string, { userId: string; name: string; color: string; diffs: number[] }>();
   for (const r of rows) {
     if (r.userId === me || !mine.has(r.cycleId)) continue;
-    const e = others.get(r.userId) ?? { name: r.name, color: r.color, diffs: [] };
+    const e = others.get(r.userId) ?? { userId: r.userId, name: r.name, color: r.color, diffs: [] };
     e.diffs.push(Math.abs(r.rating - mine.get(r.cycleId)!));
     others.set(r.userId, e);
   }
-  const pairs = [...others.values()].filter((o) => o.diffs.length >= 2).map((o) => ({ name: o.name, color: o.color, shared: o.diffs.length, match: Math.max(0, Math.round(100 - (o.diffs.reduce((a, b) => a + b, 0) / o.diffs.length) * 10)) })).sort((a, b) => b.match - a.match);
+  const pairs = [...others.values()].filter((o) => o.diffs.length >= 2).map((o) => ({ userId: o.userId, name: o.name, color: o.color, shared: o.diffs.length, match: Math.max(0, Math.round(100 - (o.diffs.reduce((a, b) => a + b, 0) / o.diffs.length) * 10)) })).sort((a, b) => b.match - a.match);
   return {
     pickers,
     divided: div && div.max - div.min >= 1 ? pack(div) : null,
     consensus: con && con !== div ? pack(con) : null,
-    soul: pairs.length ? { best: pairs[0], worst: pairs.length > 1 ? pairs[pairs.length - 1] : null } : null,
+    soul: pairs.length ? { best: pairs[0], worst: pairs.length > 1 ? pairs[pairs.length - 1] : null, all: pairs } : null,
   };
 }
 

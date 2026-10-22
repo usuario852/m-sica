@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { buzz, sfx } from "@/lib/sfx";
 
 // Móvil: 4 pestañas en vidrio flotante (Estadísticas se abre desde Archivo). Escritorio: menú lateral.
 const ITEMS = [
@@ -17,7 +18,17 @@ export default function NavLinks({ slug, variant }: { slug: string; variant: "si
     const href = base + it.href;
     const active = it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) : path.startsWith(href);
     return (
-      <Link key={it.href} href={href} aria-current={active ? "page" : undefined}>
+      <Link
+        key={it.href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        onClick={() => {
+          if (!active) {
+            sfx.click();
+            buzz(6);
+          }
+        }}
+      >
         <span>{it.label}</span>
       </Link>
     );

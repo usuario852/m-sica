@@ -15,13 +15,23 @@ async function dz<T>(path: string, ttl: number): Promise<T> {
   const db = await getDb();
   const key = `dz:${path}`;
   const cached = await db.query<any>(`SELECT payload, fetched_at FROM metadata_cache WHERE key=$1`, [key]);
-  if (cached[0] && Date.now() - new Date(cached[0].fetched_at).getTime() < ttl) return cached[0].payload as T;
-  const res = await fetch(`${BASE}${path}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`Deezer respondió ${res.status}`);
-  const json = await res.json();
-  if (json?.error) throw new Error(`Deezer: ${json.error.message ?? "error"}`);
-  await db.query(`INSERT INTO metadata_cache (key, payload) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET payload=$2, fetched_at=now()`, [key, JSON.stringify(json)]);
-  return json as T;
+  const isFresh = cached[0] && Date.now() - new Date(cached[0].fetched_at).getTime() < ttl;
+  if (isFresh) return cached[0].payload as T;
+
+  try {
+    const res = await fetch(`${BASE}${path}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+    if (!res.ok) throw new Error(`Deezer respondió ${res.status}`);
+    const json = await res.json();
+    if (json?.error) throw new Error(`Deezer: ${json.error.message ?? "error"}`);
+    await db.query(`INSERT INTO metadata_cache (key, payload) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET payload=$2, fetched_at=now()`, [key, JSON.stringify(json)]);
+    return json as T;
+  } catch (err) {
+    if (cached[0]) {
+      // Stale-if-error fallback: si Deezer no responde o hay timeout, devolvemos los datos en caché
+      return cached[0].payload as T;
+    }
+    throw err;
+  }
 }
 
 export interface DzHit { id: number; title: string; artist: string; cover: string | null; tracks: number | null; type: string }

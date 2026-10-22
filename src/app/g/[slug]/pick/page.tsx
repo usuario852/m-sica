@@ -6,9 +6,10 @@ import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import AlbumSearch from "@/components/AlbumSearch";
+import PendingButton from "@/components/PendingButton";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
+import { ARTIST_COOLDOWN, pastAlbums } from "@/lib/domain/cycles";
 import { nextSaturday22Lima } from "@/lib/time";
 import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
 
@@ -21,6 +22,9 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
   const db = await getDb();
   const cycle = await ensureOpenCycle(db, ctx.groupId);
   if (cycle.status !== "awaiting_album" || cycle.picker_id !== user.id) redirect(`/g/${slug}`);
+
+  const past = await pastAlbums(db, ctx.groupId);
+  const recentArtists = [...new Map(past.slice(-ARTIST_COOLDOWN).map((p) => [p.artistKey, p.artist])).values()];
 
   let picked: MbAlbum | null = null;
   let mbError: string | null = null;
@@ -48,8 +52,46 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
         </div>
         <h1 className="display-m">¿Qué les haces escuchar?</h1>
         <p style={{ fontWeight: 600 }}>No se repiten álbumes, y un artista no vuelve hasta {ARTIST_COOLDOWN} semanas después.</p>
+        {recentArtists.length > 0 && (
+          <div
+            className="panel flat"
+            style={{
+              padding: "10px 14px",
+              borderRadius: 12,
+              background: "rgba(255, 255, 255, 0.03)",
+              border: "1px solid rgba(255, 255, 255, 0.08)",
+              fontSize: "0.85rem",
+              marginTop: 2,
+            }}
+          >
+            <span style={{ fontWeight: 700, color: "var(--muted)" }}>Artistas recientes en descanso: </span>
+            <span style={{ color: "var(--fg)" }}>{recentArtists.join(", ")}</span>
+          </div>
+        )}
         <Flash e={q.e ?? mbError ?? undefined} />
         <AlbumSearch slug={slug} action={choose} />
+
+        <div
+          className="panel flat"
+          style={{
+            padding: "14px 18px",
+            borderRadius: 14,
+            background: "rgba(255, 255, 255, 0.04)",
+            border: "1px solid rgba(255, 255, 255, 0.08)",
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 12,
+            marginTop: 4,
+          }}
+        >
+          <span style={{ fontSize: "1.4rem", lineHeight: 1 }} aria-hidden="true">💡</span>
+          <div className="stack-s" style={{ gap: 4 }}>
+            <strong style={{ fontSize: "0.92rem" }}>Consejo para tu elección</strong>
+            <p className="small muted" style={{ margin: 0, lineHeight: 1.45 }}>
+              No necesitas traer un clásico indiscutible: lo más divertido del Club es traer discos que te apasionen, joyas ocultas que el grupo no conozca o ese álbum especial que quieres que escuchen completo de principio a fin.
+            </p>
+          </div>
+        </div>
 
         <details className="filters-box" open={Boolean(picked || q.manual)} style={{ marginTop: 12 }}>
           <summary>Escribirlo a mano</summary>
@@ -138,7 +180,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
             </p>
           </div>
           <div className="actions-bar">
-            <button className="btn big" type="submit">Proponer este álbum</button>
+            <PendingButton className="btn big" pendingText="Proponiendo álbum...">Proponer este álbum</PendingButton>
           </div>
         </form>
         </details>

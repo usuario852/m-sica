@@ -15,9 +15,14 @@ async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const db = await getDb();
   const c = await db.query<any>(`SELECT payload, fetched_at FROM metadata_cache WHERE key=$1`, [key]);
   if (c[0] && Date.now() - new Date(c[0].fetched_at).getTime() < TTL) return c[0].payload as T;
-  const v = await fn();
-  await db.query(`INSERT INTO metadata_cache (key, payload) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET payload=$2, fetched_at=now()`, [key, JSON.stringify(v)]);
-  return v;
+  try {
+    const v = await fn();
+    await db.query(`INSERT INTO metadata_cache (key, payload) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET payload=$2, fetched_at=now()`, [key, JSON.stringify(v)]);
+    return v;
+  } catch (err) {
+    if (c[0]?.payload) return c[0].payload as T;
+    throw err;
+  }
 }
 const strip = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
 const SKIP = /(logo|icon|flag|symbol|commons-|wiki|disambig|stub|signature|question|edit-clear|padlock|portal|sound|audio|\.svg$|\.ogg$|\.oga$|\.mid$)/i;

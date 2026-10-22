@@ -48,20 +48,28 @@ async function guarded<T>(back: Back, fn: () => Promise<T>): Promise<T> {
 // ---------- cuenta ----------
 export async function registerAction(f: FormData) {
   const db = await getDb();
-  await guarded("/register", async () => {
+  const code = s(f, "code").trim();
+  const back = code ? `/register?code=${encodeURIComponent(code)}` : "/register";
+  await guarded(back, async () => {
     const id = await auth.register(db, { username: s(f, "username"), displayName: s(f, "displayName"), password: s(f, "password") });
     const sess = await auth.createSession(db, id);
     await setSessionCookie(sess.token, sess.expires);
   });
-  redirect("/onboarding");
+  redirect(code ? `/onboarding?code=${encodeURIComponent(code)}` : "/onboarding");
 }
 
 export async function loginAction(f: FormData) {
   const db = await getDb();
-  await guarded("/login", async () => {
+  const nextTarget = s(f, "next");
+  const isSafeNext = nextTarget && nextTarget.startsWith("/") && !nextTarget.startsWith("//");
+  const back = isSafeNext ? `/login?next=${encodeURIComponent(nextTarget)}` : "/login";
+  await guarded(back, async () => {
     const sess = await auth.login(db, { username: s(f, "username"), password: s(f, "password"), ip: await clientIp() });
     await setSessionCookie(sess.token, sess.expires);
   });
+  if (isSafeNext) {
+    redirect(nextTarget);
+  }
   const u = await requireUser();
   redirect(await homeFor(u));
 }
@@ -189,6 +197,27 @@ export async function issueResetAction(slug: string, userId: string) {
   redirect(withMsg(`/g/${slug}/members`, "m", `Código para entregar en persona (válido 30 minutos, un solo uso): ${code}`));
 }
 
+export async function updateMemberProfileAction(slug: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  const displayName = s(f, "displayName").trim();
+  const color = s(f, "color").trim();
+  const back = `/g/${slug}/members`;
+
+  await guarded(back, async () => {
+    if (displayName && displayName !== user.displayName) {
+      await auth.updatePrefs(db, user.id, { displayName });
+    }
+    if (color && color.toLowerCase() !== user.avatarColor.toLowerCase()) {
+      await auth.setColor(db, user.id, color);
+    }
+  });
+
+  revalidatePath(`/g/${slug}`);
+  revalidatePath(`/g/${slug}/members`);
+  redirect(withMsg(back, "m", "Tu perfil en el club ha sido actualizado."));
+}
+
 // ---------- álbum ----------
 export async function chooseAlbumAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
@@ -297,6 +326,24 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   redirect(withMsg(back, "m", intent === "submit" ? "Reseña enviada. Puedes editarla hasta la revelación." : "Borrador guardado."));
 }
 
+/**
+ * Autoguardado SOLO del texto: conserva la nota y el top ya guardados, nunca marca "escuchado" y nunca toca
+ * una reseña entregada (autosave=true). El borrador completo lo guarda ReviewAutoSave.
+ */
+export async function autoSaveDraftAction(slug: string, cycleId: string, body: string, quote?: string) {
+  const { user } = await requireGroup(slug);
+  const db = await getDb();
+  const mine = await reviews.getMyReview(db, user.id, cycleId);
+  if (mine.submitted) return { ok: true, savedAt: new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) };
+  await reviews.saveDraft(db, user.id, cycleId, {
+    body,
+    quote: quote ? quote.trim() : null,
+    rating: mine.rating ?? null,
+    top: JSON.stringify(mine.top ?? []),
+  }, true);
+  return { ok: true, savedAt: new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) };
+}
+
 export async function addReevaluationAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}/archive/${cycleId}`;
@@ -370,6 +417,22 @@ export async function reactAction(slug: string, cycleId: string, reviewUserId: s
   const { user } = await requireGroup(slug);
   await guarded(`/g/${slug}/archive/${cycleId}`, async () => reveal.toggleReaction(await getDb(), user.id, cycleId, reviewUserId, emoji));
   redirect(`/g/${slug}/archive/${cycleId}`);
+}
+
+export async function toggleReactionOptimisticAction(slug: string, cycleId: string, reviewUserId: string, emoji: string) {
+  const { user } = await requireGroup(slug);
+  await reveal.toggleReaction(await getDb(), user.id, cycleId, reviewUserId, emoji);
+  revalidatePath(`/g/${slug}/archive/${cycleId}`);
+  return { ok: true };
+}
+
+export async function predictAction(slug: string, cycleId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const guess = Number(s(f, "guess"));
+  const { savePrediction } = await import("@/lib/domain/predictions");
+  await guarded(`/g/${slug}`, async () => savePrediction(await getDb(), user.id, cycleId, guess));
+  revalidatePath(`/g/${slug}`);
+  redirect(`/g/${slug}`);
 }
 
 export async function dismissNotificationsAction(slug: string) {

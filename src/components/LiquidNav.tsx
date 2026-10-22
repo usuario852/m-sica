@@ -5,139 +5,295 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
 
 const ITEMS = [
-  { href: "", label: "Inicio" },
-  { href: "/archive", label: "Archivo" },
-  { href: "/ai", label: "Oído" },
-  { href: "/members", label: "Grupo" },
+  { href: "", label: "Inicio", icon: "disc" },
+  { href: "/archive", label: "Archivo", icon: "archive" },
+  { href: "/ai", label: "Oído", icon: "sparkles" },
+  { href: "/members", label: "Grupo", icon: "users" },
 ];
 
+function NavIcon({ type, size = 18 }: { type: string; size?: number }) {
+  if (type === "disc") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    );
+  }
+  if (type === "archive") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M9 21V9" />
+      </svg>
+    );
+  }
+  if (type === "sparkles") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l1.912 5.886a2 2 0 001.202 1.202L21 12l-5.886 1.912a2 2 0 00-1.202 1.202L12 21l-1.912-5.886a2 2 0 00-1.202-1.202L3 12l5.886-1.912a2 2 0 001.202-1.202L12 3z" />
+      </svg>
+    );
+  }
+  if (type === "users") {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  return null;
+}
+
 /**
- * Barra de vidrio líquido (como iOS 26): se toca para ir, o se deja el dedo y se arrastra; la burbuja sigue al dedo
- * y al soltar entra a esa sección. Al bajar la página se encoge a un círculo; al subir o tocarla vuelve.
+ * Barra de navegación flotante de vidrio líquido.
+ * Permite cambio rápido con toque o deslizamiento horizontal entre pestañas.
+ * Permite el scroll vertical nativo sin interrupciones.
  */
 export default function LiquidNav({ slug }: { slug: string }) {
   const path = usePathname();
   const router = useRouter();
   const base = `/g/${slug}`;
-  const activeIdx = ITEMS.findIndex((it) => (it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) : path.startsWith(base + it.href)));
-  const nav = useRef<HTMLElement>(null);
-  const lens = useRef<HTMLSpanElement>(null);
-  const links = useRef<(HTMLAnchorElement | null)[]>([]);
-  const drag = useRef<{ x0: number; moved: boolean; under: number } | null>(null);
-  const cancelClick = useRef(false);
-  const [dragging, setDragging] = useState(false);
-  const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
-  const currentIdx = optimisticIdx !== null ? optimisticIdx : activeIdx;
-  const [under, setUnder] = useState(activeIdx);
-  const [mini, setMini] = useState(false);
 
-  const place = useCallback((i: number, x?: number) => {
-    const el = lens.current;
+  // Coincidencia precisa que cubre todas las subpáginas y herramientas
+  const activeIdx = ITEMS.findIndex((it) => {
+    if (it.href === "") {
+      return (
+        path === base ||
+        path.startsWith(`${base}/review`) ||
+        path.startsWith(`${base}/pick`) ||
+        path.startsWith(`${base}/album`) ||
+        path.startsWith(`${base}/reveal`)
+      );
+    }
+    if (it.href === "/members") {
+      return (
+        path.startsWith(`${base}/members`) ||
+        path.startsWith(`${base}/stats`) ||
+        path.startsWith(`${base}/export`) ||
+        path.startsWith(`${base}/import`)
+      );
+    }
+    return path.startsWith(base + it.href);
+  });
+
+  const navRef = useRef<HTMLElement>(null);
+  const lensRef = useRef<HTMLSpanElement>(null);
+  const linksRef = useRef<(HTMLAnchorElement | null)[]>([]);
+
+  const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
+  const [isSliding, setIsSliding] = useState(false);
+  const [hoveredIdx, setHoveredIdx] = useState<number>(activeIdx >= 0 ? activeIdx : 0);
+
+  const currentIdx = optimisticIdx !== null ? optimisticIdx : activeIdx;
+
+  // Seguimiento de gestos
+  const gestureRef = useRef<{
+    startX: number;
+    startY: number;
+    pointerId: number;
+    isDragging: boolean;
+    isCanceled: boolean;
+    closestIdx: number;
+  } | null>(null);
+
+  const cancelClickRef = useRef(false);
+
+  // Posiciona la lente sobre una pestaña o coordenada X personalizada
+  const place = useCallback((i: number, customX?: number) => {
+    const lens = lensRef.current;
+    if (!lens) return;
     if (i < 0 || i >= ITEMS.length) {
-      if (el) el.style.opacity = "0";
+      lens.style.opacity = "0";
       return;
     }
-    const l = links.current[i];
-    if (!l || !el) return;
-    const width = l.offsetWidth;
+    const linkEl = linksRef.current[i];
+    if (!linkEl) return;
+    const width = linkEl.offsetWidth;
     if (width <= 0) {
-      requestAnimationFrame(() => place(i, x));
+      requestAnimationFrame(() => place(i, customX));
       return;
     }
-    el.style.opacity = "1";
-    el.style.width = width + "px";
-    el.style.transform = `translateX(${x ?? l.offsetLeft}px)`;
+    lens.style.opacity = "1";
+    lens.style.width = `${width}px`;
+    lens.style.transform = `translateX(${customX !== undefined ? customX : linkEl.offsetLeft}px)`;
   }, []);
 
+  // Actualiza posición cuando cambia activeIdx o ruta
   useEffect(() => {
-    setDragging(false);
-    setUnder(activeIdx);
+    setOptimisticIdx(null);
+    setIsSliding(false);
     if (activeIdx >= 0) {
+      setHoveredIdx(activeIdx);
       requestAnimationFrame(() => place(activeIdx));
-    } else if (lens.current) {
-      lens.current.style.opacity = "0";
+    } else if (lensRef.current) {
+      lensRef.current.style.opacity = "0";
     }
   }, [activeIdx, place, path]);
 
+  // Reajustar en redimensionamiento de pantalla
   useEffect(() => {
-    const onR = () => { if (activeIdx >= 0) place(activeIdx); };
-    window.addEventListener("resize", onR);
-    return () => window.removeEventListener("resize", onR);
-  }, [activeIdx, place]);
-
-  // Se encoge al bajar, vuelve al subir.
-  useEffect(() => {
-    let last = window.scrollY;
-    const onS = () => {
-      const y = window.scrollY, down = y > last + 4, up = y < last - 4;
-      if (y < 60 || up) setMini(false); else if (down && y > 140) setMini(true);
-      last = y;
+    const onResize = () => {
+      const idx = optimisticIdx !== null ? optimisticIdx : activeIdx;
+      if (idx >= 0) place(idx);
     };
-    window.addEventListener("scroll", onS, { passive: true });
-    return () => window.removeEventListener("scroll", onS);
-  }, []);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("musica-nav-mini", { detail: mini }));
-    document.documentElement.toggleAttribute("data-nav-mini", mini);
-    if (!mini && activeIdx >= 0) setTimeout(() => place(activeIdx), 420);
-  }, [mini, activeIdx, place]);
-  useEffect(() => {
-    setOptimisticIdx(null);
-    setMini(false);
-    setDragging(false);
-    drag.current = null;
-  }, [path]);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [activeIdx, optimisticIdx, place]);
 
-  const idxAt = (clientX: number) => {
-    const n = nav.current;
-    const first = links.current[0];
-    const last = links.current[ITEMS.length - 1];
-    if (!n || !first || !last) return { x: 0, i: 0 };
-    const r = n.getBoundingClientRect(), w = first.offsetWidth, x0 = first.offsetLeft;
-    let x = clientX - r.left - w / 2;
-    x = Math.max(x0, Math.min(last.offsetLeft, x));
-    const i = Math.max(0, Math.min(ITEMS.length - 1, Math.round((x - x0) / w)));
-    return { x, i };
+  // Manejo de puntero y gestos
+  const onPointerDown = (e: React.PointerEvent) => {
+    gestureRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerId: e.pointerId,
+      isDragging: false,
+      isCanceled: false,
+      closestIdx: Math.max(0, activeIdx),
+    };
   };
-  const onDown = (e: React.PointerEvent) => {
-    if (mini) return;
-    drag.current = { x0: e.clientX, moved: false, under: Math.max(0, activeIdx) };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = gestureRef.current;
+    if (!g || g.isCanceled) return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+
+    // Detectar intención del gesto
+    if (!g.isDragging) {
+      // Si el movimiento es vertical (scroll de página), cancelamos el gesto para no interferir con el scroll
+      if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) {
+        g.isCanceled = true;
+        return;
+      }
+      // Si es un deslizamiento horizontal intencional sobre la barra
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        g.isDragging = true;
+        setIsSliding(true);
+        try {
+          navRef.current?.setPointerCapture(e.pointerId);
+        } catch {}
+      } else {
+        return;
+      }
+    }
+
+    // Mientras se arrastra horizontalmente entre pestañas:
+    const nav = navRef.current;
+    const first = linksRef.current[0];
+    const last = linksRef.current[ITEMS.length - 1];
+    if (!nav || !first || !last) return;
+
+    // Buscar pestaña más cercana al dedo
+    let closest = 0;
+    let minDist = Infinity;
+    for (let i = 0; i < ITEMS.length; i++) {
+      const linkEl = linksRef.current[i];
+      if (!linkEl) continue;
+      const rect = linkEl.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      const dist = Math.abs(e.clientX - center);
+      if (dist < minDist) {
+        minDist = dist;
+        closest = i;
+      }
+    }
+
+    g.closestIdx = closest;
+    if (closest !== hoveredIdx) {
+      setHoveredIdx(closest);
+      sfx.click();
+      buzz(4);
+    }
+
+    // Ubicar lente siguiendo el dedo acotada a los extremos
+    const navRect = nav.getBoundingClientRect();
+    const w = linksRef.current[closest]?.offsetWidth || first.offsetWidth;
+    let x = e.clientX - navRect.left - w / 2;
+    x = Math.max(first.offsetLeft, Math.min(last.offsetLeft, x));
+    place(closest, x);
   };
-  const onMove = (e: React.PointerEvent) => {
-    const d = drag.current; if (!d) return;
-    if (!d.moved && Math.abs(e.clientX - d.x0) < 8) return;
-    if (!d.moved) { d.moved = true; setDragging(true); try { nav.current?.setPointerCapture(e.pointerId); } catch {} }
-    const { x, i } = idxAt(e.clientX);
-    place(i, x);
-    if (i !== d.under) { d.under = i; setUnder(i); sfx.click(); buzz(4); }
-  };
-  const onUp = () => {
-    const d = drag.current; drag.current = null;
-    setDragging(false);
-    if (!d || !d.moved) return;
-    cancelClick.current = true; setTimeout(() => (cancelClick.current = false), 50);
-    if (d.under >= 0 && d.under < ITEMS.length) {
-      setOptimisticIdx(d.under);
-      place(d.under);
+
+  const endGesture = (cancel = false) => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    setIsSliding(false);
+
+    if (!g || !g.isDragging) return;
+
+    try {
+      navRef.current?.releasePointerCapture(g.pointerId);
+    } catch {}
+
+    // Suprimir el evento click que se emite automáticamente tras pointerup
+    cancelClickRef.current = true;
+    setTimeout(() => {
+      cancelClickRef.current = false;
+    }, 80);
+
+    if (cancel) {
+      const resetIdx = optimisticIdx !== null ? optimisticIdx : activeIdx;
+      if (resetIdx >= 0) place(resetIdx);
+      return;
+    }
+
+    const targetIdx = g.closestIdx;
+    if (targetIdx >= 0 && targetIdx < ITEMS.length) {
+      setOptimisticIdx(targetIdx);
+      place(targetIdx);
       buzz(8);
-      if (d.under !== activeIdx) router.push(base + ITEMS[d.under].href);
+      if (targetIdx !== activeIdx) {
+        router.push(base + ITEMS[targetIdx].href);
+      }
     }
   };
 
   return (
-    <nav ref={nav} className={`bottomnav liquid ${dragging ? "drag" : ""} ${mini ? "mini" : ""}`} aria-label="Principal"
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-      onClickCapture={(e) => { if (mini) { e.preventDefault(); setMini(false); return; } if (cancelClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
-      <span ref={lens} className="lg-lens" aria-hidden="true" />
+    <nav
+      ref={navRef}
+      className={`bottomnav liquid ${isSliding ? "sliding" : ""}`}
+      aria-label="Navegación principal del club"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={() => endGesture(false)}
+      onPointerCancel={() => endGesture(true)}
+      onClickCapture={(e) => {
+        if (cancelClickRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+    >
+      <span ref={lensRef} className="lg-lens" aria-hidden="true" />
       {ITEMS.map((it, i) => (
-        <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === currentIdx ? "page" : undefined} className={`${dragging && i === under ? "under" : ""}`}
+        <Link
+          key={it.href}
+          ref={(el) => {
+            linksRef.current[i] = el;
+          }}
+          href={base + it.href}
+          aria-current={i === currentIdx ? "page" : undefined}
+          title={it.label}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
           onClick={() => {
-            setDragging(false);
             setOptimisticIdx(i);
-            setUnder(i);
+            setHoveredIdx(i);
             place(i);
             sfx.click();
-          }}>
+            buzz(6);
+          }}
+        >
+          <NavIcon type={it.icon} size={17} />
           <span>{it.label}</span>
         </Link>
       ))}

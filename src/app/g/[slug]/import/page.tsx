@@ -8,6 +8,7 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { Flash } from "@/components/ui";
 import ImportUpload from "@/components/ImportUpload";
 import PendingButton from "@/components/PendingButton";
+import ConfirmButton from "@/components/ConfirmButton";
 import { importApproveAction, importDiscardAction, importEditAction, importMappingAction, importLinkEvidenceAction } from "@/app/actions";
 
 export const metadata = { title: "Importar el chat" };
@@ -55,10 +56,45 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     </select>
                   </div>
                 ))}
-                <button className="btn" type="submit">Guardar</button>
+                <PendingButton className="btn" pendingText="Guardando...">Guardar</PendingButton>
               </form>
             </section>
 
+            {(() => {
+              const approvedCount = draft.cycles.filter((c) => c.status === "imported").length;
+              const totalCount = draft.cycles.length;
+              const pendingCount = draft.cycles.filter((c) => c.status !== "imported" && c.status !== "skipped").length;
+              return (
+                <div
+                  className="card row"
+                  style={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "12px 18px",
+                    borderRadius: 14,
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.1)",
+                    margin: "12px 0 6px",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                    📊 Progreso de importación: {approvedCount} de {totalCount} semanas aprobadas
+                  </span>
+                  <span
+                    style={{
+                      background: pendingCount === 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(58, 91, 255, 0.2)",
+                      color: pendingCount === 0 ? "#10b981" : "#818cf8",
+                      fontSize: "0.8rem",
+                      padding: "4px 10px",
+                      borderRadius: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {pendingCount === 0 ? "✓ Todo aprobado" : `${pendingCount} pendientes`}
+                  </span>
+                </div>
+              );
+            })()}
             <p style={{ fontWeight: 600 }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
             {draft.diagnostics && <p className="small muted" role="status">Cobertura de Oído: {draft.diagnostics.analyzedMessages} de {draft.diagnostics.totalMessages} mensajes enviados; {draft.diagnostics.linkCount} enlaces de álbum; {draft.diagnostics.linkedRatings} referencias de nota citadas frente a {draft.diagnostics.possibleRatings} mensajes con posible nota en el chat completo. {draft.diagnostics.truncatedMessages > 0 ? `${draft.diagnostics.truncatedMessages} mensajes largos fueron recortados para el análisis.` : ""} Si faltan notas, revisa los mensajes originales antes de aprobar: Oído puede omitirlos.</p>}
             {((draft.unresolvedEvidence?.length ?? 0) > 0 || (draft.unresolvedRemaining ?? 0) > 0) && (
@@ -156,8 +192,8 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     ))}
                   </div>
                   <div className="row">
-                    <button className="btn ghost small" type="submit">Guardar cambios</button>
-                    {c.status !== "skipped" ? <button className="btn ghost small" type="submit" name="skip" value="1">No importar esta semana</button> : <button className="btn ghost small" type="submit" name="restore" value="1">Volver a incluir esta semana</button>}
+                    <PendingButton className="btn ghost small" pendingText="Guardando...">Guardar cambios</PendingButton>
+                    {c.status !== "skipped" ? <PendingButton className="btn ghost small" name="skip" value="1" pendingText="Omitiendo...">No importar esta semana</PendingButton> : <PendingButton className="btn ghost small" name="restore" value="1" pendingText="Incluyendo...">Volver a incluir esta semana</PendingButton>}
                   </div>
                 </form>
                 {c.status !== "skipped" && <form action={importApproveAction.bind(null, slug, c.key)} className="stack-s">
@@ -175,7 +211,14 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
               </section>
             ))}
             <div className="row" style={{ gap: 10, marginTop: 10 }}>
-              <form action={importDiscardAction.bind(null, slug)}><button className="btn ghost" type="submit">Descartar y subir otro chat</button></form>
+              <form action={importDiscardAction.bind(null, slug)}>
+                <ConfirmButton
+                  className="btn ghost"
+                  confirmMessage="¿Seguro que deseas descartar este borrador? Se perderán las revisiones hechas a este chat."
+                >
+                  Descartar y subir otro chat
+                </ConfirmButton>
+              </form>
               <p className="small muted">La importación nunca debería requerir borrar la historia existente. Corrige los conflictos álbum por álbum.</p>
             </div>
           </>

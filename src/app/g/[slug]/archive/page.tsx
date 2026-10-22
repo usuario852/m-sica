@@ -6,7 +6,9 @@ import { listMembers } from "@/lib/domain/groups";
 import { records } from "@/lib/domain/insights";
 import TopBar from "@/components/TopBar";
 import Disc from "@/components/Disc";
+import ArchivePodium from "@/components/ArchivePodium";
 import { personVars, inkOn } from "@/lib/people";
+import { Cover } from "@/components/ui";
 
 export const metadata = { title: "Archivo" };
 
@@ -53,18 +55,60 @@ export default async function Archive({ params, searchParams }: { params: Promis
         <div>
           <h1 className="display-m" style={{ marginTop: 10 }}>Archivo</h1>
           {all.length > 0 && (
-            <p className="muted" style={{ marginTop: 6, fontSize: "1.05rem", fontWeight: 600 }}>
-              {items.length === all.length ? `${all.length} ${all.length === 1 ? "álbum" : "álbumes"}` : `${items.length} de ${all.length}`}
-              {sel ? ` que trajo ${sel.name}` : ""}. Cuanto más alta la nota, más grande la portada.
-            </p>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <span className="band-chip" style={{ background: "rgba(255, 255, 255, 0.08)", fontWeight: 700 }}>
+                💿 {all.length} {all.length === 1 ? "álbum revelado" : "álbumes revelados"}
+              </span>
+              {(() => {
+                const ratings = all.map((i) => i.mean).filter((x): x is number => typeof x === "number");
+                const avg = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null;
+                return avg !== null ? (
+                  <span className="band-chip" style={{ background: "rgba(255, 255, 255, 0.08)", fontWeight: 700 }}>
+                    ★ {avg.toFixed(1)} media histórica
+                  </span>
+                ) : null;
+              })()}
+              {sel && (
+                <span className="band-chip" style={{ background: sel.color, color: inkOn(sel.color), fontWeight: 800 }}>
+                  Elegidos por {sel.name}
+                </span>
+              )}
+            </div>
           )}
         </div>
         <Link href={`/g/${slug}/perfiles`} className="btn ghost" style={{ alignSelf: "flex-start" }}>Explorar perfiles musicales ↗</Link>
         {all.length > 0 && (
-          <nav className="seg" aria-label="Cómo ver el archivo">
-            <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>Por mes</Link>
-            <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>Mejor nota</Link>
-          </nav>
+          <>
+            <nav className="seg" aria-label="Cómo ver el archivo">
+              <Link className="seg-link" href={keep({ view: undefined, picker })} aria-current={view === "month" ? "page" : undefined}>📅 Por mes</Link>
+              <Link className="seg-link" href={keep({ view: "rank", picker })} aria-current={view === "rank" ? "page" : undefined}>🏆 Salón de la Fama</Link>
+            </nav>
+            <form method="get" className="row" style={{ gap: 8, alignItems: "center", marginTop: 4 }} aria-label="Búsqueda rápida">
+              {picker && <input type="hidden" name="picker" value={picker} />}
+              {view === "rank" && <input type="hidden" name="view" value="rank" />}
+              <input
+                name="artist"
+                type="search"
+                placeholder="Buscar artista o disco..."
+                defaultValue={q.artist ?? ""}
+                style={{
+                  flex: "1 1 auto",
+                  padding: "9px 14px",
+                  borderRadius: 12,
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  color: "inherit",
+                  fontSize: "0.95rem",
+                }}
+              />
+              <button type="submit" className="btn small" style={{ fontWeight: 700 }}>Buscar</button>
+              {q.artist && (
+                <Link href={keep({ artist: undefined })} className="btn ghost small" style={{ padding: "8px 12px" }}>
+                  ✕ Limpiar
+                </Link>
+              )}
+            </form>
+          </>
         )}
         {rec && !picker && (rec.pickers.length > 1 || rec.divided || rec.soul) && (
           <section className="recs" aria-label="Récords">
@@ -85,10 +129,72 @@ export default async function Archive({ params, searchParams }: { params: Promis
             )}
             {rec.soul?.best && (
               <div className="rec-card" style={{ ["--rc" as string]: rec.soul.best.color, ["--ron" as string]: inkOn(rec.soul.best.color) }}>
-                <p className="rec-k">Tu alma gemela musical</p>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <p className="rec-k" style={{ margin: 0 }}>Tu alma gemela musical</p>
+                  <Link
+                    href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${rec.soul.best.userId}`}
+                    className="small"
+                    style={{
+                      textDecoration: "none",
+                      color: "inherit",
+                      background: "rgba(0,0,0,0.18)",
+                      padding: "2px 8px",
+                      borderRadius: 10,
+                      fontWeight: 700,
+                      fontSize: "0.75rem",
+                    }}
+                  >
+                    ⚔️ Ver Duelo
+                  </Link>
+                </div>
                 <p className="rec-big">{rec.soul.best.name}</p>
                 <p className="rec-sub">{rec.soul.best.match}% de coincidencia en {rec.soul.best.shared} discos.</p>
-                {rec.soul.worst && <p className="rec-sub2">Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).</p>}
+                {rec.soul.worst && (
+                  <p className="rec-sub2">
+                    Con quien menos: <b>{rec.soul.worst.name}</b> ({rec.soul.worst.match}%).{" "}
+                    <Link
+                      href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${rec.soul.worst.userId}`}
+                      style={{ textDecoration: "underline", color: "inherit", fontWeight: 700 }}
+                    >
+                      Duelo ⚔️
+                    </Link>
+                  </p>
+                )}
+                {rec.soul.all && rec.soul.all.length > 2 && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary style={{ cursor: "pointer", fontSize: "0.82rem", fontWeight: 700, opacity: 0.9 }}>
+                      Ver afinidad con todo el grupo ({rec.soul.all.length})
+                    </summary>
+                    <ol className="rec-list" style={{ marginTop: 6, listStyle: "none", padding: 0 }}>
+                      {rec.soul.all.map((m) => (
+                        <li key={m.userId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "3px 0" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                            <i style={{ background: m.color, width: 10, height: 10, borderRadius: "50%", flexShrink: 0, display: "inline-block" }} />
+                            <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</strong>
+                          </span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                            <b style={{ fontSize: "0.95rem" }}>{m.match}%</b>
+                            <Link
+                              href={`/g/${slug}/ai?tab=play&a=${user.id}&b=${m.userId}`}
+                              className="small"
+                              style={{
+                                color: "inherit",
+                                background: "rgba(0,0,0,0.18)",
+                                padding: "2px 6px",
+                                borderRadius: 8,
+                                fontSize: "0.72rem",
+                                textDecoration: "none",
+                                fontWeight: 700,
+                              }}
+                            >
+                              Duelo ⚔️
+                            </Link>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </div>
             )}
           </section>
@@ -97,6 +203,16 @@ export default async function Archive({ params, searchParams }: { params: Promis
           <nav className="chips" aria-label="Filtrar por quién lo trajo">
             <Link href={keep({ picker: undefined })} aria-current={!picker ? "true" : undefined}>Todos</Link>
             {pickers.map(([id, name, color]) => <Link key={id} href={keep({ picker: id })} aria-current={picker === id ? "true" : undefined}><i style={{ background: color }} />{name}</Link>)}
+          </nav>
+        )}
+        {genres.length > 1 && (
+          <nav className="chips" aria-label="Filtrar por estilo o género" style={{ marginTop: 2 }}>
+            <Link href={keep({ genre: undefined })} aria-current={!q.genre ? "true" : undefined}>Todos los géneros</Link>
+            {genres.map((g) => (
+              <Link key={g} href={keep({ genre: g })} aria-current={q.genre === g ? "true" : undefined}>
+                {g}
+              </Link>
+            ))}
           </nav>
         )}
         {all.length === 0 ? (
@@ -109,7 +225,28 @@ export default async function Archive({ params, searchParams }: { params: Promis
             <Link className="btn big" href={`/g/${slug}`}>Ver el álbum de esta semana</Link>
           </section>
         ) : items.length === 0 ? (
-          <div className="panel"><p>Ningún álbum coincide con esos filtros. <Link href={base}>Quitar filtros</Link></p></div>
+          <div
+            className="panel flat stack-s"
+            style={{
+              padding: "36px 20px",
+              textAlign: "center",
+              borderRadius: 16,
+              background: "rgba(255, 255, 255, 0.03)",
+              border: "1px dashed rgba(255, 255, 255, 0.14)",
+              alignItems: "center",
+            }}
+          >
+            <span style={{ fontSize: "2.4rem", lineHeight: 1 }} aria-hidden="true">🔍</span>
+            <h3 style={{ fontSize: "1.2rem", fontWeight: 700, margin: "6px 0 0" }}>
+              No encontramos ningún álbum con esos filtros
+            </h3>
+            <p className="small muted" style={{ maxWidth: 360, margin: "2px 0 12px" }}>
+              {q.artist ? `No hay resultados para «${q.artist}». Prueba buscando solo por nombre de artista o disco.` : "Prueba restableciendo los filtros para ver todo el archivo."}
+            </p>
+            <Link href={base} className="btn small" style={{ fontWeight: 700 }}>
+              Ver todos los álbumes
+            </Link>
+          </div>
         ) : view === "month" ? (
           <div className="stack" style={{ gap: 28 }}>
             {months.map(({ k, list }) => {
@@ -119,7 +256,9 @@ export default async function Archive({ params, searchParams }: { params: Promis
                 <section key={k} className="stack" aria-labelledby={`m-${k}`}>
                   <h2 id={`m-${k}`} style={{ fontSize: "1.6rem", letterSpacing: "-0.035em" }}>{monthName(k)}</h2>
                   <Link href={`/g/${slug}/archive/${top.cycleId}`} className="month-top" style={{ ["--pc" as string]: top.pickerColor, ["--pon" as string]: inkOn(top.pickerColor) }}>
-                    {top.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={top.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: top.pickerColor }} />}
+                    <div style={{ width: "100%", aspectRatio: "1/1", borderRadius: 20, overflow: "hidden" }}>
+                      <Cover url={top.coverUrl} title={top.title} />
+                    </div>
                     <span className="month-top-info">
                       <span className="pill" style={{ background: "var(--pc)", color: "var(--pon)" }}>Álbum del mes</span>
                       <strong style={{ fontSize: "1.4rem", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{top.title}</strong>
@@ -133,7 +272,9 @@ export default async function Archive({ params, searchParams }: { params: Promis
                         <li key={i.cycleId}>
                           <Link href={`/g/${slug}/archive/${i.cycleId}`} className="month-row">
                             <span className="small" style={{ width: 22, fontWeight: 700 }}>{n + 2}</span>
-                            {i.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={i.coverUrl} alt="" referrerPolicy="no-referrer" /> : <span className="tile-ph" style={{ background: i.pickerColor, width: 52, height: 52, borderRadius: 12 }} />}
+                            <div style={{ width: 52, height: 52, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
+                              <Cover url={i.coverUrl} title={i.title} />
+                            </div>
                             <span className="grow" style={{ minWidth: 0 }}><strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.title}</strong><span className="small">Lo trajo {i.pickerName}</span></span>
                             {i.mean !== null && <span className="tab-inline" style={{ background: i.pickerColor, color: inkOn(i.pickerColor) }}>{i.mean.toFixed(1)}</span>}
                           </Link>
@@ -146,22 +287,7 @@ export default async function Archive({ params, searchParams }: { params: Promis
             })}
           </div>
         ) : (
-          <div className="mosaic-wrap">
-            <ul className="mosaic">
-              {items.map((i) => (
-                <li key={i.cycleId}>
-                  <Link className={`tile ${sizeOf(i.mean)}`} style={{ ["--pc" as string]: i.pickerColor, ["--pon" as string]: inkOn(i.pickerColor) }} href={`/g/${slug}/archive/${i.cycleId}`} aria-label={`${i.title}, ${i.artist}${i.mean !== null ? `, media ${i.mean.toFixed(1)}` : ""}, lo trajo ${i.pickerName}`}>
-                    {i.coverUrl /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={i.coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="tile-ph" aria-hidden="true" style={{ background: i.pickerColor }} />}
-                    {i.mean !== null && <span className="tab">{i.mean.toFixed(1)}</span>}
-                    <span className="meta">
-                      <span className="t">{i.title}</span>
-                      <span className="by">Lo trajo {i.pickerName}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ArchivePodium slug={slug} items={items} />
         )}
         {all.length > 0 && (
           <details className="filters-box" open={Boolean(q.artist || q.genre || q.year)}>
@@ -172,7 +298,14 @@ export default async function Archive({ params, searchParams }: { params: Promis
               <div><label htmlFor="genre">Género</label><select id="genre" name="genre" defaultValue={q.genre ?? ""}><option value="">Todos</option>{genres.map((g) => <option key={g}>{g}</option>)}</select></div>
               <div><label htmlFor="year">Año</label><select id="year" name="year" defaultValue={q.year ?? ""}><option value="">Todos</option>{years.map((y) => <option key={y}>{y}</option>)}</select></div>
               <div><label htmlFor="sort">Orden</label><select id="sort" name="sort" defaultValue={sort}><option value="recent">Más recientes</option><option value="rating">Mejor nota media</option></select></div>
-              <button className="btn" type="submit">Aplicar</button>
+              <div className="row" style={{ gap: 8, marginTop: 4, flexWrap: "wrap" }}>
+                <button className="btn" type="submit">Aplicar</button>
+                {(q.artist || q.genre || q.year) && (
+                  <Link href={keep({ artist: undefined, genre: undefined, year: undefined })} className="btn ghost">
+                    ✕ Restablecer filtros
+                  </Link>
+                )}
+              </div>
             </form>
           </details>
         )}

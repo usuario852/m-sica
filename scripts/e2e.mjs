@@ -89,7 +89,7 @@ for (let i = 1; i <= 16; i++) {
   if ([1, 2, 5, 6, 7, 8, 9].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
 }
 const finalText = await ana.locator(".wr").innerText();
-ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar al grupo de WhatsApp/.test(finalText) && /Media/.test(finalText));
+ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar a(l grupo de)? WhatsApp/.test(finalText) && /Media/.test(finalText));
 await ana.keyboard.press("ArrowLeft");
 await ana.waitForTimeout(600);
 ok("retroceso manual funciona", (await ana.locator(".wr-scene").innerText()).length > 0);

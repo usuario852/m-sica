@@ -18,7 +18,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
 
   if (format === "csv") {
     const csv = await exportGroupCsv(db, ctx.groupId);
-    return new NextResponse(csv, {
+    return new NextResponse("\uFEFF" + csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="musica-${slug}-${dateStr}.csv"`,

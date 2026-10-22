@@ -23,6 +23,10 @@ import { fixText } from "@/lib/text";
 import ReviewReadingPanel from "@/components/ReviewReadingPanel";
 import { getReviewReading } from "@/lib/ai/reviewReading";
 import { ratingCorrections } from "@/lib/domain/reviews";
+import { ServiceIcon } from "@/components/StreamingDock";
+import OptimisticReactions from "@/components/OptimisticReactions";
+import ShareAlbum from "@/components/ShareAlbum";
+import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Álbum revelado" };
 export const maxDuration = 120; // Análisis de reseñas bajo demanda; sujeto a los límites del proveedor de hosting.
@@ -69,10 +73,29 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
   const reading = await getReviewReading(db, user.id, cycleId);
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
-  const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
+  const albRow = (await db.query<any>(`SELECT tracklist, ytm_url, alt_links FROM albums WHERE id=$1`, [same[0].album_id]))[0];
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
   const reactionsFor = (uid: string) => full.reactions.filter((r: any) => r.review_user_id === uid);
   const pk = payload.picker;
+
+  // Dinámicas del grupo: Duelo y Conexiones entre miembros
+  const sortedReviews = [...full.reviews].filter((r: any) => !r.late).sort((a: any, b: any) => Number(b.rating) - Number(a.rating));
+  const highest = sortedReviews[0];
+  const lowest = sortedReviews[sortedReviews.length - 1];
+  const spread = highest && lowest && sortedReviews.length >= 2 ? Number(highest.rating) - Number(lowest.rating) : 0;
+
+  const favCounts = new Map<string, string[]>();
+  for (const r of full.reviews) {
+    const fav = r.fav_track?.trim();
+    if (fav) {
+      const list = favCounts.get(fav) ?? [];
+      list.push(r.display_name);
+      favCounts.set(fav, list);
+    }
+  }
+  const topFav = [...favCounts.entries()].filter(([, names]) => names.length >= 2).sort((a, b) => b[1].length - a[1].length)[0];
+  const { getPredictionResults } = await import("@/lib/domain/predictions");
+  const predictionRes = await getPredictionResults(db, cycleId, payload.stats.mean);
   return (
     <div className="ground ground-page grain" style={screenVars(payload.album.palette, pk?.color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(payload.album.palette, pk?.color ?? "#3A5BFF")} />
@@ -92,9 +115,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <h1 className="display-m">{payload.album.title}</h1>
           <p style={{ fontWeight: 600, fontSize: "1.1rem", marginTop: 8 }}>{payload.album.artist}{payload.album.releaseDate ? `, ${payload.album.releaseDate.slice(0, 4)}` : ""}.{pk ? ` Lo trajo ${pk.name}.` : ""}</p>
         </div>
-        <div className="row">
-          <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 200px" }}>Ver la revelación</Link>
-          <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 160px" }}>Temas y enlaces</Link>
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <Link className="btn big" href={`/g/${slug}/reveal/${cycleId}`} style={{ flex: "1 1 180px" }}>Ver la revelación</Link>
+          <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 140px" }}>Temas y ficha</Link>
+          {albRow?.ytm_url && (
+            <a className="btn ghost round streaming-btn" href={albRow.ytm_url} target="_blank" rel="noopener noreferrer" title="Escuchar en YouTube Music" aria-label="Escuchar en YouTube Music">
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+            </a>
+          )}
+          {(albRow?.alt_links ?? []).map((l: any) => (
+            <a key={l.url} className="btn ghost round streaming-btn" href={l.url} target="_blank" rel="noopener noreferrer" title={l.label || "Escuchar"} aria-label={l.label || "Escuchar"}>
+              <ServiceIcon label={l.label || ""} url={l.url} size={20} />
+            </a>
+          ))}
         </div>
 
         {isOwner && (
@@ -122,7 +155,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <label htmlFor="arch-cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
               <div className="row" style={{ gap: 8 }}>
                 <input id="arch-cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={payload.album.coverUrl ?? ""} required style={{ flex: 1 }} />
-                <button className="btn small" type="submit">Guardar portada</button>
+                <PendingButton className="btn small" pendingText="Guardando...">Guardar portada</PendingButton>
               </div>
               <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta y los colores de la pantalla se recalcularán automáticamente.</p>
             </form>
@@ -132,9 +165,61 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <section id="wa" className="stack-s" aria-labelledby="wa-h">
           <h2 id="wa-h" style={{ fontSize: "1.4rem" }}>Para el grupo de WhatsApp</h2>
           {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="small">{waFail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Oído está escribiendo el mensaje.</span><AutoRefresh /></div>) : null}
+          <ShareAlbum
+            slug={slug}
+            albumId={same[0].album_id}
+            albumTitle={payload.album.title}
+            albumArtist={payload.album.artist}
+            rating={payload.stats.mean}
+            cycleId={cycleId}
+          />
         </section>
 
         <ReviewReadingPanel slug={slug} cycleId={cycleId} data={reading} enabled={aiEnabled()} />
+        {sortedReviews.length >= 2 && (
+          <section className="panel flat stack-s" style={{ background: "rgba(255, 255, 255, 0.05)", borderRadius: 18, border: "1.5px solid rgb(255 255 255 / 0.12)", padding: "16px 20px" }}>
+            <h2 style={{ fontSize: "1.2rem", letterSpacing: "-0.02em", margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+              ⚡ Dinámicas del Grupo
+            </h2>
+            <div className="row" style={{ gap: 12, marginTop: 8, flexWrap: "wrap" }}>
+              {spread >= 1.5 && highest && lowest && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>⚔️ El Duelo de Opiniones</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    <strong>{highest.display_name}</strong> le puso <b>{fmt(Number(highest.rating))}</b> vs. <strong>{lowest.display_name}</strong> que le puso <b>{fmt(Number(lowest.rating))}</b>.
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Brecha de {fmt(spread)} puntos entre ambos extremos.</p>
+                </div>
+              )}
+              {topFav && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🤝 Punto de Encuentro</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    Coincidieron en el tema favorito: «<b>{topFav[0]}</b>».
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Elegido por {topFav[1].join(" y ")}.</p>
+                </div>
+              )}
+              {spread < 1.0 && sortedReviews.length >= 3 && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🕊️ Gran Consenso</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    Casi unánimes: todos puntuaron dentro de un margen estrecho de {fmt(spread)} puntos.
+                  </p>
+                </div>
+              )}
+              {predictionRes.winner && (
+                <div style={{ flex: "1 1 260px", background: "rgba(0, 0, 0, 0.25)", padding: "12px 14px", borderRadius: 12, border: "1px solid rgb(255 255 255 / 0.08)" }}>
+                  <p className="small" style={{ fontWeight: 700, opacity: 0.8, margin: 0 }}>🏆 Oído de Oro (Pronóstico)</p>
+                  <p style={{ marginTop: 4, fontSize: "0.95rem" }}>
+                    <strong>{predictionRes.winner.name}</strong> predijo <b>{fmt(predictionRes.winner.guess)}</b> (media real: <b>{fmt(payload.stats.mean)}</b>).
+                  </p>
+                  <p className="small muted" style={{ margin: "2px 0 0" }}>Margen de apenas {fmt(predictionRes.winner.diff)} puntos.</p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="rev" className="stack">
           <h2 id="rev" style={{ fontSize: "1.8rem", letterSpacing: "-0.035em" }}>Lo que dijo cada uno</h2>
@@ -157,18 +242,33 @@ export default async function Detail({ params, searchParams }: { params: Promise
                     ))}
                   </details>
                 )}
-                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
-                <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
-                  {REACTIONS.map(([val, label]) => {
-                    const n = reactionsFor(r.user_id).filter((x: any) => x.emoji === val).length;
-                    const mine = reactionsFor(r.user_id).some((x: any) => x.emoji === val && x.user_id === user.id);
-                    return (
-                      <form key={val} action={reactAction.bind(null, slug, cycleId, r.user_id, val)}>
-                        <button type="submit" className={`react ${mine ? "on" : ""}`} aria-pressed={mine}>{label}{n > 0 ? ` ${n}` : ""}</button>
-                      </form>
-                    );
-                  })}
-                </div>
+                {r.quote && (
+                  <blockquote
+                    style={{
+                      margin: "8px 0 10px",
+                      padding: "8px 12px",
+                      borderRadius: 12,
+                      background: "rgba(255, 255, 255, 0.05)",
+                      borderLeft: "3.5px solid var(--me, var(--accent))",
+                      fontSize: "1rem",
+                      fontStyle: "italic",
+                      fontWeight: 600,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    “{r.quote}”
+                  </blockquote>
+                )}
+                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500, lineHeight: 1.5 }}>{r.body}</p>
+                <OptimisticReactions
+                  slug={slug}
+                  cycleId={cycleId}
+                  reviewUserId={r.user_id}
+                  reviewerName={r.display_name}
+                  currentUserId={user.id}
+                  initialReactions={reactionsFor(r.user_id)}
+                  reactionsConfig={REACTIONS}
+                />
                 {isOwner && r.imported && !r.late && (
                   <details style={{ marginTop: 8, fontSize: "0.85rem" }}>
                     <summary style={{ cursor: "pointer", color: "inherit", opacity: 0.8 }}>Corregir nota importada</summary>
@@ -192,7 +292,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                           <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
                         ))}
                       </select>
-                      <button className="btn small" type="submit" style={{ padding: "4px 10px" }}>Reasignar</button>
+                      <PendingButton className="btn small" pendingText="Reasignando..." style={{ padding: "4px 10px" }}>Reasignar</PendingButton>
                     </form>
                   </details>
                 )}
@@ -222,7 +322,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                         <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
                       ))}
                     </select>
-                    <button className="btn small" type="submit">Asignar reseña</button>
+                    <PendingButton className="btn small" pendingText="Asignando...">Asignar reseña</PendingButton>
                   </form>
                 </div>
               ))}
@@ -238,7 +338,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
               <ScorePicker initial={null} color={user.avatarColor} />
               {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}
               <div><label htmlFor="late-body" style={{ fontWeight: 700 }}>Reseña</label><textarea id="late-body" name="body" required maxLength={8000} style={{ minHeight: 120 }} /></div>
-              <button className="btn big" type="submit">Agregar mi reseña</button>
+              <PendingButton className="btn big" pendingText="Agregando reseña...">Agregar mi reseña</PendingButton>
             </form>
           </section>
         )}
@@ -252,7 +352,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <form action={addReevaluationAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
             <div style={{ width: 110 }}><label htmlFor="rating">Nota</label><select id="rating" name="rating">{Array.from({ length: 19 }, (_, i) => 10 - i * 0.5).map((n) => <option key={n} value={n}>{fmt(n)}</option>)}</select></div>
             <div style={{ flex: "1 1 220px" }}><label htmlFor="note">Por qué (opcional)</label><input id="note" name="note" type="text" maxLength={1000} /></div>
-            <button className="btn" type="submit">Añadir</button>
+            <PendingButton className="btn" pendingText="Añadiendo...">Añadir</PendingButton>
           </form>
         </section>
 
@@ -262,7 +362,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
           {full.comments.map((c: any) => <p key={c.id}><strong>{c.display_name}:</strong> {c.body}</p>)}
           <form action={commentAction.bind(null, slug, cycleId)} className="row" style={{ alignItems: "end" }}>
             <div style={{ flex: "1 1 240px" }}><label htmlFor="body">Escribe algo</label><input id="body" name="body" type="text" maxLength={1000} required /></div>
-            <button className="btn" type="submit">Publicar</button>
+            <PendingButton className="btn" pendingText="Publicando...">Publicar</PendingButton>
           </form>
         </section>
       </main>

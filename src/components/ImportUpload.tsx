@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { unzipSync, strFromU8 } from "fflate";
 import { parseChat, musicOnly, albumLinks, type DateOrder } from "@/lib/import/whatsapp";
 import { findRating } from "@/lib/import/ratings";
+import { buzz, sfx } from "@/lib/sfx";
 
 const MAX_ZIP = 12_000_000;
 const MAX_TEXT = 2_800_000;
@@ -43,6 +44,8 @@ export default function ImportUpload({ slug }: { slug: string }) {
 
   async function onFile(f: File | null) {
     if (!f) return;
+    sfx.whoosh(0.3);
+    buzz(10);
     setState("reading"); setMsg(""); setSource(null); setConsent(false); setSelected(new Set());
     try {
       if (f.size > MAX_ZIP) throw new Error("El archivo supera 12 MB. Exporta sin vídeos ni archivos adjuntos.");
