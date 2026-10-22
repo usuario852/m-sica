@@ -6,7 +6,7 @@ import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { after } from "next/server";
 import { chatHistory, getRecs, getSummary, getTrivia, aiInBackground, aiFailure, albumTrivia, summarize, recommend } from "@/lib/ai/oido";
 import AutoRefresh from "@/components/AutoRefresh";
-import { Cover, Flash } from "@/components/ui";
+import { Flash } from "@/components/ui";
 import TopBar from "@/components/TopBar";
 import ScreenTint from "@/components/ScreenTint";
 import SafeImg from "@/components/SafeImg";
@@ -20,7 +20,6 @@ import GamesHub from "@/components/GamesHub";
 import { clubYear } from "@/lib/domain/clubYear";
 import AnnualWrapped from "@/components/AnnualWrapped";
 import { listMembers } from "@/lib/domain/groups";
-import DuelShareButton from "@/components/DuelShareButton";
 
 export const metadata = { title: "Oído" };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -52,15 +51,6 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const da = members.find((m) => m.user_id === q.a)?.user_id ?? members[0]?.user_id;
   const dbb = members.find((m) => m.user_id === q.b && m.user_id !== da)?.user_id ?? members.find((m) => m.user_id !== da)?.user_id;
   const du = tab === "play" && da && dbb ? duel(rows, da, dbb) : null;
-  let randA = da;
-  let randB = dbb;
-  if (members.length >= 2) {
-    const idxA = Math.floor(Math.random() * members.length);
-    let idxB = Math.floor(Math.random() * (members.length - 1));
-    if (idxB >= idxA) idxB++;
-    randA = members[idxA].user_id;
-    randB = members[idxB].user_id;
-  }
   const who = tab === "play" ? whoWrote(rows, 6) : [];
   const triviaAlbum = tab === "play" ? (await db.query<any>(`SELECT a.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 ORDER BY c.ordinal DESC LIMIT 1`, [ctx.groupId]))[0] : null;
   const trivia = triviaAlbum ? await getTrivia(db, triviaAlbum.id) : null;
@@ -149,18 +139,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
             </section>
 
             <section className="stack" aria-labelledby="g-du">
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-                <h2 id="g-du" className="section-h" style={{ margin: 0 }}>Duelo de gustos</h2>
-                {members.length >= 2 && (
-                  <Link
-                    href={`?tab=play&a=${randA}&b=${randB}`}
-                    className="btn ghost small"
-                    style={{ fontSize: "0.82rem", padding: "4px 10px", display: "inline-flex", alignItems: "center", gap: 6 }}
-                  >
-                    🎲 Duelo sorpresa
-                  </Link>
-                )}
-              </div>
+              <h2 id="g-du" className="section-h">Duelo de gustos</h2>
               {members.length >= 2 && (
                 <form method="get" className="row" style={{ alignItems: "end" }}>
                   <input type="hidden" name="tab" value="play" />
@@ -180,14 +159,6 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                     </div>
                   )}
                   {du.closest && <p className="small">Donde más coincidieron: {du.closest.title} ({f1(du.closest.ra)} y {f1(du.closest.rb)}).</p>}
-                  <DuelShareButton
-                    aName={du.a}
-                    bName={du.b}
-                    shared={du.shared}
-                    avgGap={du.avgGap}
-                    clash={du.clash}
-                    closest={du.closest}
-                  />
                 </div>
               )}
             </section>
@@ -205,11 +176,9 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                 {revealed.map((r: any) => <Link key={r.id} href={`?tab=sum&c=${r.id}`} aria-current={r.id === cur.id ? "true" : undefined}>{r.title}</Link>)}
               </div>
             )}
-            <div className="row" style={{ flexWrap: "nowrap", gap: 12, alignItems: "center" }}>
-              <div style={{ width: 64, height: 64, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
-                <Cover url={cur.cover_url} title={cur.title} />
-              </div>
-              <div><p style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "-0.02em", margin: 0 }}>{cur.title}</p><p className="small muted" style={{ margin: "2px 0 0" }}>{cur.artist}, ciclo {cur.ordinal}</p></div>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              {cur.cover_url ? <SafeImg src={cur.cover_url} size={64} /> : null}
+              <div><p style={{ fontWeight: 800, fontSize: "1.3rem", letterSpacing: "-0.02em" }}>{cur.title}</p><p className="small muted">{cur.artist}, ciclo {cur.ordinal}</p></div>
             </div>
             {summary ? (
               <>
@@ -264,18 +233,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
             <p style={{ fontWeight: 600 }}>Ideas para tu próximo turno, armadas con lo que el grupo ya puntuó. Cada una se comprueba en Deezer y ninguna está en el archivo.</p>
             {recs?.recs.map((r, i) => (
               <div key={i} className="rec rise" style={{ animationDelay: `${i * 80}ms` }}>
-                {r.cover /* eslint-disable-next-line @next/next/no-img-element */ ? (
-                  <img
-                    src={r.cover}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = `/api/cover/${encodeURIComponent(r.title)}`;
-                    }}
-                  />
-                ) : (
-                  <span className="hit-ph" />
-                )}
+                {r.cover /* eslint-disable-next-line @next/next/no-img-element */ ? <img src={r.cover} alt="" referrerPolicy="no-referrer" /> : <span className="hit-ph" />}
                 <div className="stack-s" style={{ minWidth: 0, gap: 4 }}>
                   <strong style={{ fontSize: "1.1rem", letterSpacing: "-0.02em" }}>{r.title}</strong>
                   <span className="small muted">{r.artist}{r.year ? `, ${r.year}` : ""}. {r.kind === "explorar" ? "Para explorar" : "Va con el grupo"}</span>

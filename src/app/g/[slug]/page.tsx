@@ -11,10 +11,7 @@ import Countdown from "@/components/Countdown";
 import TopBar from "@/components/TopBar";
 import Disc, { type Slice, BRAND_SLICES } from "@/components/Disc";
 import CoverMorph from "@/components/CoverMorph";
-import { findAlbum, getAlbum } from "@/lib/music/deezer";
-import HomeVinylPlayer from "@/components/HomeVinylPlayer";
-import StreamingDock from "@/components/StreamingDock";
-import PendingButton from "@/components/PendingButton";
+import NavAccessory from "@/components/NavAccessory";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
@@ -22,8 +19,7 @@ import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
 import { getStory } from "@/lib/ai/oido";
 import { normKey } from "@/lib/domain/cycles";
-import { after } from "next/server";
-import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction, predictAction } from "@/app/actions";
+import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
 
 export const metadata = { title: "Inicio" };
 export const maxDuration = 90;
@@ -68,21 +64,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   // La ficha editorial se inicia desde la pagina del album SOLO tras la revelacion.
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
-  let previewUrl: string | null = null;
-  let previewTrackTitle: string | null = null;
-  if (album && !album.is_fixture) {
-    try {
-      const dz = album.deezer_id ? await getAlbum(album.deezer_id) : await findAlbum(album.title, album.artist);
-      const topTrack = dz?.tracks?.find((t: any) => t.preview);
-      if (topTrack) {
-        previewUrl = topTrack.preview;
-        previewTrackTitle = topTrack.title;
-      }
-    } catch {
-      // Deezer preview is an optional delight enhancement
-    }
-  }
-
   // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
   const who = progress ? members.map((m) => ({ name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id), color: m.avatar_color })) : [];
@@ -102,21 +83,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
     totalMs > 60000 ? { k: "Dura", v: `${Math.round(totalMs / 60000)} min` } : trackCount ? { k: "Temas", v: String(trackCount) } : null,
   ].filter(Boolean) as { k: string; v: string }[]) : [];
 
-  // Pronósticos / Quiniela de la semana
-  let myBet: number | null = null;
-  let betsCount = 0;
-  if (listening) {
-    try {
-      const { getPredictions } = await import("@/lib/domain/predictions");
-      const bets = await getPredictions(db, cycle.id);
-      betsCount = bets.length;
-      const b = bets.find((x) => x.userId === user.id);
-      if (b) myBet = b.guess;
-    } catch {
-      // app_kv prediction query safe fallback
-    }
-  }
-
   return (
     <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
       <ScreenTint color={screenColor(album?.palette, picker.avatar_color)} />
@@ -126,21 +92,28 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         <div style={{ marginTop: 8 }}><Flash e={q.e} m={q.m} /></div>
 
         <section aria-labelledby="hero-title">
-          <HomeVinylPlayer
-            slug={slug}
-            albumId={album?.id ?? null}
-            albumTitle={album?.title ?? null}
-            albumArtist={album?.artist ?? null}
-            coverUrl={album?.cover_url ?? null}
-            pickerAvatarColor={picker.avatar_color}
-            pickerName={picker.display_name}
-            isPicker={isPicker}
-            slices={progress ? slices : members.map((m) => ({ color: m.avatar_color, filled: true }))}
-            submittedCount={progress?.submitted ?? 0}
-            totalCount={progress?.total ?? members.length}
-            previewUrl={previewUrl}
-            previewTrackTitle={previewTrackTitle}
-          />
+          <div className="sleeve-stage">
+            <div className="vinyl" aria-hidden={!progress}>
+              <div>
+                {progress ? (
+                  <Disc slices={slices} size="100%" ink="#15110F" hole={picker.avatar_color} empty="rgba(255,255,255,.12)" stroke={3} holeR={7} label={`${progress.submitted} de ${progress.total} reseñas entregadas`} />
+                ) : (
+                  <Disc slices={members.map((m) => ({ color: m.avatar_color, filled: true }))} size="100%" ink="#15110F" hole={picker.avatar_color} stroke={3} holeR={7} />
+                )}
+              </div>
+            </div>
+            {album ? (
+              <CoverMorph name={`cover-${album.id}`}>
+                <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Lista de canciones de ${album.title}`}>
+                  <Cover url={album.cover_url} title={album.title} priority />
+                </Link>
+              </CoverMorph>
+            ) : (
+              <div className="sleeve">
+                <div className="cover-ph" style={{ aspectRatio: "1", height: "100%", border: 0, background: "var(--p-soft)", color: "var(--fg)" }}><span>{isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`}</span></div>
+              </div>
+            )}
+          </div>
 
           {album ? (
             <>
@@ -150,31 +123,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 <dl className="ficha-mini rise d3" aria-label="Ficha del álbum">
                   {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
                 </dl>
-              )}
-              {album.context && (
-                <div
-                  className="card rise d3"
-                  style={{
-                    margin: "14px 0",
-                    padding: "12px 16px",
-                    borderRadius: 14,
-                    background: "color-mix(in srgb, var(--p, #3A5BFF) 14%, transparent)",
-                    border: "1px solid color-mix(in srgb, var(--p, #3A5BFF) 30%, transparent)",
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 12,
-                  }}
-                >
-                  <span style={{ fontSize: "1.3rem", lineHeight: 1 }} aria-hidden="true">💬</span>
-                  <div style={{ minWidth: 0 }}>
-                    <p style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, color: "var(--p, #3A5BFF)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                      Nota de {picker.display_name}
-                    </p>
-                    <p style={{ margin: "4px 0 0 0", fontSize: "0.95rem", fontStyle: "italic", lineHeight: 1.45 }}>
-                      “{album.context}”
-                    </p>
-                  </div>
-                </div>
               )}
               <div className="home-desc rise d3">
                 {listening ? (
@@ -199,55 +147,6 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <p className="artist rise d2" style={{ marginTop: 10, fontSize: "1.15rem", fontWeight: 600 }}>
                 {isPicker ? "¿Qué les vas a hacer escuchar esta semana?" : "En cuanto lo proponga, aparece aquí y empieza la semana."}
               </p>
-              {isPicker ? (
-                <div className="rise d3" style={{ marginTop: 16 }}>
-                  <Link
-                    href={`/g/${slug}/pick`}
-                    className="btn big"
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 10,
-                      background: "linear-gradient(135deg, var(--p, #3A5BFF) 0%, #6366f1 100%)",
-                      boxShadow: "0 8px 24px -4px rgba(58, 91, 255, 0.4)",
-                      padding: "14px 28px",
-                      fontSize: "1.1rem",
-                      fontWeight: 700,
-                      borderRadius: 14,
-                    }}
-                  >
-                    <span aria-hidden="true" style={{ fontSize: "1.25rem" }}>💿</span>
-                    <span>Elegir álbum de esta semana</span>
-                  </Link>
-                </div>
-              ) : (
-                <div
-                  className="card rise d3"
-                  style={{
-                    marginTop: 18,
-                    padding: "14px 18px",
-                    borderRadius: 16,
-                    background: "rgba(255, 255, 255, 0.04)",
-                    border: "1px solid rgba(255, 255, 255, 0.1)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                  }}
-                >
-                  <span style={{ fontSize: "1.6rem" }} aria-hidden="true">⏳</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
-                      Esperando la elección de {picker.display_name}
-                    </p>
-                    <p className="small muted" style={{ margin: "4px 0 0" }}>
-                      Mientras tanto, revive los álbumes pasados en el archivo o mira las estadísticas.
-                    </p>
-                  </div>
-                  <Link href={`/g/${slug}/archive`} className="btn ghost small" style={{ flexShrink: 0 }}>
-                    Ver archivo
-                  </Link>
-                </div>
-              )}
             </>
           )}
 
@@ -259,205 +158,30 @@ export default async function Home({ params, searchParams }: { params: Promise<{
             {progress && (
               <div className="dots4" role="list" aria-label="Quién entregó">
                 {who.map((w, i) => (
-                  <span
-                    key={i}
-                    role="listitem"
-                    className={w.done ? "ok" : ""}
-                    style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined}
-                    title={`${w.name}: ${w.done ? "✓ Ya entregó su reseña" : "⏳ Falta entregar"}`}
-                  >
-                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}
-                    {w.done && <span className="dots4-check" aria-hidden="true">✓</span>}
-                    <span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
+                  <span key={i} role="listitem" className={w.done ? "ok" : ""} style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined} title={w.name}>
+                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}<span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
                   </span>
                 ))}
               </div>
             )}
           </div>
           {progress && (
-            <div
-              className="group-thermometer"
-              style={{
-                marginTop: 10,
-                padding: "12px 16px",
-                borderRadius: 14,
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgba(255, 255, 255, 0.1)",
-              }}
-            >
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <span style={{ fontSize: "0.82rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)" }}>
-                  Participación del Club
-                </span>
-                <span style={{ fontSize: "0.85rem", fontWeight: 800 }}>
-                  {progress.submitted} de {progress.total} ({progress.total > 0 ? Math.round((progress.submitted / progress.total) * 100) : 0}%)
-                </span>
-              </div>
-              <div
-                style={{
-                  width: "100%",
-                  height: 8,
-                  borderRadius: 4,
-                  background: "rgba(255, 255, 255, 0.1)",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    width: `${progress.total > 0 ? Math.round((progress.submitted / progress.total) * 100) : 0}%`,
-                    height: "100%",
-                    borderRadius: 4,
-                    background: "linear-gradient(90deg, #3A5BFF 0%, #10b981 100%)",
-                    transition: "width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)",
-                  }}
-                />
-              </div>
-              <p className="small" style={{ margin: "8px 0 0", fontWeight: 600 }}>
-                {missingNames.length === 0
-                  ? "🎉 ¡Entregaron todos! El propietario ya puede revelar el álbum."
-                  : doneNames.length === 0
-                  ? "⏳ Nadie entregó todavía. ¡Sé el primero en calificar!"
-                  : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
-              </p>
-            </div>
+            <p className="small" style={{ marginTop: 8, fontWeight: 600 }}>
+              {missingNames.length === 0 ? "Entregaron todos. Ya se puede revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
+            </p>
           )}
           {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
 
-          {listening && (
-            mine?.submitted ? (
-              <div
-                className="card rise d4"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "12px 16px",
-                  borderRadius: 16,
-                  background: "color-mix(in srgb, #10b981 12%, transparent)",
-                  border: "1.5px solid color-mix(in srgb, #10b981 35%, transparent)",
-                  marginTop: 12,
-                }}
-              >
-                <span style={{ fontSize: "1.35rem" }} aria-hidden="true">🔒</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ fontWeight: 800, fontSize: "0.92rem", color: "#10b981", margin: 0 }}>
-                    Tu reseña está entregada y bajo llave
-                  </p>
-                  <p className="small muted" style={{ margin: "2px 0 0" }}>
-                    Nadie puede ver tu nota hasta el sábado a las 10:00 p. m. Puedes editarla en cualquier momento si cambias de opinión.
-                  </p>
-                </div>
-                <Link href={`/g/${slug}/review`} className="btn ghost small" style={{ flexShrink: 0, padding: "5px 12px" }}>
-                  Editar
-                </Link>
-              </div>
-            ) : (
-              <div
-                className="card rise d4"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "12px 16px",
-                  borderRadius: 16,
-                  background: "color-mix(in srgb, var(--accent, #3A5BFF) 12%, transparent)",
-                  border: "1.5px solid color-mix(in srgb, var(--accent, #3A5BFF) 35%, transparent)",
-                  marginTop: 12,
-                }}
-              >
-                <span style={{ fontSize: "1.35rem" }} aria-hidden="true">🎧</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ fontWeight: 800, fontSize: "0.92rem", margin: 0 }}>
-                    Tu turno: Escucha el disco y califícalo
-                  </p>
-                  <p className="small muted" style={{ margin: "2px 0 0" }}>
-                    Elige tu app favorita abajo. Tu nota se mantiene en secreto hasta la revelación.
-                  </p>
-                </div>
-                <Link href={`/g/${slug}/review`} className="btn small" style={{ flexShrink: 0, padding: "5px 14px" }}>
-                  Escribir
-                </Link>
-              </div>
-            )
-          )}
-
-          {listening && (
-            <div
-              className="card rise d4"
-              style={{
-                padding: "12px 16px",
-                borderRadius: 16,
-                background: "rgba(255, 255, 255, 0.04)",
-                border: "1px solid rgb(255 255 255 / 0.12)",
-                marginTop: 10,
-              }}
-            >
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <strong style={{ fontSize: "0.92rem", display: "flex", alignItems: "center", gap: 6 }}>
-                  🎲 La Quiniela del Club
-                </strong>
-                <span className="small muted">
-                  {betsCount > 0 ? `${betsCount} ${betsCount === 1 ? "pronóstico" : "pronósticos"}` : "Sin apuestas aún"}
-                </span>
-              </div>
-              {myBet !== null ? (
-                <div className="stack-s" style={{ marginTop: 6 }}>
-                  <p className="small" style={{ margin: 0 }}>
-                    Tu pronóstico secreto: <strong style={{ color: "var(--fg)" }}>{myBet.toFixed(1)}</strong>. El sábado veremos si te llevas el <strong>Oído de Oro</strong>.
-                  </p>
-                  <details style={{ fontSize: "0.82rem", marginTop: 4 }}>
-                    <summary style={{ cursor: "pointer", color: "var(--muted)", fontWeight: 600 }}>Cambiar mi pronóstico</summary>
-                    <form action={predictAction.bind(null, slug, cycle.id)} className="row" style={{ gap: 8, marginTop: 6, alignItems: "center" }}>
-                      <input
-                        name="guess"
-                        type="number"
-                        step="0.1"
-                        min="1"
-                        max="10"
-                        defaultValue={myBet}
-                        required
-                        style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
-                      />
-                      <PendingButton className="btn ghost small" pendingText="Guardando..." style={{ padding: "4px 10px" }}>
-                        Actualizar
-                      </PendingButton>
-                    </form>
-                  </details>
-                </div>
-              ) : (
-                <form action={predictAction.bind(null, slug, cycle.id)} className="row" style={{ gap: 8, marginTop: 8, alignItems: "center" }}>
-                  <p className="small muted" style={{ margin: 0, flex: "1 1 180px" }}>
-                    ¿Qué nota promedio crees que sacará este disco?
-                  </p>
-                  <input
-                    name="guess"
-                    type="number"
-                    step="0.1"
-                    min="1"
-                    max="10"
-                    placeholder="ej. 7.8"
-                    required
-                    style={{ width: 84, padding: "5px 8px", fontSize: "0.88rem" }}
-                  />
-                  <PendingButton className="btn ghost small" pendingText="Apostando..." style={{ padding: "5px 12px" }}>
-                    Apostar
-                  </PendingButton>
-                </form>
-              )}
-            </div>
-          )}
-
-          <StreamingDock
-            slug={slug}
-            isPicker={isPicker}
-            listening={listening}
-            cycleStatus={cycle.status}
-            hasReviewed={!!mine?.submitted}
-            albumTitle={album?.title}
-            albumArtist={album?.artist}
-            ytmUrl={album?.ytm_url}
-            altLinks={album?.alt_links}
-          />
+          <div className="cta-dock home-dock">
+            {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
+            {listening && <Link className="btn big" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver o editar mi reseña" : "Escribir mi reseña"}</Link>}
+            {album?.ytm_url && (
+              <a className="btn ghost round" href={album.ytm_url} target="_blank" rel="noopener noreferrer" aria-label="Escuchar en YouTube Music">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+              </a>
+            )}
+          </div>
+          {listening && album && <NavAccessory href={`/g/${slug}/review`} label={mine?.submitted ? "Mi reseña" : "Escribir mi reseña"} cover={album.cover_url} />}
 
           {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
         </section>
@@ -468,7 +192,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               <summary style={{ cursor: "pointer", fontWeight: 700 }}>Avisos ({notes.length})</summary>
               <div className="stack-s" style={{ marginTop: 12 }}>
                 {notes.map((n: any) => <p key={n.id} className="small">{n.body}</p>)}
-                <form action={dismissNotificationsAction.bind(null, slug)}><PendingButton className="btn ghost small" pendingText="Guardando...">Marcar como vistos</PendingButton></form>
+                <form action={dismissNotificationsAction.bind(null, slug)}><button className="btn ghost small" type="submit">Marcar como vistos</button></form>
               </div>
             </details>
           )}
@@ -481,14 +205,14 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 <div className="row" style={{ alignItems: "end" }}>
                   <div style={{ flex: "1 1 150px" }}><label htmlFor="dl-date">Día</label><input id="dl-date" name="date" type="date" required defaultValue={limaDate(cycle.target_at)} /></div>
                   <div style={{ flex: "1 1 120px" }}><label htmlFor="dl-time">Hora</label><input id="dl-time" name="time" type="time" required defaultValue={limaTime(cycle.target_at)} /></div>
-                  <PendingButton className="btn" pendingText="Guardando..." style={{ height: "fit-content" }}>Guardar fecha exacta</PendingButton>
+                  <button className="btn" type="submit" style={{ height: "fit-content" }}>Guardar fecha exacta</button>
                 </div>
                 <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                  <PendingButton className="btn ghost small" name="preset" value="tonight" pendingText="Guardando...">Hoy 10:00 p. m.</PendingButton>
-                  <PendingButton className="btn ghost small" name="preset" value="tomorrow" pendingText="Guardando...">Mañana 10:00 p. m.</PendingButton>
-                  <PendingButton className="btn ghost small" name="preset" value="plus_2d" pendingText="Guardando...">+2 días</PendingButton>
-                  <PendingButton className="btn ghost small" name="preset" value="plus_7d" pendingText="Guardando...">+7 días</PendingButton>
-                  <PendingButton className="btn ghost small" name="preset" value="next_saturday" pendingText="Guardando...">Próximo sábado 10:00 p. m.</PendingButton>
+                  <button className="btn ghost small" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 10:00 p. m.</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="plus_7d" formNoValidate>+7 días</button>
+                  <button className="btn ghost small" type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado 10:00 p. m.</button>
                 </div>
               </form>
             </details>
@@ -499,7 +223,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               {ready.ready ? (
                 <>
                   <p>Están todas. Al revelar, el grupo ve las notas y reseñas y no hay vuelta atrás.</p>
-                  <form action={revealAction.bind(null, slug, cycle.id)}><PendingButton className="btn big" pendingText="Revelando..." style={{ width: "100%" }}>Revelar las perspectivas</PendingButton></form>
+                  <form action={revealAction.bind(null, slug, cycle.id)}><button className="btn big" type="submit" style={{ width: "100%" }}>Revelar las perspectivas</button></form>
                 </>
               ) : (
                 <>
@@ -509,7 +233,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                       <strong>{m.name}</strong>
                       <span className="small">reseña pendiente</span>
                       <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} style={{ flex: "1 1 200px" }} required minLength={3} />
-                      <PendingButton className="btn ghost small" pendingText="Registrando...">Revelar sin su reseña</PendingButton>
+                      <button className="btn ghost small" type="submit">Revelar sin su reseña</button>
                     </form>
                   ))}
                   <p className="hint">Queda registrado y el grupo recibe un aviso. No revela nada por sí solo.</p>
@@ -521,7 +245,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   {exceptions.map((e: any) => (
                     <form key={e.user_id} action={revokeExceptionAction.bind(null, slug, cycle.id, e.user_id)} className="row">
                       <span className="small"><strong>{e.display_name}</strong>: {e.reason}</span>
-                      <PendingButton className="btn ghost small" pendingText="Quitando...">Quitar</PendingButton>
+                      <button className="btn ghost small" type="submit">Quitar</button>
                     </form>
                   ))}
                 </div>

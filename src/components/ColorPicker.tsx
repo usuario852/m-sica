@@ -2,8 +2,6 @@
 import { useState } from "react";
 import { PEOPLE_PALETTE } from "@/lib/people";
 import Disc from "./Disc";
-import { buzz, sfx } from "@/lib/sfx";
-import PendingButton from "./PendingButton";
 
 /** Elige tu color: vista previa en vivo, colores de otras personas del grupo bloqueados con su nombre. */
 export default function ColorPicker({ current, name, taken }: { current: string; name: string; taken: Record<string, string> }) {
@@ -24,29 +22,14 @@ export default function ColorPicker({ current, name, taken }: { current: string;
           const on = sel === c.c.toLowerCase();
           return (
             <label key={c.c} className={`swatch ${on ? "on" : ""} ${who ? "off" : ""}`} style={{ background: c.c, color: c.on }}>
-              <input
-                type="radio"
-                name="color"
-                value={c.c}
-                checked={on}
-                disabled={!!who}
-                onChange={() => {
-                  setSel(c.c.toLowerCase());
-                  sfx.click();
-                  buzz(8);
-                }}
-                className="sr"
-                aria-label={`${c.name}${who ? `, lo tiene ${who}` : ""}`}
-              />
+              <input type="radio" name="color" value={c.c} checked={on} disabled={!!who} onChange={() => setSel(c.c.toLowerCase())} className="sr" aria-label={`${c.name}${who ? `, lo tiene ${who}` : ""}`} />
               <span style={{ fontWeight: 800, fontSize: "1.25rem" }}>Aa</span>
               <span style={{ fontWeight: 700, fontSize: "0.75rem" }}>{who ?? (on ? "Tuyo" : "")}</span>
             </label>
           );
         })}
       </div>
-      <PendingButton className="btn big" pendingText="Guardando color..." onClick={() => { buzz(12); sfx.kick(); }} style={{ background: p.c, color: p.on }}>
-        Usar {p.name.toLowerCase()}
-      </PendingButton>
+      <button className="btn big" type="submit" style={{ background: p.c, color: p.on }}>Usar {p.name.toLowerCase()}</button>
     </div>
   );
 }
