@@ -44,7 +44,29 @@ function fromPostgres(sql: postgres.Sql): Db {
  * cada migración toma un lock asesor TRANSACCIONAL (válido también con el pooler de Supabase en modo
  * transacción, donde un lock de sesión no sirve) y vuelve a comprobar si otra instancia ya la aplicó.
  */
+/**
+ * Supabase expone el esquema public por su API REST a los roles anon/authenticated. La app NO usa esa API
+ * (se conecta como el dueño de las tablas), así que se cierra por completo: RLS activo sin políticas y sin permisos.
+ * Se ejecuta tras aplicar migraciones para que ninguna tabla nueva quede expuesta. Sin esos roles (PGlite, CI) es inocuo.
+ */
+export const LOCK_PUBLIC_API_SQL = `DO $lock$
+DECLARE t text; r text;
+BEGIN
+  FOR t IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='r' AND NOT c.relrowsecurity LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r) THEN
+      EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', r);
+      EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM %I', r);
+      EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM %I', r);
+    END IF;
+  END LOOP;
+END $lock$`;
+
 export async function migrate(db: Db) {
+  let applied = 0;
   await db.tx(async (t) => {
     await t.query(`SELECT pg_advisory_xact_lock(4242001)`);
     await t.query(`CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
@@ -60,8 +82,10 @@ export async function migrate(db: Db) {
         if (stmt.trim()) await t.query(stmt);
       }
       await t.query(`INSERT INTO schema_migrations (id) VALUES ($1)`, [m.id]);
+      applied++;
     });
   }
+  if (applied > 0) await db.query(LOCK_PUBLIC_API_SQL);
 }
 
 /** Conexión PostgreSQL con el mismo tratamiento de JSON que producción. */

@@ -82,7 +82,17 @@ Cada corrección de abajo tiene una prueba que **falla con el código anterior y
 4. **Planificador horario gratuito (opcional, recomendado)**: en GitHub → Secrets: `APP_URL` y `CRON_SECRET`. Sin ellos, el workflow no hace nada. Coste estimado: ~730 min/mes de Actions.
 5. Supabase Free pausa proyectos tras ~1 semana sin actividad; el planificador horario también lo mantiene activo.
 
-## 7. Riesgos y decisiones abiertas
+## 7. Producción (Supabase `himwiqnrrsacxcyqikfa`, PostgreSQL 17, plan Free) — 22-oct-2026
+
+- **Estado encontrado:** solo migraciones 001–006 aplicadas; esquema idéntico al del código en 006 (huella de columnas, índices y restricciones coincide). **RLS desactivado en las 27 tablas y `anon`/`authenticated` con SELECT/INSERT** sobre `users`, `sessions`, `reviews`, etc. (aviso de nivel ERROR del linter): con la clave pública del proyecto se podían leer reseñas secretas y crear sesiones para cualquier usuario. En los logs de las últimas 24 h no hay peticiones a la API REST.
+- **Hecho (con aprobación del propietario):**
+  1. Copia completa en el esquema `backup_20261022` (no expuesto): 27/27 tablas idénticas por conteo y hash, 462 filas.
+  2. API pública cerrada: RLS activo en todas las tablas, permisos revocados a `anon`/`authenticated` (también los permisos por defecto). La app usa el rol `postgres` (dueño, BYPASSRLS) y sigue funcionando. El linter ya no muestra errores.
+  3. El código vuelve a cerrar la API tras cada migración (`LOCK_PUBLIC_API_SQL`, prueba `tests/pg/supabase-lockdown.pg.mts`).
+- **Ensayo de migraciones 007–017 sobre los datos reales**, dentro de una transacción revertida a propósito (`scripts/rehearsal-sql.mts`): todas aplican sin error; ninguna fila de datos cambia; 4 periodos de membresía creados para 4 integrantes; cada integrante ve los 6 ciclos revelados; 0 tablas sin RLS ni expuestas. Producción quedó en 006.
+- **Pendiente:** las migraciones se aplicarán solas al desplegar el código nuevo (con lock). Cuando todo esté estable, `DROP SCHEMA backup_20261022 CASCADE` libera el espacio (~2 MB).
+
+## 8. Riesgos y decisiones abiertas
 
 - **Reimportación con "corregir importadas"** puede reemplazar el *texto reconstruido* de una reseña importada (con copia por fila en `import_review_changes` y `review_revisions`). Si se quiere que ni siquiera la reconstrucción importada cambie de texto, hay que restringirlo a la nota.
 - El modelo por defecto (`gpt-4o`) es un respaldo heredado; conviene fijar los IDs por función tras consultar la lista de modelos de la cuenta.
