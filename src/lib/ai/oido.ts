@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db } from "../db";
-import { aiConfig, aiEnabled, reserve, release, settle } from "./budget";
+import { aiConfig, aiEnabled, modelFor, reserve, release, settle } from "./budget";
 import { DomainError, invalid } from "../domain/errors";
 import { requireMember } from "../domain/groups";
 import { getRevealedReviews, getRevealPayload } from "../domain/reveal";
@@ -28,9 +28,9 @@ export async function callOpenAI(
 ): Promise<any> {
   if (!aiEnabled()) throw new DomainError("AI_OFF", "Oído todavía no está conectado: falta la clave en el servidor.");
   const cfg = aiConfig();
-  const modelToUse = modelOverride || cfg.model;
+  const modelToUse = modelOverride || modelFor(cfg, fn);
   const estIn = Math.ceil((c.system.length + c.user.length) / 3.5);
-  const r = await reserve(db, cfg, { userId, groupId, fn, estInputTokens: estIn, estMaxOutputTokens: c.maxOut });
+  const r = await reserve(db, cfg, { userId, groupId, fn, estInputTokens: estIn, estMaxOutputTokens: c.maxOut, model: modelToUse });
   try {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -48,7 +48,7 @@ export async function callOpenAI(
       await release(db, r.id);
       throw new DomainError("AI_FAIL", res.status === 401 ? "La clave de OpenAI no es válida. Revísala en Vercel." : "Oído no pudo responder ahora. Prueba en un rato.");
     }
-    await settle(db, cfg, r.id, { input: j.usage?.prompt_tokens ?? estIn, output: j.usage?.completion_tokens ?? c.maxOut });
+    await settle(db, cfg, r, { input: j.usage?.prompt_tokens ?? estIn, output: j.usage?.completion_tokens ?? c.maxOut });
     const text = j.choices?.[0]?.message?.content ?? "{}";
     try { return JSON.parse(text); } catch { return {}; }
   } catch (e) {
@@ -137,11 +137,12 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
   const cfg = aiConfig();
   const estIn = Math.ceil((system.length + user.length) / 3.5) + 6000; // + lo que lee de la web
   const r = await reserve(db, cfg, { userId, groupId, fn: "chat-web", estInputTokens: estIn, estMaxOutputTokens: 900 });
+  const webModel = r.model;
   try {
     const res = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-      body: JSON.stringify({ model: cfg.chatModel, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
+      body: JSON.stringify({ model: webModel, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
       signal: AbortSignal.timeout(50_000),
     });
     const j = await res.json().catch(() => null);
@@ -150,7 +151,7 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
     const parts = msgs.flatMap((m: any) => (Array.isArray(m.content) ? m.content : [])).filter((c: any) => c?.type === "output_text");
     const text = parts.map((c: any) => String(c.text ?? "")).join("\n").trim();
     const searches = (Array.isArray(j.output) ? j.output : []).filter((o: any) => o?.type === "web_search_call").length;
-    await settle(db, cfg, r.id, { input: j.usage?.input_tokens ?? estIn, output: j.usage?.output_tokens ?? 900 }, searches * 0.01);
+    await settle(db, cfg, r, { input: j.usage?.input_tokens ?? estIn, output: j.usage?.output_tokens ?? 900 }, searches * 0.01);
     if (!text) return null;
     const seen = new Set<string>();
     const sources = parts.flatMap((c: any) => (Array.isArray(c.annotations) ? c.annotations : []))
@@ -189,7 +190,7 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
       system: `${rules} Devuelve JSON {"answer": string}. Si lo que sabes de memoria puede estar desactualizado, dilo.`,
       user: JSON.stringify({ ...JSON.parse(ctxText), pregunta: q }),
       maxOut: 600,
-    }, 45_000, cfg.chatModel);
+    }, 45_000);
     answer = plain(String(out.answer ?? "")).slice(0, 1600) || "No tengo una respuesta para eso ahora.";
   }
   const low = answer.toLowerCase();

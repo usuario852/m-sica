@@ -179,7 +179,7 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
     const query = `Investiga el album '${a.title}' del artista '${a.artist}', año aproximado ${a.release_date?.slice(0, 4) ?? "desconocido"}. Incluye prensa internacional y local, sello, Bandcamp, entrevistas, grabacion, influencia y recepcion. ${added.length ? `Enlaces sugeridos por el propietario, comprueba su correspondencia y contenido si estan accesibles: ${added.join(" ; ")}.` : ""} Usa busqueda web para hallar enlaces originales y evidencias. Explora estas rutas de búsqueda de forma complementaria (no como fuentes en sí): ${plan.join(" ; ")}. Incluye también fuentes pequeñas o locales que no figuren en grandes agregadores.`;
     const resp = await fetch("https://api.openai.com/v1/responses", {
       method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: cfg.chatModel, instructions: instruction, input: query, tools: [{ type: "web_search", search_context_size: "medium" }], include: ["web_search_call.action.sources"], store: false, max_output_tokens: 2400 }),
+      body: JSON.stringify({ model: ticket.model, instructions: instruction, input: query, tools: [{ type: "web_search", search_context_size: "medium" }], include: ["web_search_call.action.sources"], store: false, max_output_tokens: 2400 }),
       signal: AbortSignal.timeout(65000),
     });
     const json = await resp.json().catch(() => null);
@@ -202,7 +202,7 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
           const missing = ["grabacion", "contexto", "influencias", "recepcion", "canciones"].filter(k => !coverage.coveredTopics.includes(k));
           const second = await fetch("https://api.openai.com/v1/responses", {
             method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ model: cfg.chatModel, instructions: instruction,
+            body: JSON.stringify({ model: followup.model, instructions: instruction,
               input: `SEGUNDA BUSQUEDA INDEPENDIENTE del album '${a.title}' de '${a.artist}'. La primera pasada encontró poca cobertura. Investiga específicamente ${missing.join(", ") || "fuentes independientes"}. Busca también en idiomas distintos del inglés y español, sellos pequeños, entrevistas antiguas y publicaciones regionales. Evita repetir estas fuentes: ${used.map(s => s.url).slice(0, 12).join(" ; ")}. No inventes URLs ni relaciones.`,
               tools: [{ type: "web_search", search_context_size: "medium" }], include: ["web_search_call.action.sources"], store: false, max_output_tokens: 1500 }),
             signal: AbortSignal.timeout(45000),
@@ -218,7 +218,7 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
           for (const item of newConnections) if (!connections.some(c => c.kind === item.kind && c.artist.toLowerCase() === item.artist.toLowerCase())) connections.push(item);
           for (const source of secondSources) if (!checked.some(s => normalizedUrl(s.url) === normalizedUrl(source.url))) checked.push(source);
           const calls = (Array.isArray(secondJson.output) ? secondJson.output : []).filter((x: any) => x?.type === "web_search_call").length;
-          await settle(db, cfg, followup.id, { input: secondJson.usage?.input_tokens ?? 8000, output: secondJson.usage?.output_tokens ?? 1500 }, calls * webCallUsd);
+          await settle(db, cfg, followup, { input: secondJson.usage?.input_tokens ?? 8000, output: secondJson.usage?.output_tokens ?? 1500 }, calls * webCallUsd);
           followupSettled = true;
           coverage = researchCoverage(checked, [...findings, ...connections.map(c => ({ sourceUrl: c.sourceUrl, kind: c.kind }))]);
         } catch {
@@ -232,7 +232,7 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
     const result: AlbumResearch = { version: 1, disputes, findings: findings.slice(0, 20), connections: connections.slice(0, 14), sources: checked.slice(0, 40), coverage, searchedAt: new Date().toISOString(), status: coverage.citedSources >= 3 && !coverage.needsMoreResearch ? "con_fuentes" : findings.length + connections.length ? "limitado" : "sin_evidencia" };
     // Numero real de tool calls para el cobro. La busqueda web tiene precio independiente de los tokens.
     const webCalls = (Array.isArray(json.output) ? json.output : []).filter((x: any) => x?.type === "web_search_call").length;
-    await settle(db, cfg, ticket.id, { input: json.usage?.input_tokens ?? 14000, output: json.usage?.output_tokens ?? 2400 }, webCalls * webCallUsd);
+    await settle(db, cfg, ticket, { input: json.usage?.input_tokens ?? 14000, output: json.usage?.output_tokens ?? 2400 }, webCalls * webCallUsd);
     recorded = true;
     await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT(key) DO UPDATE SET payload=$3, created_at=now()`, [RESEARCH_KEY(albumId), a.group_id, JSON.stringify(result)]);
     return result;

@@ -10,6 +10,38 @@ export interface AiConfig {
   priceOutPerM: number;
   model: string;
   chatModel: string;
+  /** Modelo elegido manualmente para cada función de Oído (ver modelFor). */
+  models: Record<AiRole, string>;
+  /** Precios opcionales por modelo (USD por millón de tokens) desde AI_PRICES_JSON. */
+  prices: Record<string, { in: number; out: number }>;
+}
+
+/**
+ * Funciones de Oído con modelo configurable a mano. No se asume ningún nombre comercial como ID de API:
+ * cada variable debe contener un ID que la cuenta de OpenAI tenga habilitado (GET /v1/models).
+ */
+export type AiRole = "whatsapp" | "research" | "writing" | "light";
+const ROLE_BY_FN: Record<string, AiRole> = {
+  import: "whatsapp", import_review: "whatsapp", wa: "whatsapp",
+  "album-research": "research", "chat-web": "research",
+  story: "writing", summary: "writing", wrapped: "writing", trajectory: "writing", recs: "writing", trivia: "writing",
+  "review-reading": "writing", "review-reading-people": "writing", "review-reading-group": "writing",
+  polish: "light", quote: "light", chat: "light",
+};
+export function roleFor(fn: string): AiRole { return ROLE_BY_FN[fn] ?? "light"; }
+export function modelFor(cfg: AiConfig, fn: string): string { return cfg.models[roleFor(fn)]; }
+
+function parsePrices(raw: string | undefined): Record<string, { in: number; out: number }> {
+  if (!raw) return {};
+  try {
+    const j = JSON.parse(raw);
+    const out: Record<string, { in: number; out: number }> = {};
+    if (j && typeof j === "object") for (const [k, v] of Object.entries(j as Record<string, any>)) {
+      const i = Number(v?.in), o = Number(v?.out);
+      if (Number.isFinite(i) && Number.isFinite(o) && i >= 0 && o >= 0) out[k] = { in: i, out: o };
+    }
+    return out;
+  } catch { return {}; }
 }
 
 export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
@@ -24,13 +56,21 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 10.00),
     model: generalModel,
     chatModel,
+    models: {
+      whatsapp: env.AI_MODEL_WHATSAPP || generalModel,
+      research: env.AI_MODEL_RESEARCH || chatModel,
+      writing: env.AI_MODEL_WRITING || generalModel,
+      light: env.AI_MODEL_LIGHT || generalModel,
+    },
+    prices: parsePrices(env.AI_PRICES_JSON),
   };
 }
 
 export const aiEnabled = (env: NodeJS.ProcessEnv = process.env) => !!env.OPENAI_API_KEY;
 
-export function costUsd(cfg: AiConfig, inputTokens: number, outputTokens: number) {
-  return (inputTokens * cfg.priceInPerM + outputTokens * cfg.priceOutPerM) / 1e6;
+export function costUsd(cfg: AiConfig, inputTokens: number, outputTokens: number, model?: string) {
+  const p = (model && cfg.prices[model]) || { in: cfg.priceInPerM, out: cfg.priceOutPerM };
+  return (inputTokens * p.in + outputTokens * p.out) / 1e6;
 }
 
 const limaDay = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().slice(0, 10);
@@ -42,10 +82,11 @@ const limaDay = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().
 export async function reserve(
   db: Db,
   cfg: AiConfig,
-  input: { userId: string; groupId: string; fn: string; estInputTokens: number; estMaxOutputTokens: number; fixedCostUsd?: number },
+  input: { userId: string; groupId: string; fn: string; estInputTokens: number; estMaxOutputTokens: number; fixedCostUsd?: number; model?: string },
   now = new Date(),
 ) {
-  const est = costUsd(cfg, input.estInputTokens, input.estMaxOutputTokens) + Math.max(0, input.fixedCostUsd ?? 0);
+  const model = input.model ?? modelFor(cfg, input.fn);
+  const est = costUsd(cfg, input.estInputTokens, input.estMaxOutputTokens, model) + Math.max(0, input.fixedCostUsd ?? 0);
   const day = limaDay(now);
   const month = day.slice(0, 7);
   return db.tx(async (t) => {
@@ -67,15 +108,19 @@ export async function reserve(
     }
     const r = await t.query<{ id: string }>(
       `INSERT INTO ai_usage (user_id, group_id, fn, model, month, day, reserved_usd) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [input.userId, input.groupId, input.fn, cfg.model, month, day, est],
+      [input.userId, input.groupId, input.fn, model, month, day, est],
     );
-    return { id: r[0].id, estUsd: est };
+    return { id: r[0].id, estUsd: est, model };
   });
 }
 
 /** `extraUsd`: lo que se cobra aparte de los tokens (p. ej. cada búsqueda web). */
-export async function settle(db: Db, cfg: AiConfig, id: string, tokens: { input: number; output: number }, extraUsd = 0) {
-  await db.query(`UPDATE ai_usage SET actual_usd=$2, input_tokens=$3, output_tokens=$4, status='done' WHERE id=$1`, [id, costUsd(cfg, tokens.input, tokens.output) + extraUsd, tokens.input, tokens.output]);
+export async function settle(db: Db, cfg: AiConfig, ticket: string | number | { id: string | number; model?: string }, tokens: { input: number; output: number }, extraUsd = 0) {
+  // El id puede llegar como string (postgres) o number (PGlite): solo un objeto es un ticket.
+  const isTicket = typeof ticket === "object" && ticket !== null;
+  const id = isTicket ? ticket.id : ticket;
+  const model = isTicket ? ticket.model : undefined;
+  await db.query(`UPDATE ai_usage SET actual_usd=$2, input_tokens=$3, output_tokens=$4, status='done' WHERE id=$1`, [id, costUsd(cfg, tokens.input, tokens.output, model) + extraUsd, tokens.input, tokens.output]);
 }
 export async function release(db: Db, id: string) {
   await db.query(`UPDATE ai_usage SET actual_usd=0, status='failed' WHERE id=$1`, [id]);
