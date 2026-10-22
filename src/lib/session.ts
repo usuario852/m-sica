@@ -17,6 +17,14 @@ export async function setSessionCookie(token: string, expires: Date) {
   });
 }
 
+/** Id (hash) de la sesión actual, para ligar recursos del dispositivo a ella. */
+export async function currentSessionId(): Promise<string | null> {
+  const t = (await cookies()).get(COOKIE)?.value;
+  if (!t) return null;
+  const { sha256 } = await import("./domain/auth");
+  return sha256(t);
+}
+
 export async function clearSession() {
   const jar = await cookies();
   const t = jar.get(COOKIE)?.value;

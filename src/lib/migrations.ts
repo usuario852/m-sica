@@ -447,5 +447,12 @@ ALTER TABLE reveal_views ADD COLUMN IF NOT EXISTS completed_at timestamptz;
 -- split
 UPDATE reveal_views SET completed_at=first_opened_at WHERE completed_at IS NULL`,
   },
+  {
+    // La suscripción push pertenece a la SESIÓN que la creó: cerrar sesión la elimina (cambio de cuenta en el mismo móvil).
+    id: "017_push_session",
+    sql: `ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS session_id text REFERENCES sessions(id) ON DELETE CASCADE;
+-- split
+CREATE INDEX IF NOT EXISTS push_subs_session_idx ON push_subs(session_id)`,
+  },
 
 ];

@@ -19,11 +19,23 @@ async function vapid(db: Db): Promise<{ publicKey: string; privateKey: string }>
 
 export async function publicKey(db: Db) { return (await vapid(db)).publicKey; }
 
-export async function saveSub(db: Db, userId: string, sub: any) {
+export async function saveSub(db: Db, userId: string, sub: any, sessionId: string | null = null) {
   const endpoint = String(sub?.endpoint ?? "");
   const p256dh = String(sub?.keys?.p256dh ?? ""), auth = String(sub?.keys?.auth ?? "");
   if (!isValidPushEndpoint(endpoint) || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) throw new Error("bad sub");
-  await db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET user_id=$2, p256dh=$3, auth=$4`, [endpoint, userId, p256dh, auth]);
+  await db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth, session_id) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=$2, p256dh=$3, auth=$4, session_id=$5`, [endpoint, userId, p256dh, auth, sessionId]);
+}
+
+/**
+ * Reconciliación al abrir la app: si este dispositivo sigue suscrito a nombre de OTRA cuenta (alguien entró sin
+ * cerrar la sesión anterior), se desvincula para que no reciba avisos privados ajenos. Devuelve si es de este usuario.
+ */
+export async function reconcileSub(db: Db, userId: string, endpoint: string): Promise<boolean> {
+  const [row] = await db.query<{ user_id: string }>(`SELECT user_id FROM push_subs WHERE endpoint=$1`, [endpoint]);
+  if (!row) return false;
+  if (row.user_id !== userId) { await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [endpoint, row.user_id]); return false; }
+  return true;
 }
 
 export async function removeSub(db: Db, userId: string, endpoint: string) {

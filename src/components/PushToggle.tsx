@@ -44,8 +44,17 @@ export default function PushToggle() {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
-      if (sub) { await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }); await sub.unsubscribe(); }
-    } finally { setState("off"); }
+      if (sub) {
+        // Primero el servidor: si falla, el teléfono sigue suscrito y la pantalla lo dice (no se finge "desactivado").
+        const r = await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+        if (!r.ok) throw new Error("server");
+        await sub.unsubscribe();
+      }
+      setState("off");
+    } catch {
+      setErr("No pude desactivar los avisos. Revisa tu conexión e inténtalo de nuevo.");
+      setState("on");
+    }
   }
 
   const note = state === "ios-install" ? "En iPhone funciona con la app instalada: Compartir, Agregar a inicio, y ábrela desde ahí."
