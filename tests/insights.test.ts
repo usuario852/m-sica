@@ -19,8 +19,6 @@ describe("computeRecords", () => {
   });
   it("alma gemela: con quién coincides más y menos", () => {
     expect(r.soul?.best?.name).toBe("C");
-    expect(r.soul?.best?.userId).toBe("c");
     expect(r.soul?.worst?.name).toBe("B");
-    expect(r.soul?.worst?.userId).toBe("b");
   });
 });

@@ -8,8 +8,6 @@ import { getDb } from "@/lib/db";
 import { takenColors } from "@/lib/domain/auth";
 import { Flash } from "@/components/ui";
 import { homeFor, requireUser } from "@/lib/session";
-import ConfirmButton from "@/components/ConfirmButton";
-import PendingButton from "@/components/PendingButton";
 
 export const metadata = { title: "Ajustes" };
 
@@ -55,7 +53,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <input id="autoplay" name="autoplay" type="checkbox" defaultChecked={user.autoplayReveal} style={{ width: 22, height: 22 }} />
             <label htmlFor="autoplay" style={{ margin: 0 }}>Que la revelación avance sola</label>
           </div>
-          <PendingButton className="btn" pendingText="Guardando...">Guardar</PendingButton>
+          <button className="btn" type="submit">Guardar</button>
         </form>
         <form action={passwordAction} className="card stack">
           <h2>Cambiar contraseña</h2>
@@ -67,21 +65,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label htmlFor="next">Contraseña nueva</label>
             <input id="next" name="next" type="password" minLength={8} autoComplete="new-password" required />
           </div>
-          <PendingButton className="btn ghost" pendingText="Cambiando contraseña...">Cambiar contraseña</PendingButton>
+          <button className="btn ghost" type="submit">Cambiar</button>
         </form>
-        <form action={logoutAction} style={{ marginTop: 8 }}>
-          <ConfirmButton confirmMessage="¿Seguro que quieres cerrar sesión?" className="btn ghost">
-            Cerrar sesión
-          </ConfirmButton>
-        </form>
-        <div style={{ textAlign: "center", padding: "16px 0 32px", opacity: 0.75 }}>
-          <p className="small muted" style={{ margin: 0, fontSize: "0.82rem" }}>
-            🎧 <strong>Club de Música</strong> · v0.1
-          </p>
-          <p className="small muted" style={{ margin: "3px 0 0", fontSize: "0.78rem" }}>
-            Un espacio cálido y sin algoritmos para escuchar discos completos juntos.
-          </p>
-        </div>
+        <form action={logoutAction}><button className="btn ghost" type="submit">Cerrar sesión</button></form>
       </div>
     </main>
   );

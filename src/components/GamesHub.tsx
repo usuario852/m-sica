@@ -26,21 +26,7 @@ function useCount(to: number | null, ms = 700) {
 }
 const Cov = ({ url, title, size }: { url: string | null; title: string; size: number }) => (
   // eslint-disable-next-line @next/next/no-img-element
-  url ? (
-    <img
-      src={url}
-      alt={`Portada de ${title}`}
-      width={size}
-      height={size}
-      className="gm-cov"
-      referrerPolicy="no-referrer"
-      onError={(e) => {
-        (e.currentTarget as HTMLImageElement).src = `/api/cover/${encodeURIComponent(title)}`;
-      }}
-    />
-  ) : (
-    <span className="gm-cov gm-cov-ph" style={{ width: size, height: size }}>{title}</span>
-  )
+  url ? <img src={url} alt={`Portada de ${title}`} width={size} height={size} className="gm-cov" referrerPolicy="no-referrer" /> : <span className="gm-cov gm-cov-ph" style={{ width: size, height: size }}>{title}</span>
 );
 
 /** Juegos con lo ya revelado: frases reales, notas reales. Simples, de un toque, con su color cada uno. */
@@ -56,7 +42,7 @@ export default function GamesHub({ who, guess, hilo, trivia }: { who: WhoQ[]; gu
     const c = COLORS[game];
     return (
       <section className="gm-stage" style={{ ["--gc" as string]: c, ["--gon" as string]: inkOn(c) }}>
-        <button type="button" className="gm-back" onClick={() => { setGame(null); sfx.click(); buzz(6); }}>
+        <button type="button" className="gm-back" onClick={() => { setGame(null); sfx.click(); }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Todos los juegos
         </button>
         {game === "who" && <WhoGame qs={who} />}
@@ -83,65 +69,13 @@ export default function GamesHub({ who, guess, hilo, trivia }: { who: WhoQ[]; gu
 function Dots({ total, at, hits }: { total: number; at: number; hits: boolean[] }) {
   return <div className="gm-dots" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} className={i < hits.length ? (hits[i] ? "ok" : "bad") : i === at ? "now" : ""} />)}</div>;
 }
-
-function End({
-  score,
-  total,
-  msg,
-  gameTitle,
-  again,
-}: {
-  score: string;
-  total?: string;
-  msg: string;
-  gameTitle?: string;
-  again: () => void;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    sfx.celebrate();
-    buzz(20);
-  }, []);
-
-  const shareText = `🎮 Jugué a «${gameTitle || "Juegos del Club"}» en Club de Música y saqué ${score}${total ?? ""}. ${msg} ¿Puedes superarme?`;
-
-  const handleWhatsApp = () => {
-    sfx.click();
-    buzz(10);
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
-  };
-
-  const handleCopy = async () => {
-    sfx.click();
-    buzz(8);
-    try {
-      await navigator.clipboard.writeText(shareText);
-      setCopied(true);
-      sfx.celebrate();
-      buzz(14);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {}
-  };
-
+function End({ score, total, msg, again }: { score: string; total?: string; msg: string; again: () => void }) {
+  useEffect(() => { sfx.kick(); setTimeout(() => sfx.kick(), 160); buzz(20); }, []);
   return (
     <div className="gm-end">
       <p className="gm-score">{score}{total && <span>{total}</span>}</p>
       <p className="gm-msg">{msg}</p>
-      <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap", margin: "14px 0" }}>
-        <button
-          type="button"
-          onClick={handleWhatsApp}
-          className="btn small"
-          style={{ background: "#25D366", color: "#053d1b", fontWeight: 800 }}
-        >
-          💬 Compartir en WhatsApp
-        </button>
-        <button type="button" onClick={handleCopy} className="btn ghost small">
-          {copied ? "✓ Copiado" : "📋 Copiar texto"}
-        </button>
-      </div>
-      <button type="button" className="gm-btn" onClick={() => { sfx.click(); buzz(8); again(); }}>Jugar otra vez</button>
+      <button type="button" className="gm-btn" onClick={again}>Jugar otra vez</button>
     </div>
   );
 }
@@ -154,15 +88,7 @@ function WhoGame({ qs }: { qs: WhoQ[] }) {
   const [hits, setHits] = useState<boolean[]>([]);
   if (i >= list.length) {
     const s = hits.filter(Boolean).length;
-    return (
-      <End
-        score={String(s)}
-        total={` de ${list.length}`}
-        gameTitle="¿Quién escribió esto?"
-        msg={s === list.length ? "Los conoces de memoria." : s >= list.length / 2 ? "Nada mal: los tienes leídos." : "Hay que leerse más."}
-        again={() => { setSeed((x) => x + 1); setI(0); setPick(null); setHits([]); }}
-      />
-    );
+    return <End score={String(s)} total={` de ${list.length}`} msg={s === list.length ? "Los conoces de memoria." : s >= list.length / 2 ? "Nada mal: los tienes leídos." : "Hay que leerse más."} again={() => { setSeed((x) => x + 1); setI(0); setPick(null); setHits([]); }} />;
   }
   const q = list[i];
   const answer = (o: string) => { if (pick) return; setPick(o); const ok = o === q.answer; setHits((h) => [...h, ok]); if (ok) { sfx.kick(); buzz(14); } else { sfx.click(); buzz(25); } };
@@ -180,7 +106,7 @@ function WhoGame({ qs }: { qs: WhoQ[] }) {
       {pick && (
         <div className="gm-next">
           <p>{pick === q.answer ? "Bien visto." : `Era de ${q.answer}.`}</p>
-          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setPick(null); sfx.click(); buzz(6); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
+          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setPick(null); sfx.click(); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
         </div>
       )}
     </div>
@@ -197,26 +123,12 @@ function GuessGame({ qs }: { qs: GuessQ[] }) {
   const real = useCount(shown ? list[i]?.rating ?? null : null);
   if (i >= list.length) {
     const t = pts.reduce((a, b) => a + b, 0);
-    return (
-      <End
-        score={String(t)}
-        total={` de ${list.length * 10} pts`}
-        gameTitle="Adivina la nota"
-        msg={t >= list.length * 8 ? "Les lees la mente." : t >= list.length * 5 ? "Los conoces bastante." : "Te sorprendieron, ¿no?"}
-        again={() => { setSeed((x) => x + 1); setI(0); setShown(false); setPts([]); setV(7); }}
-      />
-    );
+    return <End score={String(t)} total={` de ${list.length * 10}`} msg={t >= list.length * 8 ? "Les lees la mente." : t >= list.length * 5 ? "Los conoces bastante." : "Te sorprendieron, ¿no?"} again={() => { setSeed((x) => x + 1); setI(0); setShown(false); setPts([]); setV(7); }} />;
   }
   const q = list[i];
   const diff = Math.abs(v - q.rating);
   const p = Math.max(0, Math.round(10 - diff * 4));
-  const ver = () => {
-    sfx.click();
-    buzz(6);
-    setShown(true);
-    setPts((x) => [...x, p]);
-    setTimeout(() => { sfx.kick(); buzz(p >= 8 ? 20 : 8); }, 700);
-  };
+  const ver = () => { setShown(true); setPts((x) => [...x, p]); setTimeout(() => { sfx.kick(); buzz(p >= 8 ? 20 : 8); }, 700); };
   return (
     <div className="gm-pad" aria-live="polite">
       <Dots total={list.length} at={i} hits={pts.map((x) => x >= 6)} />
@@ -227,11 +139,11 @@ function GuessGame({ qs }: { qs: GuessQ[] }) {
         <output className="gm-big">{fmt(v)}</output>
         <button type="button" className="gm-step" aria-label="Medio punto más" disabled={shown} onClick={() => { setV((x) => Math.min(10, x + 0.5)); sfx.click(); buzz(4); }}>+</button>
       </div>
-      <input type="range" min={1} max={10} step={0.5} value={v} disabled={shown} onChange={(e) => { setV(Number(e.target.value)); sfx.click(); buzz(3); }} aria-label="Tu apuesta" className="gm-range" />
+      <input type="range" min={1} max={10} step={0.5} value={v} disabled={shown} onChange={(e) => { setV(Number(e.target.value)); sfx.click(); }} aria-label="Tu apuesta" className="gm-range" />
       {!shown ? <button type="button" className="gm-btn" onClick={ver}>Ver su nota</button> : (
         <div className="gm-next">
           <p><span className="gm-real" style={{ background: q.color, color: inkOn(q.color) }}>{real !== null ? fmt(Math.round(real * 2) / 2) : ""}</span> {diff === 0 ? "¡Exacto! 10 puntos." : `Te fuiste por ${fmt(diff)}: ${p} puntos.`}</p>
-          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setShown(false); setV(7); sfx.click(); buzz(6); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
+          <button type="button" className="gm-btn" onClick={() => { setI(i + 1); setShown(false); setV(7); sfx.click(); }}>{i + 1 < list.length ? "Siguiente" : "Ver resultado"}</button>
         </div>
       )}
     </div>
@@ -245,40 +157,17 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
   const [res, setRes] = useState<null | boolean>(null);
   const [streak, setStreak] = useState(0);
   const [best, setBest] = useState(0);
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => { try { setBest(Number(localStorage.getItem("musica-hilo") || 0)); } catch {} }, []);
   const a = list[i % list.length], b = list[(i + 1) % list.length];
   const shownB = useCount(res !== null ? b.mean : null);
   const guess = (higher: boolean) => {
     if (res !== null) return;
-    sfx.click();
-    buzz(6);
     const ok = higher ? b.mean >= a.mean : b.mean <= a.mean;
     setRes(ok);
     setTimeout(() => { if (ok) { sfx.kick(); buzz(14); } else { sfx.click(); buzz(30); } }, 700);
     if (ok) setStreak((s) => s + 1);
   };
   useEffect(() => { if (streak > best) { setBest(streak); try { localStorage.setItem("musica-hilo", String(streak)); } catch {} } }, [streak, best]);
-
-  const shareStreak = `📈 ¡Logré una racha de ${streak} aciertos en «¿Más alto o más bajo?» del Club de Música! ¿Puedes superarme?`;
-  const handleWhatsApp = () => {
-    sfx.click();
-    buzz(10);
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareStreak)}`, "_blank", "noopener,noreferrer");
-  };
-  const handleCopy = async () => {
-    sfx.click();
-    buzz(8);
-    try {
-      await navigator.clipboard.writeText(shareStreak);
-      setCopied(true);
-      sfx.celebrate();
-      buzz(14);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {}
-  };
-
   return (
     <div className="gm-pad" aria-live="polite">
       <p className="gm-kick">Racha: {streak} · Tu récord: {best}</p>
@@ -293,20 +182,9 @@ function HiLoGame({ albums }: { albums: HiLoAlbum[] }) {
           <button type="button" className="gm-btn ghost" onClick={() => guess(false)}>Más baja</button>
         </div>
       ) : res ? (
-        <div className="gm-next"><p>Bien. Sigue la racha.</p><button type="button" className="gm-btn" onClick={() => { setI(i + 1); setRes(null); sfx.click(); buzz(6); }}>Siguiente</button></div>
+        <div className="gm-next"><p>Bien. Sigue la racha.</p><button type="button" className="gm-btn" onClick={() => { setI(i + 1); setRes(null); sfx.click(); }}>Siguiente</button></div>
       ) : (
-        <div className="gm-next">
-          <p>Se cortó en {streak}. {streak >= best && streak > 0 ? "¡Récord!" : ""}</p>
-          <div className="row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap", margin: "10px 0" }}>
-            <button type="button" onClick={handleWhatsApp} className="btn small" style={{ background: "#25D366", color: "#053d1b", fontWeight: 800 }}>
-              💬 Compartir en WhatsApp
-            </button>
-            <button type="button" onClick={handleCopy} className="btn ghost small">
-              {copied ? "✓ Copiado" : "📋 Copiar racha"}
-            </button>
-          </div>
-          <button type="button" className="gm-btn" onClick={() => { setSeed((x) => x + 1); setI(0); setRes(null); setStreak(0); sfx.click(); buzz(8); }}>Otra vez</button>
-        </div>
+        <div className="gm-next"><p>Se cortó en {streak}. {streak >= best && streak > 0 ? "¡Récord!" : ""}</p><button type="button" className="gm-btn" onClick={() => { setSeed((x) => x + 1); setI(0); setRes(null); setStreak(0); }}>Otra vez</button></div>
       )}
     </div>
   );
