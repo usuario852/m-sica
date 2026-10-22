@@ -1,3 +1,4 @@
+import { isCrossOrigin } from "@/lib/http/origin";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { currentUser } from "@/lib/session";
@@ -13,8 +14,7 @@ const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /** Solo arte del álbum, nunca exportaciones de WhatsApp. Almacenamiento Supabase Storage. */
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
+    if (isCrossOrigin(req)) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
   const user = await currentUser();
   if (!user) return Response.json({ error: "Inicia sesión para subir una portada." }, { status: 401 });
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");

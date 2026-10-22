@@ -1,3 +1,4 @@
+import { isCrossOrigin } from "@/lib/http/origin";
 import { getDb } from "@/lib/db";
 import { readJsonLimited, RequestBodyTooLargeError } from "@/lib/http/readJsonLimited";
 import { currentUser } from "@/lib/session";
@@ -7,8 +8,7 @@ import { DomainError } from "@/lib/domain/errors";
 
 /** Autoguardado privado, solo de borradores no entregados. No reabre reseñas reveladas. */
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
+    if (isCrossOrigin(req)) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
   const user = await currentUser();
   if (!user) return Response.json({ error: "No autorizado" }, { status: 401 });
   let data: any;

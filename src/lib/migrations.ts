@@ -437,5 +437,15 @@ CREATE INDEX IF NOT EXISTS ai_work_queue_errors_idx ON ai_work_queue(updated_at)
 -- split
 CREATE INDEX IF NOT EXISTS rating_corrections_cycle_idx ON rating_corrections(cycle_id, created_at)`,
   },
+  {
+    // La revelación pendiente se considera VISTA al llegar al final, no al abrirla; se guarda la escena para reanudar.
+    // Las filas previas (marcadas al abrir) se dan por completadas para no volver a mostrar revelaciones antiguas.
+    id: "016_reveal_progress",
+    sql: `ALTER TABLE reveal_views ADD COLUMN IF NOT EXISTS last_scene int NOT NULL DEFAULT 0;
+-- split
+ALTER TABLE reveal_views ADD COLUMN IF NOT EXISTS completed_at timestamptz;
+-- split
+UPDATE reveal_views SET completed_at=first_opened_at WHERE completed_at IS NULL`,
+  },
 
 ];

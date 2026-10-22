@@ -156,8 +156,31 @@ ok("la nota de la persona sale sobre su color", !!colors, JSON.stringify(colors)
 
 // 7) Elegir álbum (Dani es quien elige en el ciclo siguiente)
 const pickCtx = await newCtx(360, 800);
-const pick = await login(pickCtx, "demo_dani");
+// Dani no vio la revelación: al entrar se abre SOLA; si la interrumpe, se reanuda; al terminarla deja de aparecer.
+const pick = await pickCtx.newPage();
+const seenLog = [];
+pick.on("response", async (r) => { if (r.url().includes("/api/reveal/seen")) seenLog.push(`${r.status()} ${r.request().postData()} ${await r.text().catch(() => "")}`); });
+await pick.goto(BASE + "/login");
+await pick.fill("#username", "demo_dani");
+await pick.fill("#password", PW);
+await pick.click("button[type=submit]");
+await pick.waitForURL(/\/reveal\//, { timeout: 20000 }).catch(() => {});
+ok("la revelación pendiente se abre sola al entrar", /\/reveal\//.test(pick.url()), pick.url());
+const sceneNo = async () => Number(((await pick.locator("text=/Escena \\d+ de \\d+/").first().textContent().catch(() => "")) ?? "").match(/Escena (\d+)/)?.[1] ?? 0);
+for (let i = 0; i < 2; i++) { await pick.keyboard.press("ArrowRight"); await pick.waitForTimeout(500); }
+const reached = await sceneNo();
+await pick.waitForTimeout(800);
+await pick.goto(`${BASE}/g/${slug}`); // interrumpe
+await pick.waitForURL(/\/reveal\//, { timeout: 20000 }).catch(() => {});
+await pick.waitForTimeout(600);
+const resumed = await sceneNo();
+ok("progreso de la revelación aceptado por el servidor (sin 403 de origen)", seenLog.length > 0 && seenLog.every((x) => x.startsWith("200")), seenLog.map((x) => x.slice(0, 3)).join(","));
+ok("si se interrumpe, se reanuda donde quedó", /\/reveal\//.test(pick.url()) && resumed >= reached && reached > 1, `llegó a ${reached}, reanuda en ${resumed}`);
+for (let i = 0; i < 40; i++) { await pick.keyboard.press("ArrowRight"); await pick.waitForTimeout(120); }
+await pick.waitForTimeout(1200);
 await pick.goto(`${BASE}/g/${slug}/pick`);
+await pick.waitForTimeout(1500);
+ok("completada, ya no se vuelve a abrir sola", /\/pick/.test(pick.url()), pick.url());
 await pick.waitForTimeout(300);
 await pick.screenshot({ path: "shots/m360-pick.png" });
 ok("360x800 elegir álbum sin scroll horizontal", await pick.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -166,7 +189,7 @@ ok("elegir álbum: objetivos táctiles >= 44 px", tinyPick.length === 0, tinyPic
 await pick.locator("summary:has-text('Escribirlo a mano')").click();
 await pick.fill("#title", "Álbum de prueba");
 await pick.fill("#artist", "Artista de prueba (ficticio)");
-await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("form[aria-label='Datos del álbum a mano'] button:has-text('Proponer para el sábado')")]);
+await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("form[aria-label='Datos del álbum a mano'] button:has-text('Proponer este álbum')")]);
 ok("confirmar álbum manualmente vuelve al inicio con el álbum elegido", (await pick.content()).includes("Álbum de prueba"));
 
 await browser.close();

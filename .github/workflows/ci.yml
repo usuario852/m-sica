@@ -62,3 +62,10 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/musica_ci
+      - name: Install Chromium for E2E
+        run: npx -y playwright@1.64.1 install --with-deps chromium
+      - name: E2E (build de producción + PostgreSQL desechable + Chromium móvil)
+        run: bash scripts/run-e2e.sh
+        env:
+          MUSICA_ALLOW_E2E_RESET: "1"
+          E2E_PG_ADMIN_URL: postgres://ci:ci@127.0.0.1:5432/postgres

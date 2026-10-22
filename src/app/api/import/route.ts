@@ -1,3 +1,4 @@
+import { isCrossOrigin } from "@/lib/http/origin";
 import { getDb } from "@/lib/db";
 import { currentUser } from "@/lib/session";
 import { memberContext } from "@/lib/domain/groups";
@@ -12,8 +13,7 @@ const MAX_IMPORT_REQUEST_BYTES = 9_500_000;
 
 /** Recibe SOLO el texto del chat (el zip se abre en el navegador; fotos y audios no se suben). */
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
+    if (isCrossOrigin(req)) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
   const user = await currentUser();
   if (!user) return Response.json({ error: "No autorizado" }, { status: 401 });
   let body: any;

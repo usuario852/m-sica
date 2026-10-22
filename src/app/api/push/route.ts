@@ -1,3 +1,4 @@
+import { isCrossOrigin } from "@/lib/http/origin";
 import { getDb } from "@/lib/db";
 import { readJsonLimited, RequestBodyTooLargeError } from "@/lib/http/readJsonLimited";
 import { currentUser } from "@/lib/session";
@@ -16,8 +17,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
+    if (isCrossOrigin(req)) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
   const user = await currentUser();
   if (!user) return Response.json({ error: "No autorizado" }, { status: 401 });
   try { await saveSub(await getDb(), user.id, await readJsonLimited<any>(req, 16000)); }
@@ -26,8 +26,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
+    if (isCrossOrigin(req)) return Response.json({ error: "Origen no autorizado" }, { status: 403 });
   const user = await currentUser();
   if (!user) return Response.json({ error: "No autorizado" }, { status: 401 });
   let body: any;
