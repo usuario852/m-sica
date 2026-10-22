@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { requireGroup } from "@/lib/session";
 import NavLinks from "@/components/NavLinks";
@@ -15,9 +16,9 @@ export default async function GroupLayout({ children, params }: { children: Reac
   // Solo una revelación REAL activada por el propietario (no los ciclos históricos importados).
   const [pending] = await db.query<{ id: string }>(`
     SELECT c.id FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id
-    JOIN memberships m ON m.group_id=c.group_id AND m.user_id=$2 AND m.joined_at<=e.revealed_at
+    JOIN memberships m ON m.group_id=c.group_id AND m.user_id=$2 AND m.status='active' AND m.joined_at<=e.revealed_at
     LEFT JOIN reveal_views v ON v.cycle_id=c.id AND v.user_id=$2
-    WHERE c.group_id=$1 AND c.status='revealed' AND v.cycle_id IS NULL
+    WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} AND v.cycle_id IS NULL
     ORDER BY e.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]);
   return (
     <div className="shell">

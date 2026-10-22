@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "../domain/visibility";
 import "server-only";
 import type { Db } from "../db";
 import { aiConfig, aiEnabled, modelFor, reserve, release, settle } from "./budget";
@@ -100,13 +101,13 @@ export async function summarize(db: Db, userId: string, cycleId: string): Promis
 }
 
 // ---------- contexto del archivo (solo revelado) ----------
-async function archiveContext(db: Db, groupId: string) {
+async function archiveContext(db: Db, groupId: string, viewerId: string) {
   const rows = await db.query<any>(
     `SELECT c.ordinal, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, left(r.body, 240) AS body
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users p ON p.id=c.picker_id
        JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.ordinal DESC LIMIT 320`,
-    [groupId],
+      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.ordinal DESC LIMIT 320`,
+    [groupId, viewerId],
   );
   const albums = new Map<number, any>();
   for (const r of rows) {
@@ -171,7 +172,7 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   const cfg = aiConfig();
   const q = question.trim().slice(0, 300);
   if (q.length < 3) throw invalid("Escribe una pregunta.");
-  const arch = await archiveContext(db, groupId);
+  const arch = await archiveContext(db, groupId, userId);
   const club = await clubContext(db, groupId);
   const currentTitle = String(club.esta_semana?.album ?? "").toLowerCase();
   const namesThisDisc = currentTitle && q.toLowerCase().includes(currentTitle);
@@ -211,7 +212,7 @@ export async function getRecs(db: Db, userId: string, groupId: string): Promise<
 
 export async function recommend(db: Db, userId: string, groupId: string): Promise<void> {
   await requireMember(db, userId, groupId);
-  const arch = await archiveContext(db, groupId);
+  const arch = await archiveContext(db, groupId, userId);
   const past = await pastAlbums(db, groupId);
   const cycle = await ensureOpenCycle(db, groupId);
   const out = await callOpenAI(db, userId, groupId, "recs", {
@@ -330,7 +331,7 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   if (!a) throw invalid("Álbum no encontrado.");
   await requireMember(db, userId, a.group_id);
   // Critica y valoraciones externas solo despues del Wrapped, incluida la llamada directa al servidor.
-  const exposed = await db.query(`SELECT 1 FROM cycles WHERE album_id=$1 AND group_id=$2 AND status='revealed'`, [albumId, a.group_id]);
+  const exposed = await db.query(`SELECT 1 FROM cycles c WHERE c.album_id=$1 AND c.group_id=$2 AND ${visibleCycleSql("c", "$3")}`, [albumId, a.group_id, userId]);
   if (!exposed[0]) throw invalid("La investigacion editorial se desbloquea despues de la revelacion.");
   const cachedStory = await getStory(db, albumId);
   if (cachedStory && cachedStory.v === STORY_VERSION && !opts.force) return cachedStory;
@@ -460,7 +461,7 @@ export async function albumTrivia(db: Db, userId: string, albumId: string): Prom
   if (!a) throw invalid("Álbum no encontrado.");
   await requireMember(db, userId, a.group_id);
   // Critica y valoraciones externas solo despues del Wrapped, incluida la llamada directa al servidor.
-  const exposed = await db.query(`SELECT 1 FROM cycles WHERE album_id=$1 AND group_id=$2 AND status='revealed'`, [albumId, a.group_id]);
+  const exposed = await db.query(`SELECT 1 FROM cycles c WHERE c.album_id=$1 AND c.group_id=$2 AND ${visibleCycleSql("c", "$3")}`, [albumId, a.group_id, userId]);
   if (!exposed[0]) throw invalid("La investigacion editorial se desbloquea despues de la revelacion.");
   const { getResearch } = await import("./research");
   // Etapa 2: solo redacta con evidencias YA cacheadas. La busqueda web corre en un trabajo anterior,

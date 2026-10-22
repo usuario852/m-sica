@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { requireMember } from "./groups";
 import { csvCell } from "../csv";
@@ -39,8 +40,7 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
             (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS dispersion
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
       WHERE c.group_id=$1 AND c.status='revealed'
-        AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
-          AND c.revealed_at >= mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at < mp.left_at))`,
+        AND ${visibleCycleSql("c", "$2")}`,
     [groupId,userId],
   );
   let items: ArchiveItem[] = rows.map((r: any) => ({
@@ -98,8 +98,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
     `SELECT r.user_id, u.display_name, u.avatar_color, r.rating, c.id AS cycle_id, c.picker_id
        FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
       WHERE c.group_id=$1 AND c.status='revealed' AND r.submitted_at IS NOT NULL AND r.late=false
-        AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
-          AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at))`,
+        AND ${visibleCycleSql("c", "$2")}`,
     [groupId,userId],
   );
   const members = await db.query<any>(
@@ -107,8 +106,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
     [groupId],
   );
   const picks = await db.query<any>(`SELECT picker_id, count(*)::int AS n FROM cycles c WHERE group_id=$1 AND status='revealed'
-  AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
-    AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at)) GROUP BY picker_id`, [groupId,userId]);
+  AND ${visibleCycleSql("c", "$2")} GROUP BY picker_id`, [groupId,userId]);
   const byUser = new Map<string, { cycle: string; rating: number }[]>();
   for (const r of base) {
     if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
@@ -137,8 +135,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
       }
     }
   const arch = await db.query<any>(`SELECT a.genres, (SELECT avg(rating) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false)::float8 AS mean FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed'
-  AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
-    AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at))`, [groupId,userId]);
+  AND ${visibleCycleSql("c", "$2")}`, [groupId,userId]);
   const gm = new Map<string, number>();
   for (const a of arch) for (const g of a.genres ?? []) gm.set(g, (gm.get(g) ?? 0) + 1);
   const means = arch.map((a: any) => a.mean).filter((x: any) => x != null);

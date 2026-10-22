@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
@@ -11,11 +12,8 @@ export default async function FormerCycle({ params }: { params: Promise<{ slug: 
   const [cycle] = await db.query<{ title: string; artist: string; ordinal: number }>(
     `SELECT a.title,a.artist,c.ordinal FROM cycles c JOIN albums a ON a.id=c.album_id
      JOIN groups g ON g.id=c.group_id JOIN memberships m ON m.group_id=g.id
-     JOIN reveal_events e ON e.cycle_id=c.id
      WHERE c.id=$1 AND g.slug=$2 AND m.user_id=$3 AND m.status='left'
-       AND m.left_at IS NOT NULL AND c.status='revealed' AND e.revealed_at<m.left_at
-       AND EXISTS (SELECT 1 FROM membership_periods p WHERE p.group_id=g.id AND p.user_id=m.user_id
-         AND e.revealed_at>=p.joined_at AND e.revealed_at<p.left_at)`,
+       AND m.left_at IS NOT NULL AND c.revealed_at<m.left_at AND ${visibleCycleSql("c", "$3")}`,
     [cycleId,slug,user.id]);
   if (!cycle) notFound();
   const reviews = await db.query<{ display_name: string; rating: number; quote: string | null; fav_track: string | null }>(

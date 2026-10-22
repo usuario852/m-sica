@@ -265,6 +265,9 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
   let added = 0, updated = 0, untouched = 0;
   let importedCycleId: string | null = null;
   await db.tx(async (t) => {
+    // Serializa aprobaciones del mismo club: FOR UPDATE sobre ciclos existentes no impide que dos
+    // aprobaciones simultáneas inserten el MISMO ciclo nuevo (reproducido en PostgreSQL real).
+    await t.query(`SELECT id FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
     // Identidad: título + artista + fecha; el mismo disco puede volver en otra semana.
     const existing = (await t.query<any>(
       `SELECT c.id, c.status, c.starts_at, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id

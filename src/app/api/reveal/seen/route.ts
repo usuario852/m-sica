@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import { currentUser } from "@/lib/session";
 import { readJsonLimited, RequestBodyTooLargeError } from "@/lib/http/readJsonLimited";
 import { getDb } from "@/lib/db";
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   const db = await getDb();
   const ctx = await memberContext(db, user.id, String(data?.slug ?? ""));
   if (!ctx) return Response.json({ error: "Sin acceso" }, { status: 403 });
-  const [cycle] = await db.query(`SELECT 1 FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id WHERE c.id=$1 AND c.group_id=$2 AND c.status='revealed'`, [cycleId, ctx.groupId]);
+  const [cycle] = await db.query(`SELECT 1 FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id WHERE c.id=$1 AND c.group_id=$2 AND ${visibleCycleSql("c", "$3")}`, [cycleId, ctx.groupId, user.id]);
   if (!cycle) return Response.json({ error: "Revelación no disponible" }, { status: 404 });
   await db.query(`INSERT INTO reveal_views (cycle_id,user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [cycleId, user.id]);
   return Response.json({ ok: true });

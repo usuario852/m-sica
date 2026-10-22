@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
@@ -33,8 +34,8 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const on = aiEnabled();
   const tab = q.tab === "chat" || q.tab === "rec" || q.tab === "play" ? q.tab : q.tab === "sum" ? "sum" : "play";
   const revealed = await db.query<any>(
-    `SELECT c.id, c.ordinal, a.title, a.artist, a.cover_url FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 12`,
-    [ctx.groupId],
+    `SELECT c.id, c.ordinal, a.title, a.artist, a.cover_url FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 12`,
+    [ctx.groupId, user.id],
   );
   const cur = revealed.find((r: any) => r.id === q.c) ?? revealed[0];
   const summary = tab === "sum" && cur ? await getSummary(db, cur.id) : null;

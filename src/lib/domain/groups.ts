@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { randomToken } from "./auth";
 import { DomainError, conflict, forbidden, invalid, notFound } from "./errors";
@@ -314,11 +315,6 @@ export async function deleteGroup(db: Db, ownerId: string, groupId: string) {
 
 /** La revelacion, no la fecha de recomendacion, determina visibilidad historica. */
 export async function canReadRevealedCycle(db: Db, groupId: string, userId: string, cycleId: string): Promise<boolean> {
-  const rows = await db.query(`SELECT 1 FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id
-    WHERE c.id=$1 AND c.group_id=$2 AND c.status='revealed'
-      AND EXISTS (SELECT 1 FROM membership_periods mp
-        WHERE mp.group_id=c.group_id AND mp.user_id=$3
-          AND e.revealed_at>=mp.joined_at
-          AND (mp.left_at IS NULL OR e.revealed_at<mp.left_at))`, [cycleId,groupId,userId]);
+  const rows = await db.query(`SELECT 1 FROM cycles c WHERE c.id=$1 AND c.group_id=$2 AND ${visibleCycleSql("c", "$3")}`, [cycleId,groupId,userId]);
   return !!rows[0];
 }

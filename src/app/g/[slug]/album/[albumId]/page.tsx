@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import QRCode from "qrcode";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -65,8 +66,8 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const clubConnections = revealed ? await db.query<{ id: string; title: string; artist: string; cover_url: string | null }>(
     `SELECT a.id, a.title, a.artist, a.cover_url FROM albums a
        WHERE a.group_id=$1 AND a.id<>$2 AND lower(a.artist) = ANY($3::text[])
-         AND EXISTS (SELECT 1 FROM cycles c WHERE c.group_id=$1 AND c.album_id=a.id AND c.status='revealed')
-       ORDER BY a.title LIMIT 8`, [ctx.groupId, a.id, connectedArtists],
+         AND EXISTS (SELECT 1 FROM cycles c WHERE c.group_id=$1 AND c.album_id=a.id AND ${visibleCycleSql("c", "$4")})
+       ORDER BY a.title LIMIT 8`, [ctx.groupId, a.id, connectedArtists, user.id],
   ) : [];
   const ai = aiEnabled();
   const heroPhoto = story?.fotos?.[0] ?? null;

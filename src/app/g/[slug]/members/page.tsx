@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
@@ -22,7 +23,7 @@ export default async function Members({ params, searchParams }: { params: Promis
   const invite = owner ? await currentInvite(db, user.id, ctx.groupId) : null;
   const cyc = (await db.query<any>(`SELECT id, ordinal, picker_id, status FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [ctx.groupId]))[0];
   const nextIdx = members.findIndex((m) => m.user_id === cyc?.picker_id);
-  const lastC = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
+  const lastC = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   const lastR = lastC ? new Map((await db.query<any>(`SELECT user_id, rating FROM reviews WHERE cycle_id=$1 AND submitted_at IS NOT NULL`, [lastC.id])).map((r: any) => [r.user_id, Number(r.rating)])) : new Map<string, number>();
   const fmt = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const n = members.length;

@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "../domain/visibility";
 import "server-only";
 import type { Db } from "../db";
 import { aiConfig, aiEnabled, release, reserve, settle } from "./budget";
@@ -158,8 +159,8 @@ export async function refreshResearch(db: Db, userId: string, groupId: string, a
 export async function researchAlbum(db: Db, userId: string, albumId: string, opts: { force?: boolean } = {}): Promise<AlbumResearch> {
   // Autorizacion y estado ANTES de leer contenido cacheado: el cache no es una puerta trasera.
   const rows = await db.query<any>(`SELECT a.title, a.artist, a.group_id, a.release_date,
-    EXISTS(SELECT 1 FROM cycles c WHERE c.album_id=a.id AND c.group_id=a.group_id AND c.status='revealed') AS revealed
-    FROM albums a WHERE a.id=$1`, [albumId]);
+    EXISTS(SELECT 1 FROM cycles c WHERE c.album_id=a.id AND c.group_id=a.group_id AND ${visibleCycleSql("c", "$2")}) AS revealed
+    FROM albums a WHERE a.id=$1`, [albumId, userId]);
   const a = rows[0];
   if (!a) throw invalid("Álbum no encontrado.");
   await requireMember(db, userId, a.group_id);

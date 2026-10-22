@@ -319,7 +319,7 @@ export async function revealAction(slug: string, cycleId: string) {
       after(async () => {
         const db = await getDb();
         const { loadWrapped } = await import("@/lib/domain/wrapped");
-        const w = await loadWrapped(db, cycleId);
+        const w = await loadWrapped(db, cycleId, user.id);
         const o = await import("@/lib/ai/oido");
         await o.wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null);
         const g = (await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]))[0];

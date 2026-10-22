@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { requireMember } from "./groups";
 
@@ -12,8 +13,8 @@ export async function revealedRows(db: Db, userId: string, groupId: string): Pro
   const r = await db.query<any>(
     `SELECT c.id AS cycle_id, a.title, a.artist, a.cover_url, c.revealed_at, u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC`,
-    [groupId],
+      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC`,
+    [groupId, userId],
   );
   return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, artist: x.artist, cover: x.cover_url ?? null, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
 }

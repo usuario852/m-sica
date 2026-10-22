@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { activeMemberIds, audit, notify, requireMember, requireOwner } from "./groups";
 import { ensureOpenCycle } from "./cycles";
@@ -180,11 +181,7 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
     if (c[0].member_status !== "active") throw forbidden("No tienes acceso a este ciclo.");
     throw new DomainError("NOT_REVEALED", "La revelación aún no ocurrió.");
   }
-  const inPeriod = await db.query(
-    `SELECT 1 FROM reveal_events e JOIN membership_periods mp ON mp.group_id=$3 AND mp.user_id=$2
-      WHERE e.cycle_id=$1 AND e.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR e.revealed_at<mp.left_at) LIMIT 1`,
-    [cycleId, userId, c[0].group_id],
-  );
+  const inPeriod = await db.query(`SELECT 1 FROM cycles c WHERE c.id=$1 AND ${visibleCycleSql("c", "$2")}`, [cycleId, userId]);
   if (!inPeriod[0]) throw forbidden("No tienes acceso a este ciclo.");
   const al = await db.query<any>(`SELECT a.* FROM albums a JOIN cycles c ON c.album_id=a.id WHERE c.id=$1`, [cycleId]);
   const [coverAtReveal] = await db.query<{ cover_url: string | null; cover_palette: string[] | null }>(

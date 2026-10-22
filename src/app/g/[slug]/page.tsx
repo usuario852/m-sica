@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
@@ -51,7 +52,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const mine = listening ? await getMyReview(db, user.id, cycle.id) : null;
   const ready = listening && isOwner ? await readiness(db, cycle.id) : null;
   const exceptions = listening && isOwner ? await db.query<any>(`SELECT e.user_id, u.display_name, e.reason FROM cycle_exceptions e JOIN users u ON u.id=e.user_id WHERE e.cycle_id=$1`, [cycle.id]) : [];
-  const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
+  const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   // Avisos: el líder ve todos; los demás solo lo esencial (hay álbum, se reveló, cambió la hora, te aceptaron).
   const notes = await db.query<any>(
     `SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL AND ($3::boolean OR kind IN ('album_chosen','revealed','deadline_changed','join_approved')) ORDER BY created_at DESC LIMIT 5`,

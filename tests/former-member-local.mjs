@@ -14,9 +14,7 @@ assert.match(groups,/status='active', joined_at=now\(\), left_at=NULL/);
 for (const page of [list,detail]) {
  assert.match(page,/m\.status='left'/);
  assert.match(page,/m\.left_at IS NOT NULL/);
- assert.match(page,/c\.status='revealed'/);
- assert.match(page,/membership_periods/);
- assert.match(page,/e\.revealed_at\s*>=\s*p\.joined_at/);
+ assert.match(page,/visibleCycleSql\(/);
  assert.doesNotMatch(page,/requireGroup\(/);
 }
 assert.match(detail,/g\.slug=\$2 AND m\.user_id=\$3/);

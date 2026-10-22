@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { groupTop } from "./reveal";
 
@@ -95,7 +96,7 @@ const limaMonth = (d: Date) => (isNaN(d.getTime()) ? "" : new Date(d.getTime() -
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** Junta lo necesario de la base y calcula. El acceso ya lo verificó quien llama (getRevealPayload). */
-export async function loadWrapped(db: Db, cycleId: string): Promise<WrappedData> {
+export async function loadWrapped(db: Db, cycleId: string, viewerId?: string): Promise<WrappedData> {
   const c = (await db.query<any>(`SELECT c.id, c.group_id, c.picker_id, c.revealed_at, a.title, a.artist, a.tracklist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.id=$1 AND c.status='revealed'`, [cycleId]))[0];
   if (!c) return {};
   const rows = await db.query<any>(`SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.body, r.top FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false ORDER BY r.submitted_at`, [cycleId]);
@@ -103,8 +104,8 @@ export async function loadWrapped(db: Db, cycleId: string): Promise<WrappedData>
   const pk = (await db.query<any>(`SELECT id, display_name, avatar_color FROM users WHERE id=$1`, [c.picker_id]))[0];
   const means = await db.query<any>(
     `SELECT c.id, c.revealed_at, a.title, a.cover_url, AVG(r.rating)::float AS mean FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false
-      WHERE c.group_id=$1 AND c.status='revealed' GROUP BY c.id, c.revealed_at, a.title, a.cover_url ORDER BY c.revealed_at`,
-    [c.group_id],
+      WHERE c.group_id=$1 AND ${viewerId ? visibleCycleSql("c", "$2") : "c.status='revealed'"} GROUP BY c.id, c.revealed_at, a.title, a.cover_url ORDER BY c.revealed_at`,
+    viewerId ? [c.group_id, viewerId] : [c.group_id],
   );
   const idx = means.findIndex((m: any) => m.id === cycleId);
   const prev = idx > 0 ? means[idx - 1] : null;

@@ -13,9 +13,10 @@ assert.match(migration,/011_membership_periods/);
 assert.match(migration,/membership_periods_one_open_idx/);
 assert.match(groups,/INSERT INTO membership_periods\(group_id,user_id,joined_at\)/);
 assert.match(groups,/UPDATE membership_periods SET left_at=now\(\)/);
-for(const source of [reveal,archive,formerList,formerDetail]) {
-  assert.match(source,/membership_periods/);
-  assert.match(source,/revealed_at/);
-}
+// Regla única de visibilidad (src/lib/domain/visibility.ts); su comportamiento lo prueba tests/visibility.test.ts.
+const visibility=read('src/lib/domain/visibility.ts');
+assert.match(visibility,/membership_periods/);
+assert.match(visibility,/min\(p0\.joined_at\)/);
+for(const source of [reveal,archive,formerList,formerDetail]) assert.match(source,/visibleCycleSql\(/);
 for(const source of [activeDetail,wrapped]) assert.match(source,/canReadRevealedCycle/);
 console.log('PASS membership period SQL wiring: 12 assertions');

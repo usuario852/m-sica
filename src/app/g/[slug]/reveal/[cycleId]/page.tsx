@@ -27,7 +27,7 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   }
   const own = await db.query(`SELECT 1 FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
   if (!own[0] || !(await canReadRevealedCycle(db,ctx.groupId,user.id,cycleId))) redirect(`/g/${slug}`);
-  const wrapped = await loadWrapped(db, cycleId);
+  const wrapped = await loadWrapped(db, cycleId, user.id);
   const wai = await getWrappedAI(db, cycleId);
   if (wai?.coinciden) wrapped.coinciden = { tema: wai.coinciden.tema, citas: wai.coinciden.citas.map((c) => ({ ...c, color: payload.perspectives.find((p) => p.name === c.name)?.color ?? "#888" })) };
   if (wai?.pregunta && wrapped.choque) wrapped.choque.pregunta = wai.pregunta;
