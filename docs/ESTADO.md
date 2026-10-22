@@ -1,3 +1,5 @@
+> **Superado:** el estado vigente y verificado está en `docs/ESTADO_VERIFICADO_2026-10-22.md`.
+
 > **Aviso de vigencia:** este documento es una fotografía histórica del 2026-10-16 y algunas líneas de su tabla quedaron desactualizadas tras las fases de Oído, importador y Wrapped. Para el estado vigente, pruebas ejecutadas y pendientes de producción, consultar [`QA_RELEASE_STATUS.md`](QA_RELEASE_STATUS.md). No usar esta tabla histórica como criterio de liberación.
 
 # Estado real (2026-10-16) — qué está probado y qué no

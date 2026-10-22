@@ -1,3 +1,5 @@
+> **Superado:** el estado vigente y verificado está en `docs/ESTADO_VERIFICADO_2026-10-22.md`.
+
 # Música — Matriz de avance y liberación
 
 Actualizado: 2026-10-20. Este documento distingue código presente, verificaciones ejecutadas y requisitos que todavía necesitan servicios o dispositivos externos.
