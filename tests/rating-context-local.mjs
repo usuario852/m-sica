@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { suggestExplicitCorrection } from '../src/lib/import/ratingContext.ts';
+const mk=(id,text,who='Ana',at='2026-10-01T18:01')=>({id,text,who,at,date:'2026-10-01'});
+const options=[{messageId:1,rating:7.5,raw:'7.5',at:'2026-10-01T18:01',text:'Le pongo 7.5'}, {messageId:3,rating:8,raw:'8',at:'2026-10-01T18:04',text:'Pensándolo mejor, le pongo 8'}];
+const msgs=[mk(1,'Le pongo 7.5'),mk(2,'Me gustó el disco','Luis'),mk(3,'Pensándolo mejor, le pongo 8','Ana','2026-10-01T18:04')];
+assert.equal(suggestExplicitCorrection(msgs,options,'Ana')?.messageId,3);
+assert.equal(suggestExplicitCorrection([...msgs.slice(0,1),mk(2,'https://open.spotify.com/album/1234567890123456789012','Luis'),msgs[2]],options,'Ana'),null);
+assert.equal(suggestExplicitCorrection(msgs,[options[0],{...options[1],text:'Le pongo 8'}],'Ana'),null);
+assert.equal(suggestExplicitCorrection(msgs,[options[0],{...options[1],at:'2026-10-01T19:04'}],'Ana'),null);
+assert.equal(suggestExplicitCorrection(msgs,[options[0],{...options[1],rating:7.5}],'Ana'),null);
+assert.equal(suggestExplicitCorrection(msgs,options,'Luis'),null);
+console.log('6/6 rating context tests passed');

@@ -76,6 +76,7 @@ export function getDb(): Promise<Db> {
           types: { json: { to: 114, from: [114, 3802], serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)), parse: (x: string) => JSON.parse(x) } },
         }));
       } else {
+        if (process.env.NODE_ENV === "production") throw new Error("DATABASE_URL es obligatoria en producción; PGlite es solo para desarrollo y tests.");
         const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
         fs.mkdirSync(dir, { recursive: true });
         db = fromPglite(new PGlite(dir));

@@ -8,7 +8,7 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { Flash } from "@/components/ui";
 import ImportUpload from "@/components/ImportUpload";
 import PendingButton from "@/components/PendingButton";
-import { importApproveAction, importDiscardAction, importEditAction, importMappingAction, resetGroupHistoryAction } from "@/app/actions";
+import { importApproveAction, importDiscardAction, importEditAction, importMappingAction, importLinkEvidenceAction } from "@/app/actions";
 
 export const metadata = { title: "Importar el chat" };
 const f1 = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
@@ -37,7 +37,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
               <li>Guarda el zip y súbelo aquí.</li>
               <li>Oído lee solo los mensajes de música y arma las semanas. Tú revisas y apruebas cada disco.</li>
             </ol>
-            <p className="small">El zip se abre en tu dispositivo: solo se envía el texto. A ChatGPT le llegan únicamente las recomendaciones, reseñas, notas y tops; el resto del chat no se guarda. Las notas con decimales se redondean al medio punto.</p>
+            <p className="small">La lectura inicial ocurre en tu dispositivo. Seleccionarás qué mensajes musicales enviar y confirmarás que el grupo autoriza este procesamiento. Los demás mensajes no se suben en este flujo. Las notas se normalizan a medios puntos.</p>
             {aiEnabled() ? <ImportUpload slug={slug} /> : <p className="panel flat">Falta la clave de OpenAI en Vercel para leer el chat.</p>}
           </section>
         ) : (
@@ -60,6 +60,34 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
             </section>
 
             <p style={{ fontWeight: 600 }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
+            {draft.diagnostics && <p className="small muted" role="status">Cobertura de Oído: {draft.diagnostics.analyzedMessages} de {draft.diagnostics.totalMessages} mensajes enviados; {draft.diagnostics.linkCount} enlaces de álbum; {draft.diagnostics.linkedRatings} referencias de nota citadas frente a {draft.diagnostics.possibleRatings} mensajes con posible nota en el chat completo. {draft.diagnostics.truncatedMessages > 0 ? `${draft.diagnostics.truncatedMessages} mensajes largos fueron recortados para el análisis.` : ""} Si faltan notas, revisa los mensajes originales antes de aprobar: Oído puede omitirlos.</p>}
+            {((draft.unresolvedEvidence?.length ?? 0) > 0 || (draft.unresolvedRemaining ?? 0) > 0) && (
+              <section className="panel stack" aria-labelledby="unresolved-h">
+                <h2 id="unresolved-h">Mensajes pendientes de vincular</h2>
+                <p className="small">Oído encontró mensajes seleccionados que podrían contener notas o dudas, pero no los vinculó con seguridad a una reseña. No se importarán automáticamente. Revisa la evidencia y corrige la semana correspondiente antes de aprobarla.</p>
+                <details>
+                  <summary>Ver evidencias pendientes ({(draft.unresolvedEvidence?.length ?? 0) + (draft.unresolvedRemaining ?? 0)})</summary>
+                  {(draft.unresolvedEvidence ?? []).map((m) => (
+                    <article key={m.id} style={{ padding: "12px 0", borderBottom: "1px solid var(--line, #7773)" }}>
+                      <strong>{m.who}</strong> <span className="small">{m.at} · mensaje #{m.id}</span>
+                      <p className="small">{m.reason === "second_pass_flag" ? "Observación de la segunda revisión" : "Posible nota sin vincular"}{m.possibleRating !== null ? ` · ${m.possibleRating}/10` : ""}</p>
+                      {m.detail && <p className="small">{m.detail}</p>}
+                      <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.text}</p>
+                      {m.possibleRating !== null && <form action={importLinkEvidenceAction.bind(null, slug)} className="stack-s" style={{ marginTop: 8 }}>
+                        <input type="hidden" name="messageId" value={m.id} />
+                        <label htmlFor={`link-${m.id}`}>Vincular a una reseña del mismo autor</label>
+                        <select id={`link-${m.id}`} name="target" required defaultValue="" onChange={undefined}>
+                          <option value="" disabled>Selecciona la reseña</option>
+                          {draft.cycles.flatMap(c => c.reviews.map((r,i) => r.who === m.who && c.status !== "skipped" ? <option key={`${c.key}-${i}`} value={`${c.key}|${i}`}>{c.artist} — {c.title} · {r.who}</option> : null))}
+                        </select>
+                        <button className="btn ghost small" type="submit">Confirmar nota {m.possibleRating}/10</button>
+                      </form>}
+                    </article>
+                  ))}
+                  {(draft.unresolvedRemaining ?? 0) > 0 && <p className="small" role="alert">Hay {draft.unresolvedRemaining} evidencias adicionales fuera del límite de vista previa. Importa un periodo más corto para revisarlas.</p>}
+                </details>
+              </section>
+            )}
             {draft.cycles.map((c) => (
               <section key={c.key} id={c.key} className={`panel stack import-c ${c.status}`} aria-label={`${c.title || "Sin título"} de ${c.artist || "artista desconocido"}`}>
                 {c.isOpen && (
@@ -79,7 +107,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                       <select id={`p-${c.key}`} name="picker" defaultValue={c.picker}>{draft.people.map((p) => <option key={p.name} value={p.name}>{p.name}{nameOf(draft.mapping[p.name]) ? ` (${nameOf(draft.mapping[p.name])})` : ""}</option>)}</select>
                     </div>
                   </div>
-                  <div><label htmlFor={`y-${c.key}`}>Enlace de YouTube Music</label><input id={`y-${c.key}`} name="ytm" type="url" defaultValue={c.ytm ?? ""} placeholder="https://music.youtube.com/playlist?list=OLAK5uy_…" /></div>
+                  <div><label htmlFor={`y-${c.key}`}>Enlace original (YouTube Music, Spotify, Apple Music, Deezer o Bandcamp)</label><input id={`y-${c.key}`} name="ytm" type="url" defaultValue={c.ytm ?? ""} placeholder="https://music.youtube.com/playlist?list=OLAK5uy_…" /></div>
                   <label style={{ display: "flex", alignItems: "center", gap: 10, margin: "8px 0 4px", cursor: "pointer", fontWeight: 600 }}>
                     <input type="checkbox" name="isOpen" defaultChecked={c.isOpen} style={{ width: 20, height: 20 }} />
                     <span>Esta semana aún no se ha cerrado en el club (importar como álbum activo en curso)</span>
@@ -94,12 +122,43 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                           <span className="small" style={{ marginLeft: 4 }}>{nameOf(draft.mapping[r.who]) ?? "sin cuenta"}</span>
                           <input name={`rating:${i}`} type="text" inputMode="decimal" defaultValue={r.rating !== null ? f1(r.rating) : ""} placeholder="nota" aria-label={`Nota de ${r.who}`} className="import-rating" />
                         </div>
+                        {r.text.length > 8000 && <p className="small" role="alert">Reseña de {r.text.length} caracteres: se conserva íntegra en el borrador, pero no se importará hasta disponer de soporte para textos largos.</p>}
+                        {r.needsRatingReview && (r.ratingOptions?.length ?? 0) > 1 && <div className="stack-s" style={{ marginTop: 10 }}>
+                          <label htmlFor={`choice-${c.key}-${i}`}>Nota ambigua: elige el mensaje original o deja pendiente</label>
+                          {r.suggestedRatingMessageId != null && <p className="small">Sugerencia de Oído: {r.ratingOptions?.find(o => o.messageId === r.suggestedRatingMessageId)?.rating}/10 (mensaje #{r.suggestedRatingMessageId}). {r.suggestionReason} No se aplicará sin tu confirmación.</p>}
+                          <select id={`choice-${c.key}-${i}`} name={`ratingChoice:${i}`} defaultValue="">
+                            <option value="">Pendiente: no asignar nota</option>
+                            {r.ratingOptions?.map(o => <option key={o.messageId} value={o.messageId}>{o.rating}/10 · {o.at} · mensaje #{o.messageId}{o.messageId === r.suggestedRatingMessageId ? " · sugerida" : ""}</option>)}
+                            <option value="manual">Introducir nota manualmente en el campo superior</option>
+                          </select>
+                        </div>}
+                        <details style={{ marginTop: 8 }}>
+                          <summary>Ver mensajes originales de WhatsApp ({r.evidence?.length ?? 0})</summary>
+                          {(r.evidence ?? []).map(m => <div key={m.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--line, #7773)" }}>
+                            <small>{m.at} · {m.who} · #{m.id}</small>
+                            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.text}</p>
+                      {m.possibleRating !== null && <form action={importLinkEvidenceAction.bind(null, slug)} className="stack-s" style={{ marginTop: 8 }}>
+                        <input type="hidden" name="messageId" value={m.id} />
+                        <label htmlFor={`link-${m.id}`}>Vincular a una reseña del mismo autor</label>
+                        <select id={`link-${m.id}`} name="target" required defaultValue="" onChange={undefined}>
+                          <option value="" disabled>Selecciona la reseña</option>
+                          {draft.cycles.flatMap(c => c.reviews.map((r,i) => r.who === m.who && c.status !== "skipped" ? <option key={`${c.key}-${i}`} value={`${c.key}|${i}`}>{c.artist} — {c.title} · {r.who}</option> : null))}
+                        </select>
+                        <button className="btn ghost small" type="submit">Confirmar nota {m.possibleRating}/10</button>
+                      </form>}
+                          </div>)}
+                          {(r.evidence?.length ?? 0) === 0 && <p className="small">Esta versión no conserva mensajes fuente para esta reseña. Vuelve a analizar el chat para obtenerlos.</p>}
+                          {(r.ratingOptions?.length ?? 0) > 1 && <div className="stack-s"><strong>Mensajes con posibles notas</strong>{r.ratingOptions?.map(o => <p key={o.messageId} style={{ whiteSpace: "pre-wrap" }}>{o.rating}/10 · {o.at} · #{o.messageId}: {o.text}</p>)}</div>}
+                        </details>
                         <details style={{ marginTop: 8 }}>
                           <summary style={{ cursor: "pointer", fontSize: "0.85rem", opacity: 0.8 }}>Ver reseña</summary>
                           <div style={{ marginTop: 8 }}>
                             {r.ratingRaw && r.rating !== null && String(r.rating) !== r.ratingRaw.replace(",", ".") && <p className="small">En el chat puso {r.ratingRaw}; queda en {f1(r.rating)}.</p>}
                             {r.top.length > 0 && <p className="small"><strong>Top:</strong> {r.top.map((t, k) => `${k + 1}. ${t}`).join("  ")}</p>}
-                            <p className="small" style={{ whiteSpace: "pre-wrap", maxHeight: 220, overflow: "auto" }}>{r.text || "Sin texto"}</p>
+                            <label htmlFor={`text-${c.key}-${i}`}>Texto original de la reseña (inmutable; resumen de Oído separado)</label>
+                            <textarea id={`text-${c.key}-${i}`} defaultValue={r.text} readOnly maxLength={8000} rows={6} style={{ width: "100%" }} />
+                            <label htmlFor={`top-${c.key}-${i}`}>Top de canciones (separa con |)</label>
+                            <input id={`top-${c.key}-${i}`} name={`top:${i}`} type="text" defaultValue={r.top.join(" | ")} />
                           </div>
                         </details>
                       </div>
@@ -107,24 +166,26 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                   </div>
                   <div className="row">
                     <button className="btn ghost small" type="submit">Guardar cambios</button>
-                    {c.status !== "skipped" && <button className="btn ghost small" type="submit" name="skip" value="1">No importar esta semana</button>}
+                    {c.status !== "skipped" ? <button className="btn ghost small" type="submit" name="skip" value="1">No importar esta semana</button> : <button className="btn ghost small" type="submit" name="restore" value="1">Volver a incluir esta semana</button>}
                   </div>
                 </form>
-                <form action={importApproveAction.bind(null, slug, c.key)}>
+                {c.status !== "skipped" && <form action={importApproveAction.bind(null, slug, c.key)} className="stack-s">
+                  <fieldset className="stack-s" style={{ border: "1px solid var(--fg)", borderRadius: 12, padding: 12 }}>
+                    <legend style={{ padding: "0 5px", fontWeight: 700 }}>Qué hacer con las reseñas existentes</legend>
+                    <label className="row" style={{ gap: 8, alignItems: "center" }}><input type="checkbox" name="addMissing" defaultChecked style={{ width: 22, height: 22 }} />Añadir reseñas que aún no existen</label>
+                    <label className="row" style={{ gap: 8, alignItems: "center" }}><input type="checkbox" name="replaceImported" style={{ width: 22, height: 22 }} />Actualizar reseñas reconstruidas de WhatsApp (con copia de la versión anterior)</label>
+                    <p className="small muted">Nunca sustituye una reseña escrita en Música ni reabre un Wrapped. Cada ciclo se aprueba por separado; si no quieres nuevos álbumes, no los apruebes.</p>
+                  </fieldset>
                   <PendingButton className="btn big" pendingText="Importando">
-                    {c.status === "imported"
-                      ? "Importar de nuevo (agrega lo que falte)"
-                      : c.isOpen
-                      ? "Aprobar y activar como semana en curso"
-                      : "Aprobar e importar"}
+                    {c.status === "imported" ? "Volver a importar según mis opciones" : c.isOpen ? "Aprobar como semana en curso" : "Aprobar esta semana"}
                   </PendingButton>
-                </form>
+                </form>}
                 {c.note && <p className="small" style={{ fontWeight: 700 }}>{c.note}</p>}
               </section>
             ))}
             <div className="row" style={{ gap: 10, marginTop: 10 }}>
               <form action={importDiscardAction.bind(null, slug)}><button className="btn ghost" type="submit">Descartar y subir otro chat</button></form>
-              <form action={resetGroupHistoryAction.bind(null, slug)}><button className="btn ghost danger small" type="submit">Borrar historial previo para importar en limpio</button></form>
+              <p className="small muted">La importación nunca debería requerir borrar la historia existente. Corrige los conflictos álbum por álbum.</p>
             </div>
           </>
         )}

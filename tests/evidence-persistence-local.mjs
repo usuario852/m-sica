@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const migrations=readFileSync('src/lib/migrations.ts','utf8');
+const importer=readFileSync('src/lib/domain/importer.ts','utf8');
+const wrapped=readFileSync('src/lib/domain/wrapped.ts','utf8');
+assert.match(migrations,/012_import_evidence_history/);
+assert.match(migrations,/CREATE TABLE IF NOT EXISTS import_evidence_history/);
+assert.match(migrations,/source_text text NOT NULL/);
+assert.match(migrations,/previous_rating numeric/);
+assert.match(migrations,/corrected_rating numeric/);
+assert.match(importer,/INSERT INTO import_evidence_history/);
+assert.match(importer,/DELETE FROM ai_outputs WHERE group_id=\$1 AND key = ANY/);
+assert.match(importer,/Number\(row\.rating\) !== rating/);
+assert.match(wrapped,/loadWrapped\(db: Db, cycleId: string\)/);
+assert.match(wrapped,/r\.rating, r\.quote, r\.body/);
+console.log('Evidence persistence safeguards: 10/10');

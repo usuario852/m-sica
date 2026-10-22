@@ -52,7 +52,7 @@ export async function records(db: Db, userId: string, groupId: string): Promise<
   const rows = await db.query<any>(
     `SELECT c.id AS cycle_id, a.title, a.cover_url, c.picker_id, pu.display_name AS picker_name, pu.avatar_color AS picker_color, u.id AS user_id, u.display_name, u.avatar_color, r.rating
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users pu ON pu.id=c.picker_id
-       JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL JOIN users u ON u.id=r.user_id
+       JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
       WHERE c.group_id=$1 AND c.status='revealed'`,
     [groupId],
   );

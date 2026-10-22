@@ -34,7 +34,12 @@ const Words = ({ text, delay = 0 }: { text: string; delay?: number }) => <>{text
  * la pantalla con la nota y la frase. Luego el promedio con los pedazos juntos, y después lo que dijeron: en qué
  * coincidieron, dónde chocaron, el tema de la semana, la palabra más repetida, quién le atinó y más.
  */
-export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, groupName, aiSummary }: { payload: RevealPayload; wrapped: WrappedData; autoplay: boolean; exitHref: string; groupName: string; aiSummary?: React.ReactNode }) {
+export default function WrappedReveal({ payload, wrapped, autoplay, exitHref, groupName, slug, aiSummary }: { payload: RevealPayload; wrapped: WrappedData; autoplay: boolean; exitHref: string; groupName: string; slug: string; aiSummary?: React.ReactNode }) {
+  // Marcar la revelación como vista SOLO al abrir su pantalla, no al pulsar «Revelar» el propietario.
+  useEffect(() => {
+    fetch("/api/reveal/seen", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug, cycleId: payload.cycleId }), keepalive: true }).catch(() => {});
+  }, [slug, payload.cycleId]);
   const [order, setOrder] = useState<Order>("arrival");
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(false);

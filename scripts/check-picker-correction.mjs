@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const read = (p) => readFileSync(p,'utf8');
+const groups = read('src/lib/domain/groups.ts');
+const actions = read('src/app/actions.ts');
+const detail = read('src/app/g/[slug]/archive/[cycleId]/page.tsx');
+const importer = read('src/lib/domain/importer.ts');
+assert.match(groups,/export async function correctHistoricalPicker/);
+assert.match(groups,/WHERE id=\$1 AND group_id=\$2 FOR UPDATE/);
+assert.match(groups,/historical_picker_corrected/);
+assert.match(groups,/await requireOwner\(t, ownerId, groupId\)/);
+assert.match(actions,/export async function correctHistoricalPickerAction/);
+assert.match(detail,/correctHistoricalPickerAction\.bind\(null, slug, cycleId\)/);
+assert.match(detail,/SELECT DISTINCT m\.user_id, u\.display_name/);
+assert.match(importer,/possibleRatings: allRatings/);
+assert.match(importer,/truncatedMessages:/);
+console.log('PASS correction de recomendador y diagnosticos WhatsApp: 9 verificaciones');

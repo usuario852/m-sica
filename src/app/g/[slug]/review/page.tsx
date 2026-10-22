@@ -9,6 +9,7 @@ import { Cover, Flash } from "@/components/ui";
 import QuotePicker from "@/components/QuotePicker";
 import { aiEnabled } from "@/lib/ai/budget";
 import ScorePicker from "@/components/ScorePicker";
+import ReviewAutoSave from "@/components/ReviewAutoSave";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
 import { screenVars, screenColor } from "@/lib/albumTheme";
@@ -44,16 +45,17 @@ export default async function Review({ params, searchParams }: { params: Promise
         </div>
         <Flash e={q.e} m={q.m} />
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
+          <ReviewAutoSave slug={slug} cycleId={cycle.id} enabled={!mine.submitted} />
           <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
           <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
           <p style={{ fontWeight: 500 }}>
-            Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} o cuando entreguen todos). Antes de eso solo se ve que ya entregaste.
+            Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} es la fecha prevista; la revelación la inicia el propietario cuando estén todas las reseñas o excepciones). Antes de eso solo se ve que ya entregaste.
             {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}
           </p>
           <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)" }}>
             <button className="btn big" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Entregar reseña"}</button>
-            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Borrador</button>}
+            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Guardar ahora</button>}
           </div>
         </form>
       </main>

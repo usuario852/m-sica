@@ -4,6 +4,9 @@ import { DomainError, conflict, forbidden, invalid, notFound } from "./errors";
 import { boundaryAtLeast, firstTarget } from "../time";
 import { PEOPLE_PALETTE } from "../people";
 
+/** Límite provisional acordado para la versión actual; cambiar aquí si se habilitan grupos mayores. */
+export const MAX_ACTIVE_GROUP_MEMBERS = 15;
+
 export interface GroupCtx {
   groupId: string;
   slug: string;
@@ -50,6 +53,7 @@ export async function createGroup(db: Db, userId: string, name: string) {
   return db.tx(async (t) => {
     const g = await t.query<{ id: string }>(`INSERT INTO groups (slug, name, anchor_at) VALUES ($1,$2,$3) RETURNING id`, [slug, n, anchor]);
     await t.query(`INSERT INTO memberships (group_id, user_id, role, status, position, joined_at) VALUES ($1,$2,'owner','active',0, now())`, [g[0].id, userId]);
+    await t.query(`INSERT INTO membership_periods(group_id,user_id,joined_at) VALUES ($1,$2,now())`, [g[0].id,userId]);
     await t.query(`INSERT INTO invitations (group_id, code, created_by) VALUES ($1,$2,$3)`, [g[0].id, newInviteCode(), userId]);
     await audit(t, g[0].id, userId, "group_created", { name: n });
     return { id: g[0].id, slug };
@@ -86,7 +90,7 @@ export async function requireMember(db: Db, userId: string, groupId: string) {
 
 export async function myGroups(db: Db, userId: string) {
   return db.query<{ slug: string; name: string; role: string; status: string }>(
-    `SELECT g.slug, g.name, m.role, m.status FROM memberships m JOIN groups g ON g.id = m.group_id WHERE m.user_id = $1 AND m.status IN ('active','pending') ORDER BY m.created_at`,
+    `SELECT g.slug, g.name, m.role, m.status FROM memberships m JOIN groups g ON g.id = m.group_id WHERE m.user_id = $1 AND m.status IN ('active','pending','left') ORDER BY m.created_at`,
     [userId],
   );
 }
@@ -101,7 +105,7 @@ export async function requestJoin(db: Db, userId: string, rawCode: string) {
   if (ex[0]?.status === "active") throw conflict("Ya perteneces a ese grupo.");
   if (ex[0]?.status === "pending") throw conflict("Tu solicitud ya está pendiente de aprobación.");
   await db.tx(async (t) => {
-    if (ex[0]) await t.query(`UPDATE memberships SET status='pending' WHERE group_id=$1 AND user_id=$2`, [gid, userId]);
+    if (ex[0]) await t.query(`UPDATE memberships SET status='pending', left_at=NULL WHERE group_id=$1 AND user_id=$2`, [gid, userId]);
     else await t.query(`INSERT INTO memberships (group_id, user_id, status) VALUES ($1,$2,'pending')`, [gid, userId]);
     const owner = await t.query<{ user_id: string }>(`SELECT user_id FROM memberships WHERE group_id=$1 AND role='owner' AND status='active'`, [gid]);
     const u = await t.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id=$1`, [userId]);
@@ -121,11 +125,18 @@ export async function pendingRequests(db: Db, ownerId: string, groupId: string) 
 }
 
 export async function decideJoin(db: Db, ownerId: string, groupId: string, userId: string, approve: boolean) {
-  await requireOwner(db, ownerId, groupId);
   await db.tx(async (t) => {
+    // Serializa aprobaciones concurrentes; contar sin bloquear el grupo permitiría superar el límite.
+    const group = await t.query(`SELECT id FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
+    if (!group[0]) throw notFound("Grupo no encontrado.");
+    await requireOwner(t, ownerId, groupId);
     const m = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='pending' FOR UPDATE`, [groupId, userId]);
     if (!m[0]) throw notFound("No hay una solicitud pendiente de esa persona.");
     if (approve) {
+      const count = await t.query<{ count: number }>(`SELECT count(*)::int AS count FROM memberships WHERE group_id=$1 AND status='active'`, [groupId]);
+      if (Number(count[0]?.count ?? 0) >= MAX_ACTIVE_GROUP_MEMBERS) {
+        throw invalid(`Este grupo alcanzó el límite provisional de ${MAX_ACTIVE_GROUP_MEMBERS} integrantes activos.`);
+      }
       const userColorRow = await t.query<{ avatar_color: string }>(`SELECT avatar_color FROM users WHERE id=$1`, [userId]);
       const currentCol = userColorRow[0]?.avatar_color?.toLowerCase();
       const usedRows = await t.query<{ avatar_color: string }>(
@@ -138,7 +149,8 @@ export async function decideJoin(db: Db, ownerId: string, groupId: string, userI
         await t.query(`UPDATE users SET avatar_color=$2 WHERE id=$1`, [userId, freeCol]);
       }
       const pos = await t.query<{ p: number }>(`SELECT COALESCE(max(position),0)+1 AS p FROM memberships WHERE group_id=$1`, [groupId]);
-      await t.query(`UPDATE memberships SET status='active', joined_at=now(), position=$3 WHERE group_id=$1 AND user_id=$2`, [groupId, userId, pos[0].p]);
+      await t.query(`UPDATE memberships SET status='active', joined_at=now(), left_at=NULL, position=$3 WHERE group_id=$1 AND user_id=$2`, [groupId, userId, pos[0].p]);
+      await t.query(`INSERT INTO membership_periods(group_id,user_id,joined_at) VALUES ($1,$2,now())`, [groupId,userId]);
       await notify(t, groupId, [userId], "join_approved", "Te aceptaron en el grupo.");
       const rest = await t.query<{ user_id: string }>(`SELECT user_id FROM memberships WHERE group_id=$1 AND status='active' AND user_id <> $2`, [groupId, userId]);
       const nm = await t.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id=$1`, [userId]);
@@ -190,11 +202,14 @@ export async function moveMember(db: Db, ownerId: string, groupId: string, userI
 }
 
 export async function leaveGroup(db: Db, userId: string, groupId: string) {
-  const m = await db.query<{ role: string }>(`SELECT role FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [groupId, userId]);
-  if (!m[0]) throw notFound();
-  if (m[0].role === "owner") throw invalid("El propietario debe transferir el rol antes de salir del grupo.");
   await db.tx(async (t) => {
-    await t.query(`UPDATE memberships SET status='left' WHERE group_id=$1 AND user_id=$2`, [groupId, userId]);
+    // Bloquear la fila del grupo serializa salida, aprobación y reingreso.
+    await t.query(`SELECT id FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
+    const m = await t.query<{ role: string }>(`SELECT role FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active' FOR UPDATE`, [groupId,userId]);
+    if (!m[0]) throw notFound();
+    if (m[0].role === "owner") throw invalid("El propietario debe transferir el rol antes de salir del grupo.");
+    await t.query(`UPDATE membership_periods SET left_at=now() WHERE group_id=$1 AND user_id=$2 AND left_at IS NULL`, [groupId,userId]);
+    await t.query(`UPDATE memberships SET status='left', left_at=now() WHERE group_id=$1 AND user_id=$2`, [groupId, userId]);
     const awaiting = await t.query<{ id: string }>(
       `SELECT id FROM cycles WHERE group_id=$1 AND status='awaiting_album' AND picker_id=$2 FOR UPDATE`,
       [groupId, userId],
@@ -247,6 +262,28 @@ export async function setCyclePicker(db: Db, ownerId: string, groupId: string, c
   });
 }
 
+/** Corrige la atribución histórica del álbum sin reescribir reseñas ni la instantánea del Wrapped. */
+export async function correctHistoricalPicker(db: Db, ownerId: string, groupId: string, cycleId: string, newPickerId: string, reason: string) {
+  const why = reason.trim();
+  if (why.length < 5 || why.length > 500) throw invalid("Explica el motivo de la corrección (5 a 500 caracteres).");
+  return db.tx(async (t) => {
+    await requireOwner(t, ownerId, groupId);
+    const rows = await t.query<{ picker_id: string; status: string }>(
+      `SELECT picker_id,status FROM cycles WHERE id=$1 AND group_id=$2 FOR UPDATE`, [cycleId, groupId]);
+    if (!rows[0] || rows[0].status !== "revealed") throw invalid("Solo se corrige aquí un álbum ya revelado.");
+    const valid = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2`, [groupId, newPickerId]);
+    if (!valid[0]) throw invalid("El recomendador debe haber pertenecido a este grupo.");
+    if (rows[0].picker_id === newPickerId) return false;
+    await t.query(`UPDATE cycles SET picker_id=$2 WHERE id=$1 AND group_id=$3`, [cycleId, newPickerId, groupId]);
+    await t.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND (key LIKE $2 OR key LIKE $3)`,
+      [groupId, `%${cycleId}%`, `trajectory:%`]);
+    await audit(t, groupId, ownerId, "historical_picker_corrected", {
+      cycle: cycleId, from: rows[0].picker_id, to: newPickerId, reason: why,
+    });
+    return true;
+  });
+}
+
 /**
  * Borra todo el historial musical del grupo (ciclos, álbumes, reseñas, notas, borradores de importación y chats),
  * pero preserva el grupo, sus miembros y su código de invitación intactos para poder subir el zip de nuevo en limpio.
@@ -273,4 +310,15 @@ export async function deleteGroup(db: Db, ownerId: string, groupId: string) {
     await t.query(`DELETE FROM review_revisions WHERE cycle_id IN (SELECT id FROM cycles WHERE group_id=$1)`, [groupId]);
     await t.query(`DELETE FROM groups WHERE id=$1`, [groupId]);
   });
+}
+
+/** La revelacion, no la fecha de recomendacion, determina visibilidad historica. */
+export async function canReadRevealedCycle(db: Db, groupId: string, userId: string, cycleId: string): Promise<boolean> {
+  const rows = await db.query(`SELECT 1 FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id
+    WHERE c.id=$1 AND c.group_id=$2 AND c.status='revealed'
+      AND EXISTS (SELECT 1 FROM membership_periods mp
+        WHERE mp.group_id=c.group_id AND mp.user_id=$3
+          AND e.revealed_at>=mp.joined_at
+          AND (mp.left_at IS NULL OR e.revealed_at<mp.left_at))`, [cycleId,groupId,userId]);
+  return !!rows[0];
 }

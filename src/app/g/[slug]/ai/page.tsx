@@ -14,8 +14,10 @@ import PendingButton from "@/components/PendingButton";
 import { oidoAskAction, oidoRecsAction } from "@/app/actions";
 import Trivia from "@/components/Trivia";
 import WhoWrote from "@/components/WhoWrote";
-import { duel, monthAwards, revealedRows, whoWrote, guessQs, hiloAlbums } from "@/lib/domain/games";
+import { duel, monthAwards, revealedRows, whoWrote, guessQs, hiloAlbums, pairAffinities } from "@/lib/domain/games";
 import GamesHub from "@/components/GamesHub";
+import { clubYear } from "@/lib/domain/clubYear";
+import AnnualWrapped from "@/components/AnnualWrapped";
 import { listMembers } from "@/lib/domain/groups";
 
 export const metadata = { title: "Oído" };
@@ -42,6 +44,8 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const tabs: [string, string][] = [["play", "Juegos"], ["sum", "Resumen"], ["chat", "Pregunta"], ["rec", "Ideas"]];
   const rows = tab === "play" ? await revealedRows(db, user.id, ctx.groupId) : [];
   const awards = tab === "play" ? monthAwards(rows) : null;
+  const affinities = tab === "play" ? pairAffinities(rows) : [];
+  const annual = tab === "play" ? clubYear(rows, Number(q.year) >= 2000 && Number(q.year) <= 2100 ? Number(q.year) : new Date().getFullYear()) : null;
   const members = tab === "play" ? await listMembers(db, ctx.groupId) : [];
   const da = members.find((m) => m.user_id === q.a)?.user_id ?? members[0]?.user_id;
   const dbb = members.find((m) => m.user_id === q.b && m.user_id !== da)?.user_id ?? members.find((m) => m.user_id !== da)?.user_id;
@@ -83,6 +87,40 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                 {trivia ? <Trivia qs={trivia} album={triviaAlbum.title} /> : on ? <Waiting text="Oído está armando seis preguntas con datos reales del disco." /> : null}
               </div>
             ) : <p>Cuando haya un disco esta semana, aquí aparece su trivia.</p>} />
+
+            {annual && <section className="stack" aria-labelledby="g-year">
+              <h2 id="g-year" className="section-h">El año del club · {annual.year}</h2>
+              <AnnualWrapped data={annual} />
+              <p className="small muted">Solo ciclos revelados y reseñas originales. No se utilizan notas secretas ni reevaluaciones.</p>
+              <div className="panel flat stack-s">
+                <strong>{annual.albums} discos · {annual.reviews} reseñas · {annual.members} voces</strong>
+                {annual.top.length === 0 ? <p className="muted">Aún no hay discos revelados este año.</p> : <>
+                  <h3>Los mejor valorados</h3>
+                  {annual.top.map((a,i) => <div className="row" key={a.cycleId} style={{justifyContent:"space-between",gap:12}}><span>{i+1}. {a.title} — {a.artist}</span><strong>{a.mean.toFixed(1)} <small>({a.votes})</small></strong></div>)}
+                  <h3>Los que más dividieron</h3>
+                  {annual.divisive.map(a => <div className="row" key={a.cycleId} style={{justifyContent:"space-between",gap:12}}><span>{a.title}</span><span className="small">{a.spread.toFixed(1)} puntos de diferencia</span></div>)}
+                </>}
+              </div>
+            </section>}
+            <section className="stack" aria-labelledby="g-aff">
+              <h2 id="g-aff" className="section-h">Afinidades del club</h2>
+              <p className="small muted">Comparación de notas originales en al menos dos discos revelados. La afinidad no mide amistad ni gustos fuera del club.</p>
+              {affinities.length === 0 ? <p className="muted">Se necesitan dos discos puntuados por las mismas dos personas.</p> : (
+                <div className="stack-s">
+                  {affinities.slice(0, 12).map((p) => (
+                    <div className="panel flat stack-s" key={`${p.aId}:${p.bId}`}>
+                      <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
+                        <strong>{p.a} + {p.b}</strong><strong>{p.agreement}%</strong>
+                      </div>
+                      <div role="meter" aria-label={`Afinidad de ${p.a} y ${p.b}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.agreement} style={{ height: 7, borderRadius: 9, background: "var(--line, #45404a)", overflow: "hidden" }}>
+                        <div style={{ width: `${p.agreement}%`, height: "100%", background: "currentColor", borderRadius: 9 }} />
+                      </div>
+                      <span className="small muted">{p.shared} discos compartidos · diferencia media de {p.meanGap.toFixed(1)} puntos</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             <section className="stack" aria-labelledby="g-aw">
               <h2 id="g-aw" className="section-h">Premios de {awards ? monthLabel(awards.month) : "este mes"}</h2>

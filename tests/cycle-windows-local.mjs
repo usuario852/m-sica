@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { cycleWindows, windowLines } from '../src/lib/import/cycleWindows.ts';
+const m=(id,text,who='A')=>({id,date:'2026-10-10',at:'2026-10-10T12:00',who,text});
+const msgs=[m(0,'previo'),m(1,'https://music.youtube.com/playlist?list=PL0123456789'),m(2,'Me gustó muchísimo '.repeat(120)),m(3,'nota 8.5','B'),m(4,'https://music.youtube.com/playlist?list=PLabcdefghij'),m(5,'9/10','B')];
+const links=[{id:1},{id:4}];
+const windows=cycleWindows(msgs,links,3000);
+assert.equal(windows.flatMap(w=>w.messages).length,msgs.length);
+assert.deepEqual(windows.flatMap(w=>w.messages.map(m=>m.id)),msgs.map(m=>m.id));
+assert.equal(windows.find(w=>w.messages.some(m=>m.id===3)).anchorId,1);
+assert.equal(windows.find(w=>w.messages.some(m=>m.id===5)).anchorId,4);
+assert.ok(windowLines(windows.find(w=>w.messages.some(m=>m.id===2))).includes('Me gustó muchísimo '.repeat(120)));
+const huge=cycleWindows([m(0,'x'.repeat(3010))],[],3000);
+assert.equal(huge[0].oversize,true);
+assert.throws(()=>cycleWindows(msgs,links,50));
+console.log('cycle windows: 7 assertions passed');

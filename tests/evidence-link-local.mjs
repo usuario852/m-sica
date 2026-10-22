@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { resolveEvidenceLink } from '../src/lib/import/evidenceLink.ts';
+const msg = {id:42,who:'Ana',at:'2026-10-20 20:00',text:'le pongo 8.5',possibleRating:8.5,reason:'unlinked_rating',detail:null};
+const draft = {unresolvedEvidence:[msg],cycles:[{key:'c1',status:'pending',reviews:[{who:'Ana',rating:null,text:'texto original'},{who:'Beto',rating:null}]}]};
+assert.equal(resolveEvidenceLink(draft,42,'c1',0).rating,8.5);
+assert.throws(()=>resolveEvidenceLink(draft,42,'c1',1));
+assert.throws(()=>resolveEvidenceLink(draft,43,'c1',0));
+assert.throws(()=>resolveEvidenceLink(draft,42,'missing',0));
+assert.throws(()=>resolveEvidenceLink(draft,42,'c1',-1));
+assert.equal(draft.cycles[0].reviews[0].text,'texto original');
+console.log('Evidence linking: 6/6');

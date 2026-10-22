@@ -15,8 +15,9 @@ export default function TopPicker({ tracks, initial }: { tracks: string[]; initi
     }
   }
   const [topIndices, setTopIndices] = useState<number[]>(initialIndices);
-  const toggle = (idx: number) => setTopIndices((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : cur.length >= size ? cur : [...cur, idx]));
-  const move = (i: number, d: -1 | 1) => setTopIndices((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const c = [...cur]; [c[i], c[j]] = [c[j], c[i]]; return c; });
+  const notify = () => document.dispatchEvent(new Event("musica:review-change"));
+  const toggle = (idx: number) => { setTopIndices((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : cur.length >= size ? cur : [...cur, idx])); setTimeout(notify, 0); };
+  const move = (i: number, d: -1 | 1) => { setTopIndices((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const c = [...cur]; [c[i], c[j]] = [c[j], c[i]]; return c; }); setTimeout(notify, 0); };
   return (
     <fieldset className="toppick">
       <legend style={{ fontSize: "1.1rem", fontWeight: 700 }}>Tu top</legend>

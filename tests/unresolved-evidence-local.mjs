@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { unresolvedEvidence } from '../src/lib/import/unresolvedEvidence.ts';
+const make = (id, text, who='Ana') => ({ id, text, who, at:`2026-10-01T18:${String(id).padStart(2,'0')}`, date:'2026-10-01' });
+const selected = [make(1,'Le pongo 8.5'),make(2,'Una charla cualquiera'),make(3,'Mi nota es 7'),make(4,'Le doy 9')];
+const linked = new Set([3]);
+const flags = new Map([[2,'El mensaje menciona una duda sin una nota verificable.']]);
+const result = unresolvedEvidence(selected, linked, flags);
+assert.deepEqual(result.items.map(x=>x.id), [1,2,4]);
+assert.equal(result.items[0].possibleRating, 8.5);
+assert.equal(result.items[1].reason, 'second_pass_flag');
+assert.equal(result.items[1].possibleRating, null);
+assert.equal(result.items[2].possibleRating, 9);
+assert.equal(result.remaining, 0);
+const limited = unresolvedEvidence(selected, linked, flags, 1);
+assert.equal(limited.items.length, 1);
+assert.equal(limited.remaining, 2);
+assert.equal(unresolvedEvidence([make(5,'Nada relevante')],new Set(),new Map()).items.length,0);
+console.log('Unresolved evidence: 7/7 assertions passed');

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { visibleAtReveal } from '../src/lib/domain/membershipVisibility.ts';
+const d=s=>new Date(s+'T00:00:00Z');
+const periods=[{joinedAt:d('2026-01-01'),leftAt:d('2026-04-01')},{joinedAt:d('2026-07-01'),leftAt:null}];
+assert.equal(visibleAtReveal(periods,d('2026-02-01')),true);
+assert.equal(visibleAtReveal(periods,d('2026-04-01')),false);
+assert.equal(visibleAtReveal(periods,d('2026-05-01')),false);
+assert.equal(visibleAtReveal(periods,d('2026-07-01')),true);
+assert.equal(visibleAtReveal(periods,d('2026-10-01')),true);
+assert.equal(visibleAtReveal([],d('2026-01-01')),false);
+console.log('PASS membership intervals 6 assertions');

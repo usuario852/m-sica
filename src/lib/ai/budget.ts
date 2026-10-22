@@ -20,8 +20,8 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 10),
     safety: 0.95,
     dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 0.25),
-    priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 0.2),
-    priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 1.2),
+    priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 2.50),
+    priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 10.00),
     model: generalModel,
     chatModel,
   };
@@ -42,10 +42,10 @@ const limaDay = (d: Date) => new Date(d.getTime() - 5 * 3600_000).toISOString().
 export async function reserve(
   db: Db,
   cfg: AiConfig,
-  input: { userId: string; groupId: string; fn: string; estInputTokens: number; estMaxOutputTokens: number },
+  input: { userId: string; groupId: string; fn: string; estInputTokens: number; estMaxOutputTokens: number; fixedCostUsd?: number },
   now = new Date(),
 ) {
-  const est = costUsd(cfg, input.estInputTokens, input.estMaxOutputTokens);
+  const est = costUsd(cfg, input.estInputTokens, input.estMaxOutputTokens) + Math.max(0, input.fixedCostUsd ?? 0);
   const day = limaDay(now);
   const month = day.slice(0, 7);
   return db.tx(async (t) => {

@@ -1,6 +1,7 @@
 import "server-only";
 import webpush from "web-push";
 import type { Db } from "./db";
+import { isValidPushEndpoint } from "./pushEndpoint";
 
 /**
  * Avisos al teléfono (Web Push). Las llaves VAPID se generan una sola vez y se guardan en la base (no son de
@@ -21,7 +22,7 @@ export async function publicKey(db: Db) { return (await vapid(db)).publicKey; }
 export async function saveSub(db: Db, userId: string, sub: any) {
   const endpoint = String(sub?.endpoint ?? "");
   const p256dh = String(sub?.keys?.p256dh ?? ""), auth = String(sub?.keys?.auth ?? "");
-  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) throw new Error("bad sub");
+  if (!isValidPushEndpoint(endpoint) || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) throw new Error("bad sub");
   await db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET user_id=$2, p256dh=$3, auth=$4`, [endpoint, userId, p256dh, auth]);
 }
 
@@ -38,11 +39,17 @@ export async function sendTo(db: Db, userId: string, msg: { title: string; body:
   webpush.setVapidDetails(subject, k.publicKey, k.privateKey);
   let ok = 0;
   for (const s of subs) {
+    // Defence in depth: old rows created before endpoint validation must not
+    // become a server-side request target when a notification is sent.
+    if (!isValidPushEndpoint(String(s.endpoint ?? ""))) {
+      await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [s.endpoint, userId]);
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 6 * 3600, urgency: "normal" });
       ok++;
     } catch (e: any) {
-      if (e?.statusCode === 404 || e?.statusCode === 410) await db.query(`DELETE FROM push_subs WHERE endpoint=$1`, [s.endpoint]);
+      if (e?.statusCode === 404 || e?.statusCode === 410) await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [s.endpoint, userId]);
     }
   }
   return ok;
@@ -78,10 +85,10 @@ export async function remindMissing(db: Db, now = new Date()): Promise<{ sent: n
     let body = "";
     if (hours <= 4.5) {
       kind = "missing_4h";
-      body = `¡Quedan pocas horas! Se revela ${fmtWhen(new Date(r.target_at), now)}. Deja tu nota para no quedarte fuera.`;
-    } else if (hours <= 26) {
+      body = `¡Quedan pocas horas! La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)} (la inicia el líder). Deja tu reseña.`;
+    } else if (hours <= 24.5) {
       kind = "missing_24h";
-      body = `Mañana se revela el disco (${fmtWhen(new Date(r.target_at), now)}). Tómate un rato para escucharlo y dejar tu reseña.`;
+      body = `La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)}. Tómate un rato para escuchar el disco y dejar tu reseña.`;
     }
     if (!kind) continue;
 

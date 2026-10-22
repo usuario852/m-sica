@@ -1,5 +1,6 @@
 import type { Db } from "../db";
 import { requireMember } from "./groups";
+import { csvCell } from "../csv";
 
 export interface ArchiveItem {
   cycleId: string;
@@ -33,12 +34,14 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
   const rows = await db.query<any>(
     `SELECT c.id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
             u.display_name AS picker_name, u.id AS picker_id, u.avatar_color AS picker_color,
-            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
-            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes,
-            (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS dispersion
+            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS mean,
+            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS votes,
+            (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS dispersion
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
-      WHERE c.group_id=$1 AND c.status='revealed'`,
-    [groupId],
+      WHERE c.group_id=$1 AND c.status='revealed'
+        AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
+          AND c.revealed_at >= mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at < mp.left_at))`,
+    [groupId,userId],
   );
   let items: ArchiveItem[] = rows.map((r: any) => ({
     cycleId: r.id,
@@ -94,14 +97,18 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
   const base = await db.query<any>(
     `SELECT r.user_id, u.display_name, u.avatar_color, r.rating, c.id AS cycle_id, c.picker_id
        FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND c.status='revealed' AND r.submitted_at IS NOT NULL`,
-    [groupId],
+      WHERE c.group_id=$1 AND c.status='revealed' AND r.submitted_at IS NOT NULL AND r.late=false
+        AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
+          AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at))`,
+    [groupId,userId],
   );
   const members = await db.query<any>(
     `SELECT u.id, u.display_name, u.avatar_color FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 AND m.status='active' ORDER BY m.position`,
     [groupId],
   );
-  const picks = await db.query<any>(`SELECT picker_id, count(*)::int AS n FROM cycles WHERE group_id=$1 AND status='revealed' GROUP BY picker_id`, [groupId]);
+  const picks = await db.query<any>(`SELECT picker_id, count(*)::int AS n FROM cycles c WHERE group_id=$1 AND status='revealed'
+  AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
+    AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at)) GROUP BY picker_id`, [groupId,userId]);
   const byUser = new Map<string, { cycle: string; rating: number }[]>();
   for (const r of base) {
     if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
@@ -129,7 +136,9 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
         compat.push({ a: members[i].display_name, b: members[j].display_name, score: Math.round(100 * (1 - d / 9)), shared: diffs.length });
       }
     }
-  const arch = await db.query<any>(`SELECT a.genres, (SELECT avg(rating) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL)::float8 AS mean FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed'`, [groupId]);
+  const arch = await db.query<any>(`SELECT a.genres, (SELECT avg(rating) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false)::float8 AS mean FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed'
+  AND EXISTS (SELECT 1 FROM membership_periods mp WHERE mp.group_id=c.group_id AND mp.user_id=$2
+    AND c.revealed_at>=mp.joined_at AND (mp.left_at IS NULL OR c.revealed_at<mp.left_at))`, [groupId,userId]);
   const gm = new Map<string, number>();
   for (const a of arch) for (const g of a.genres ?? []) gm.set(g, (gm.get(g) ?? 0) + 1);
   const means = arch.map((a: any) => a.mean).filter((x: any) => x != null);
@@ -165,24 +174,18 @@ export async function exportGroupCsv(db: Db, groupId: string): Promise<string> {
   const rows = await db.query<any>(
     `SELECT c.ordinal, a.title, a.artist, left(a.release_date, 4) AS year,
             p.display_name AS picker, c.revealed_at,
-            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS mean,
-            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL) AS votes,
-            u.display_name AS reviewer, r.rating, r.fav_track, r.body
+            (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS mean,
+            (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS votes,
+            u.display_name AS reviewer, r.rating, r.fav_track, r.body, r.late
        FROM cycles c
        JOIN albums a ON a.id = c.album_id
        JOIN users p ON p.id = c.picker_id
        LEFT JOIN reviews r ON r.cycle_id = c.id AND r.submitted_at IS NOT NULL
        LEFT JOIN users u ON u.id = r.user_id
       WHERE c.group_id = $1 AND c.status = 'revealed'
-      ORDER BY c.ordinal DESC, r.rating DESC NULLS LAST`,
+      ORDER BY c.ordinal DESC, r.late ASC NULLS LAST, r.rating DESC NULLS LAST`,
     [groupId],
   );
-
-  const escapeCsv = (val: any) => {
-    if (val == null) return "";
-    const s = String(val).replace(/"/g, '""');
-    return `"${s}"`;
-  };
 
   const headers = [
     "Ciclo",
@@ -194,6 +197,7 @@ export async function exportGroupCsv(db: Db, groupId: string): Promise<string> {
     "Promedio Álbum",
     "Votos Totales",
     "Miembro",
+    "Tipo de reseña",
     "Nota",
     "Tema Favorito",
     "Reseña",
@@ -204,17 +208,18 @@ export async function exportGroupCsv(db: Db, groupId: string): Promise<string> {
     const revealedDate = r.revealed_at ? new Date(r.revealed_at).toISOString().slice(0, 10) : "";
     lines.push([
       r.ordinal,
-      escapeCsv(r.title),
-      escapeCsv(r.artist),
-      escapeCsv(r.year),
-      escapeCsv(r.picker),
+      csvCell(r.title),
+      csvCell(r.artist),
+      csvCell(r.year),
+      csvCell(r.picker),
       revealedDate,
       r.mean != null ? Number(r.mean).toFixed(1) : "",
       r.votes ?? 0,
-      escapeCsv(r.reviewer ?? ""),
+      csvCell(r.reviewer ?? ""),
+      r.late == null ? csvCell("") : csvCell(r.late ? "Tardía (fuera del promedio original)" : "Original"),
       r.rating != null ? Number(r.rating).toFixed(1) : "",
-      escapeCsv(r.fav_track ?? ""),
-      escapeCsv(r.body ?? ""),
+      csvCell(r.fav_track ?? ""),
+      csvCell(r.body ?? ""),
     ].join(","));
   }
 

@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const read = p => fs.readFileSync(new URL(`../${p}`, import.meta.url),'utf8');
+const reviews = read('src/lib/domain/reviews.ts');
+const db = read('src/lib/db.ts');
+assert.match(reviews,/Number\.isInteger\(n \* 2\)/,'Half-point ratings');
+assert.match(reviews,/if \(autosave && wasSubmitted\)/,'Late autosave cannot overwrite submission');
+assert.match(reviews,/status === "revealed"/,'Revealed reviews locked');
+assert.match(db,/DATABASE_URL es obligatoria en producción/,'Production requires database');
+console.log('4 static invariants passed');

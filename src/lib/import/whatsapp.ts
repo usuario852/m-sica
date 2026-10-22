@@ -1,107 +1,120 @@
 /**
- * Lector del chat exportado de WhatsApp (iPhone y Android). Devuelve mensajes con fecha, autor y texto,
- * y un filtro que deja solo lo musical (recomendaciones, reseñas, notas, tops). Lo demás nunca sale de aquí.
+ * Lector local del historial de WhatsApp. Nunca interpreta un texto largo como musical
+ * por el mero hecho de ser largo. El propietario puede revisar qué mensajes se envían.
  */
 export interface WaMsg { id: number; at: string; date: string; who: string; text: string }
+export type DateOrder = "DMY" | "MDY";
 
-const IOS = /^‎?\[(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\]\s([^:]+):\s?([\s\S]*)$/i;
-const ANDROID = /^‎?(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\s*-\s([^:]+):\s?([\s\S]*)$/i;
+const IOS = /^\u200e?\[(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\]\s([^:]+):\s?([\s\S]*)$/i;
+const ANDROID = /^\u200e?(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\s*-\s([^:]+):\s?([\s\S]*)$/i;
 
-export function parseChat(raw: string): WaMsg[] {
-  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+function isoParts(p1: string, p2: string, p3: string, order: DateOrder): string | null {
+  const y = p1.length === 4 ? Number(p1) : p3.length === 2 ? 2000 + Number(p3) : Number(p3);
+  const d = p1.length === 4 ? Number(p3) : order === "DMY" ? Number(p1) : Number(p2);
+  const m = p1.length === 4 ? Number(p2) : order === "DMY" ? Number(p2) : Number(p1);
+  const valid = new Date(Date.UTC(y, m - 1, d));
+  if (y < 2000 || y > 2100 || valid.getUTCFullYear() !== y || valid.getUTCMonth() + 1 !== m || valid.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** Fechas ambiguas se interpretan DMY por defecto; el usuario puede escoger MDY en la vista previa. */
+export function parseChat(raw: string, order: DateOrder = "DMY"): WaMsg[] {
   const out: WaMsg[] = [];
-  for (const line of lines) {
-    const clean = line.replace(/[  ]/g, " ");
+  for (const line of raw.replace(/\r\n?/g, "\n").split("\n")) {
+    const clean = line.replace(/[\u202f\u00a0]/g, " ");
     const m = IOS.exec(clean) ?? ANDROID.exec(clean);
     if (m) {
       const [, p1, p2, p3, hRaw, mi, , ap, who, text] = m;
+      let date = isoParts(p1, p2, p3, order);
+      // Fechas no ambiguas pueden corregir automáticamente el orden elegido.
+      if (!date) date = isoParts(p1, p2, p3, order === "DMY" ? "MDY" : "DMY");
       let h = Number(hRaw);
       if (ap) { const pm = ap.toLowerCase() === "p"; if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
-      let y: number, mo: number, d: number;
-      if (p1.length === 4) {
-        y = Number(p1); mo = Number(p2); d = Number(p3);
-      } else {
-        y = p3.length === 2 ? 2000 + Number(p3) : Number(p3);
-        const n1 = Number(p1), n2 = Number(p2);
-        if (n1 > 12 && n2 <= 12) { d = n1; mo = n2; }
-        else if (n2 > 12 && n1 <= 12) { mo = n1; d = n2; }
-        else { d = n1; mo = n2; }
-      }
-      const date = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      out.push({ id: out.length, at: `${date}T${String(h).padStart(2, "0")}:${mi}`, date, who: who.trim(), text: text.replace(/‎/g, "").trim() });
+      if (!date || h > 23 || Number(mi) > 59) continue;
+      out.push({ id: out.length, at: `${date}T${String(h).padStart(2, "0")}:${mi}`, date, who: who.trim(), text: text.replace(/\u200e/g, "").trim() });
     } else if (out.length) {
-      out[out.length - 1].text += "\n" + line.replace(/‎/g, "");
+      out[out.length - 1].text += "\n" + line.replace(/\u200e/g, "");
     }
   }
   return out;
 }
 
-const SYSTEM = /(cifrados de extremo a extremo|creó el grupo|te añadió|se unió|salió del grupo|cambió|eliminó este mensaje|Se editó este mensaje)/i;
-const NON_MUSIC = /(partido|f[uú]tbol|gol|pol[ií]tica|eleccion|almuerzo|cena|chela|cerveza|tráfico|clima)/i;
-const MUSIC = /(álbum|album|disco|reseñ|resen|top|nota|calific|puntaje|puntuac|puntos?|voto|\/\s*10|de\s*10|canci[oó]n|tema|track|recomiend|recomend|music\.youtube|youtube\.com|spotify|apple\.music|bandcamp|deezer|OLAK5uy)/i;
-const RATING_FORM = /(?:(?<!\b(?:el|del|al|desde|hasta)\s+)(\d{1,2}(?:[.,]\d)?)\s*(?:\/|de)\s*10(?!\s*[\/\d])|(?:nota|calificaci[oó]n|puntaje|puntos?|le doy|le pongo|un)\s*:?\s*(?:un\s*)?(\d{1,2}(?:[.,]\d)?)\b|^\s*(\d{1,2}(?:[.,]\d)?)\s*$)/i;
-const MUSIC_LINKS = /OLAK5uy|music\.youtube\.com|open\.spotify\.com\/(album|track|playlist)|music\.apple\.com|bandcamp\.com|deezer\.com/i;
+const SYSTEM = /(cifrados de extremo a extremo|creó el grupo|te añadió|se unió|salió del grupo|eliminó este mensaje|se editó este mensaje)/i;
+const NON_MUSIC = /\b(partido|f[uú]tbol|gol|pol[ií]tica|elecci[oó]n|almuerzo|cena|cerveza|tr[aá]fico|clima|contrase[nñ]a|direcci[oó]n)\b/i;
+const ATTACHMENT = /^\s*(?:<adjunto:|<attached:|\u200e?<adjunto|\u200e?<attached|STICKER|imagen omitida|video omitido)/i;
+const MUSIC_LINKS = /(?:music\.youtube\.com|youtube\.com\/playlist|open\.spotify\.com\/(?:album|track|playlist)|spotify\.link\/|music\.apple\.com|bandcamp\.com\/album|deezer\.com\/album|tidal\.com\/album)/i;
+const MUSIC_TERMS = /\b(?:[aá]lbum|disco|rese[nñ]a|rese[ñn]as|top\s*\d*|nota|calificaci[oó]n|puntaje|puntuaci[oó]n|canci[oó]n|canciones|tracklist|temazos?|producci[oó]n musical|recomiendo|recomendaci[oó]n|escuch[eé]|letras? de la canci[oó]n)\b/i;
+// Sin un indicador textual específico, «8» o «8.5» solo cuentan como nota si son un mensaje aislado.
+const SCORE_EXPLICIT = /(?:\b(?:un\s+)?\d{1,2}(?:[.,]5)?\s+(?:para\s+m[ií](?=\s|$|[.,;!?])|puntos\b)|\b(?:nota|calificaci[oó]n|puntaje|puntuaci[oó]n|le doy|le pongo|le dar[ií]a|le pondr[ií]a|mi nota es|para m[ií] es)\s*:?[\s]*(?:un\s*)?\d{1,2}(?:[.,]5)?\b|\b\d{1,2}(?:[.,]\d)?\s*(?:\/|de)\s*10\b|^\s*(?:un\s*)?\d{1,2}\s+y\s+medio\s*[.!]?\s*$|^\s*\d{1,2}(?:[.,]5)?\s*$)/im;
 
-function isDirectMusicHit(m: WaMsg): boolean {
-  if (SYSTEM.test(m.text) && m.text.length < 120) return false;
-  if (/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(m.text)) return false;
-  if (NON_MUSIC.test(m.text) && !MUSIC_LINKS.test(m.text) && !RATING_FORM.test(m.text)) return false;
-  if (MUSIC_LINKS.test(m.text)) return true;
-  if (RATING_FORM.test(m.text)) return true;
-  if (m.text.length >= 110) return true;
-  if (MUSIC.test(m.text) && m.text.length >= 18) return true;
-  if (/^\s*(\d+[.)-]|-|•)\s*\S/m.test(m.text) && m.text.split("\n").length >= 3) return true;
-  return false;
+export function isDirectMusicHit(m: WaMsg): boolean {
+  const text = m.text.trim();
+  if (ATTACHMENT.test(text) || SYSTEM.test(text)) return false;
+  if (MUSIC_LINKS.test(text)) return true;
+  if (NON_MUSIC.test(text) && !SCORE_EXPLICIT.test(text)) return false;
+  if (SCORE_EXPLICIT.test(text)) return true;
+  return MUSIC_TERMS.test(text) && text.length >= 14;
 }
 
-/**
- * Solo lo musical: enlaces de discos, mensajes con nota o top, reseñas detalladas,
- * y los mensajes contiguos del mismo autor que forman parte de su reseña dividida en varios renglones.
- */
+function minutesApart(a: WaMsg, b: WaMsg): number {
+  if (a.date !== b.date) return Infinity;
+  const stamp = (s: string) => Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16));
+  return Math.abs(stamp(a.at) - stamp(b.at));
+}
+
+/** Conserva mensajes musicales y fragmentos adyacentes del mismo autor, no todos los textos largos. */
 export function musicOnly(msgs: WaMsg[]): WaMsg[] {
-  const directHits = new Set<number>();
-  for (let i = 0; i < msgs.length; i++) {
-    if (isDirectMusicHit(msgs[i])) directHits.add(i);
-  }
-
-  // Ventana amplia de contexto: si el autor mandó un mensaje musical, incluir sus mensajes
-  // inmediatamente anteriores o posteriores (hasta 3 mensajes de distancia) que completan su reseña
-  const keep = new Set<number>(directHits);
-  for (const idx of directHits) {
-    const author = msgs[idx].who;
-    for (let offset = -2; offset <= 2; offset++) {
-      const neighborIdx = idx + offset;
-      if (neighborIdx >= 0 && neighborIdx < msgs.length && !keep.has(neighborIdx)) {
-        const neighbor = msgs[neighborIdx];
-        if (
-          neighbor.who === author &&
-          !SYSTEM.test(neighbor.text) &&
-          !NON_MUSIC.test(neighbor.text) &&
-          !/^<adjunto:|^‎?<adjunto|\.webp>|STICKER/i.test(neighbor.text)
-        ) {
-          keep.add(neighborIdx);
-        }
-      }
+  const keep = new Set<number>();
+  msgs.forEach((m, i) => { if (isDirectMusicHit(m)) keep.add(i); });
+  for (const idx of [...keep]) {
+    for (let offset = -3; offset <= 3; offset++) {
+      const j = idx + offset;
+      if (j < 0 || j >= msgs.length || keep.has(j)) continue;
+      const target = msgs[j], anchor = msgs[idx];
+      if (target.who !== anchor.who || minutesApart(target, anchor) > 12) continue;
+      if (ATTACHMENT.test(target.text) || SYSTEM.test(target.text) || NON_MUSIC.test(target.text)) continue;
+      // Una frase de la reseña dividida en varios mensajes, no un «ok» de otro asunto.
+      if (target.text.trim().length >= 30 && !MUSIC_LINKS.test(anchor.text)) keep.add(j);
     }
   }
-
-  return msgs.filter((_, idx) => keep.has(idx));
+  return msgs.filter((_, i) => keep.has(i));
 }
 
-/** Enlaces de álbum (YouTube Music, Spotify, Apple Music) que aparecen en el chat, con quién y cuándo. */
-export function albumLinks(msgs: WaMsg[]): { id: number; date: string; who: string; url: string; list: string }[] {
-  const out: { id: number; date: string; who: string; url: string; list: string }[] = [];
-  for (const m of msgs) {
-    // YouTube Music Playlists
-    for (const u of m.text.match(/https:\/\/(?:music\.)?youtube\.com\/playlist\?list=(OLAK5uy_[A-Za-z0-9_-]+)[^\s]*/g) ?? []) {
-      const list = /list=(OLAK5uy_[A-Za-z0-9_-]+)/.exec(u)![1];
-      out.push({ id: m.id, date: m.date, who: m.who, url: `https://music.youtube.com/playlist?list=${list}`, list });
-    }
-    // Spotify Albums
-    for (const u of m.text.match(/https:\/\/open\.spotify\.com\/album\/([A-Za-z0-9]+)[^\s]*/g) ?? []) {
-      const id = /album\/([A-Za-z0-9]+)/.exec(u)![1];
-      out.push({ id: m.id, date: m.date, who: m.who, url: `https://open.spotify.com/album/${id}`, list: id });
-    }
+export interface WaAlbumLink { id: number; date: string; who: string; url: string; list: string }
+/** Extrae enlaces originales, aunque el mensaje no incluya el nombre del álbum. */
+export function albumLinks(msgs: WaMsg[]): WaAlbumLink[] {
+  const out: WaAlbumLink[] = [];
+  const matchUrl = /https?:\/\/[^\s<>"'\u201d\u201c]+/gi;
+  for (const m of msgs) for (const candidate of m.text.match(matchUrl) ?? []) {
+    try {
+      const raw = candidate.replace(/[),.;!?]+$/, "");
+      const u = new URL(raw);
+      const host = u.hostname.toLowerCase();
+      let canonical: string | null = null;
+      let identifier = "";
+      if ((host === "music.youtube.com" || host === "www.youtube.com" || host === "youtube.com") && u.pathname === "/playlist") {
+        identifier = u.searchParams.get("list") ?? "";
+        if (/^[A-Za-z0-9_-]{8,100}$/.test(identifier)) canonical = `https://music.youtube.com/playlist?list=${identifier}`;
+      } else if (host === "music.youtube.com" && u.pathname.startsWith("/browse/")) {
+        identifier = u.pathname.split("/")[2] ?? "";
+        if (/^[A-Za-z0-9_-]{8,100}$/.test(identifier)) canonical = `https://music.youtube.com/browse/${identifier}`;
+      } else if (host === "open.spotify.com") {
+        const parts = u.pathname.split("/").filter(Boolean);
+        const idx = parts.findIndex((x) => x === "album");
+        if (idx >= 0 && /^[A-Za-z0-9]{12,32}$/.test(parts[idx + 1] ?? "")) {
+          identifier = parts[idx + 1]; canonical = `https://open.spotify.com/album/${identifier}`;
+        }
+      } else if (host === "music.apple.com") {
+        if (/\/album\//.test(u.pathname)) { identifier = u.pathname.split("/").pop() ?? ""; canonical = `https://${host}${u.pathname}`; }
+      } else if (host === "www.deezer.com" || host === "deezer.com") {
+        const parts = u.pathname.split("/").filter(Boolean);
+        const idx = parts.indexOf("album");
+        if (idx >= 0 && /^\d+$/.test(parts[idx + 1] ?? "")) { identifier = parts[idx + 1]; canonical = `https://www.deezer.com/album/${identifier}`; }
+      } else if (host.endsWith(".bandcamp.com") && u.pathname.startsWith("/album/")) {
+        identifier = u.pathname.split("/")[2] ?? ""; canonical = `${u.origin}/album/${identifier}`;
+      }
+      if (canonical) out.push({ id: m.id, date: m.date, who: m.who, url: canonical, list: identifier });
+    } catch { /* enlace dañado: nunca hacer fallar la importación completa */ }
   }
   return out;
 }

@@ -1,3 +1,5 @@
+> **Aviso de vigencia:** este documento es una fotografía histórica del 2026-10-16 y algunas líneas de su tabla quedaron desactualizadas tras las fases de Oído, importador y Wrapped. Para el estado vigente, pruebas ejecutadas y pendientes de producción, consultar [`QA_RELEASE_STATUS.md`](QA_RELEASE_STATUS.md). No usar esta tabla histórica como criterio de liberación.
+
 # Estado real (2026-10-16) — qué está probado y qué no
 
 Leyenda: ✅ construido y verificado · 🟡 construido, verificación parcial · ⬜ no construido
@@ -33,3 +35,12 @@ Leyenda: ✅ construido y verificado · 🟡 construido, verificación parcial �
 - El siguiente ciclo empieza al revelar; su objetivo es el primer sábado 22:00 con al menos 3 días de margen.
 - Un miembro nuevo cuenta para el 4/4 del ciclo en curso (decisión tuya).
 - Zona horaria fija America/Lima; otras zonas con horario de verano no están soportadas.
+
+
+## Actualización de estabilización HTTP (20/10/2026)
+
+- El endpoint `/api/import` limita el cuerpo recibido en streaming a 9,5 MB y el texto del chat a 3.000.000 caracteres antes de generar el borrador.
+- Rechaza JSON malformado y UTF-8 inválido; valida tipo y longitud de `slug`.
+- Se añadió `tests/readJsonLimited.test.ts` y verificador estático `scripts/check-import-route.mjs`.
+- Se agregó CI en `.github/workflows/ci.yml` para instalación limpia, typegen de Next.js, typecheck, Vitest, chequeos estáticos y build sobre PostgreSQL de CI.
+- La suite completa sigue pendiente porque `npm ci` no pudo descargar dependencias debido a `EAI_AGAIN` del registro npm.

@@ -8,8 +8,8 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
-import { listMembers } from "@/lib/domain/groups";
+import { addReevaluationAction, correctHistoricalPickerAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
+import { listMembers, canReadRevealedCycle } from "@/lib/domain/groups";
 import { getDraft } from "@/lib/domain/importer";
 import { normKey } from "@/lib/domain/cycles";
 import ShareText from "@/components/ShareText";
@@ -20,8 +20,11 @@ import AutoRefresh from "@/components/AutoRefresh";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
+import ReviewReadingPanel from "@/components/ReviewReadingPanel";
+import { getReviewReading } from "@/lib/ai/reviewReading";
 
 export const metadata = { title: "Álbum revelado" };
+export const maxDuration = 120; // Análisis de reseñas bajo demanda; sujeto a los límites del proveedor de hosting.
 // Las reacciones se guardan con los valores históricos de la base, pero se muestran como texto.
 const REACTIONS: [string, string][] = [["❤️", "Coincido"], ["👎", "Ni loco"], ["🔥", "Buenísima"]];
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -33,7 +36,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   if (!/^[0-9a-f-]{36}$/i.test(cycleId)) redirect(`/g/${slug}/archive`);
   const db = await getDb();
   const same = await db.query<any>(`SELECT album_id, picker_id FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
-  if (!same[0]) redirect(`/g/${slug}/archive`);
+  if (!same[0] || !(await canReadRevealedCycle(db,ctx.groupId,user.id,cycleId))) redirect(`/g/${slug}/archive`);
   let payload, full;
   try {
     payload = await getRevealPayload(db, user.id, cycleId);
@@ -44,7 +47,10 @@ export default async function Detail({ params, searchParams }: { params: Promise
   }
   const isOwner = ctx.role === "owner";
   const canEditCover = isOwner || same[0]?.picker_id === user.id;
-  const members = isOwner ? await listMembers(db, ctx.groupId) : [];
+  const members = isOwner ? await db.query<{ user_id: string; display_name: string }>(
+    `SELECT DISTINCT m.user_id, u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY u.display_name`,
+    [ctx.groupId],
+  ) : [];
   const draft = isOwner ? await getDraft(db, ctx.groupId) : null;
   const draftC = draft ? draft.cycles.find((x) => normKey(x.title) === normKey(payload.album.title) && normKey(x.artist) === normKey(payload.album.artist)) : null;
   const existingReviewTexts = new Set(full.reviews.map((r: any) => r.body.trim()));
@@ -58,6 +64,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
     }
   }
   const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
+  const reading = await getReviewReading(db, user.id, cycleId);
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
   const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
@@ -87,6 +94,21 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <Link className="btn ghost big" href={`/g/${slug}/album/${same[0].album_id}`} style={{ flex: "1 1 160px" }}>Temas y enlaces</Link>
         </div>
 
+        {isOwner && (
+          <details className="panel flat" style={{ marginTop: 8 }}>
+            <summary style={{ fontWeight: 700, cursor: "pointer" }}>Corregir quién recomendó este álbum</summary>
+            <form action={correctHistoricalPickerAction.bind(null, slug, cycleId)} className="stack-s" style={{ marginTop: 12 }}>
+              <label htmlFor="historic-picker">Recomendador real</label>
+              <select id="historic-picker" name="pickerId" defaultValue={same[0].picker_id} required>
+                {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
+              </select>
+              <label htmlFor="historic-picker-reason">Motivo de la corrección</label>
+              <input id="historic-picker-reason" name="reason" minLength={5} maxLength={500} required placeholder="El enlace lo compartió esta persona en WhatsApp" />
+              <p className="small muted">Cambia la atribución y las estadísticas asociadas, pero no altera reseñas, notas ni la portada congelada de la revelación. El cambio queda auditado.</p>
+              <button type="submit" className="btn small">Guardar atribución</button>
+            </form>
+          </details>
+        )}
         {canEditCover && (
           <details className="panel flat" open={!payload.album.coverUrl} style={{ marginTop: 8 }}>
             <summary style={{ fontWeight: 700, cursor: "pointer" }}>
@@ -108,6 +130,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
           <h2 id="wa-h" style={{ fontSize: "1.4rem" }}>Para el grupo de WhatsApp</h2>
           {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="small">{waFail}</p> : <div className="oido-wait" aria-live="polite"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Oído está escribiendo el mensaje.</span><AutoRefresh /></div>) : null}
         </section>
+
+        <ReviewReadingPanel slug={slug} cycleId={cycleId} data={reading} enabled={aiEnabled()} />
 
         <section aria-labelledby="rev" className="stack">
           <h2 id="rev" style={{ fontSize: "1.8rem", letterSpacing: "-0.035em" }}>Lo que dijo cada uno</h2>

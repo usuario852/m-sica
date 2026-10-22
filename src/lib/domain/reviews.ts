@@ -70,7 +70,7 @@ export function autoQuote(body: string): string | null {
   return clean.slice(0, 160).trim();
 }
 
-async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }, submit: boolean) {
+async function saveInternal(t: Db, cycleId: string, userId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }, submit: boolean, autosave = false) {
   await openListeningCycle(t, cycleId, userId);
   const body = input.body ?? "";
   if (body.length > 8000) throw invalid("La reseña es demasiado larga (máx. 8,000 caracteres).");
@@ -80,11 +80,15 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   const fav = top[0] ?? ((input.favTrack ?? "").trim().slice(0, 200) || null);
   const existing = await t.query<any>(`SELECT * FROM reviews WHERE cycle_id=$1 AND user_id=$2 FOR UPDATE`, [cycleId, userId]);
   const wasSubmitted = !!existing[0]?.submitted_at;
+  // Nunca permitir que una petición de autoguardado tardía modifique una reseña ya entregada.
+  if (autosave && wasSubmitted) return { submitted: true };
   if (submit || wasSubmitted) {
-    const l = await t.query<{ listened: boolean }>(`SELECT listened FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId]);
-    if (!l[0]?.listened) throw invalid("Marca primero que escuchaste el álbum.");
     if (!body.trim()) throw invalid("La reseña es obligatoria.");
     if (rating === null) throw invalid("La nota es obligatoria: del 1 al 10.");
+  }
+  if (submit) {
+    // Entregar la reseña implica escucha: no hay checkbox ni bloqueo de confirmación.
+    await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at) VALUES ($1,$2,true,now()) ON CONFLICT (cycle_id,user_id) DO UPDATE SET listened=true, listened_at=COALESCE(listening.listened_at,now())`, [cycleId, userId]);
   }
   if (existing[0]) {
     await t.query(
@@ -103,8 +107,8 @@ async function saveInternal(t: Db, cycleId: string, userId: string, input: { bod
   return { submitted: submit || wasSubmitted };
 }
 
-export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }) =>
-  db.tx((t) => saveInternal(t, cycleId, userId, input, false));
+export const saveDraft = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }, autosave = false) =>
+  db.tx((t) => saveInternal(t, cycleId, userId, input, false, autosave));
 
 export const submitReview = (db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; quote?: string | null; favTrack?: string | null; top?: unknown }) =>
   db.tx(async (t) => {
@@ -161,7 +165,7 @@ export async function progressFor(db: Db, userId: string, cycleId: string): Prom
     submitted: rows.filter((r: any) => r.submitted).length,
     listened: rows.filter((r: any) => r.listened).length,
     excepted: rows.filter((r: any) => r.excepted && !r.submitted).length,
-    missing: rows.filter((r: any) => !r.submitted).map((r: any) => ({ userId: r.id, name: r.display_name, listened: r.listened })),
+    missing: rows.filter((r: any) => !r.submitted && !r.excepted).map((r: any) => ({ userId: r.id, name: r.display_name, listened: r.listened })),
   };
   return p;
 }
@@ -178,7 +182,7 @@ export async function addReevaluation(db: Db, userId: string, cycleId: string, r
 
 /**
  * Reseña después de la revelación: para quien no alcanzó a entregar (o se unió después).
- * Queda marcada como tardía; no cambia la revelación ya hecha, pero entra al archivo y a las notas.
+ * Queda marcada como tardía; no cambia el promedio ni la revelación histórica.
  */
 export async function submitLateReview(db: Db, userId: string, cycleId: string, input: { body: string; rating?: unknown; top?: unknown }) {
   return db.tx(async (t) => {
@@ -210,16 +214,26 @@ export async function submitLateReview(db: Db, userId: string, cycleId: string, 
 export async function reassignReview(db: Db, ownerId: string, cycleId: string, fromUserId: string, toUserId: string) {
   if (fromUserId === toUserId) return;
   return db.tx(async (t) => {
-    const c = await t.query<{ group_id: string }>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]);
+    const c = await t.query<{ group_id: string; status: string }>(`SELECT group_id, status FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
     if (!c[0]) throw notFound("Ciclo no encontrado.");
+    if (c[0].status === "revealed") throw invalid("La historia revelada es inmutable.");
     const { requireOwner } = await import("./groups");
     await requireOwner(t, ownerId, c[0].group_id);
+    if ((await t.query(`SELECT 1 FROM reveal_events WHERE cycle_id=$1`, [cycleId]))[0]) throw invalid("No se pueden reasignar reseñas de un Wrapped ya revelado; su historia es inmutable.");
     const toMember = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [c[0].group_id, toUserId]);
     if (!toMember[0]) throw notFound("El destinatario no es un miembro activo del grupo.");
     const existing = await t.query(`SELECT 1 FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, toUserId]);
     if (existing[0]) throw invalid("Ese miembro ya tiene una reseña en este álbum.");
+    const source = await t.query(`SELECT 1 FROM reviews WHERE cycle_id=$1 AND user_id=$2 FOR UPDATE`, [cycleId, fromUserId]);
+    if (!source[0]) throw notFound("La reseña de origen no existe.");
     await t.query(`UPDATE reviews SET user_id=$3 WHERE cycle_id=$1 AND user_id=$2`, [cycleId, fromUserId, toUserId]);
-    await t.query(`UPDATE listening SET user_id=$3 WHERE cycle_id=$1 AND user_id=$2 ON CONFLICT DO NOTHING`, [cycleId, fromUserId, toUserId]);
+    // Las revisiones pertenecen a la reseña reasignada: no dejarlas con un autor huérfano.
+    await t.query(`UPDATE review_revisions SET user_id=$3 WHERE cycle_id=$1 AND user_id=$2`, [cycleId, fromUserId, toUserId]);
+    // UPDATE no acepta ON CONFLICT: copiar la escucha si hace falta y borrar la antigua.
+    await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at)
+      SELECT cycle_id,$3,listened,listened_at FROM listening WHERE cycle_id=$1 AND user_id=$2
+      ON CONFLICT (cycle_id,user_id) DO NOTHING`, [cycleId, fromUserId, toUserId]);
+    await t.query(`DELETE FROM listening WHERE cycle_id=$1 AND user_id=$2`, [cycleId, fromUserId]);
     await t.query(`UPDATE reactions SET review_user_id=$3 WHERE cycle_id=$1 AND review_user_id=$2`, [cycleId, fromUserId, toUserId]);
     await audit(t, c[0].group_id, ownerId, "review_reassigned", { cycle: cycleId, from: fromUserId, to: toUserId });
   });
@@ -236,20 +250,30 @@ export async function assignOrphanReview(
   data: { body: string; rating: number; top?: string[]; favTrack?: string | null }
 ) {
   return db.tx(async (t) => {
-    const c = await t.query<{ group_id: string; starts_at: Date }>(`SELECT group_id, starts_at FROM cycles WHERE id=$1`, [cycleId]);
+    // El bloqueo impide que una revelación simultánea cambie el estado
+    // entre comprobarlo y guardar la reseña.
+    const c = await t.query<{ group_id: string; starts_at: Date; status: string }>(`SELECT group_id, starts_at, status FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
     if (!c[0]) throw notFound("Ciclo no encontrado.");
     const { requireOwner } = await import("./groups");
     await requireOwner(t, ownerId, c[0].group_id);
     const toMember = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [c[0].group_id, toUserId]);
     if (!toMember[0]) throw notFound("Ese usuario no es miembro activo del grupo.");
-    const top = Array.isArray(data.top) ? data.top : [];
+    const rating = parseRating(data.rating);
+    if (rating === null) throw invalid("La nota es obligatoria.");
+    if (!data.body?.trim() || data.body.length > 8000) throw invalid("La reseña debe tener entre 1 y 8,000 caracteres.");
+    const top = parseTop(data.top);
+    if ((await t.query(`SELECT 1 FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, toUserId]))[0]) throw invalid("Ese integrante ya tiene una reseña. No se sobrescribirá.");
+    if (c[0].status !== "listening" && c[0].status !== "revealed") throw invalid("El ciclo todavía no admite reseñas.");
+    const hasRevealEvent = c[0].status === "revealed" || !!(await t.query(`SELECT 1 FROM reveal_events WHERE cycle_id=$1`, [cycleId]))[0];
     await t.query(
-      `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported)
-       VALUES ($1,$2,$3,$4,now(),$5,$6,true)
-       ON CONFLICT (cycle_id,user_id) DO UPDATE SET body=$3, rating=$4, submitted_at=now(), fav_track=$5, top=$6, imported=true`,
-      [cycleId, toUserId, data.body.trim(), data.rating, data.favTrack ?? top[0] ?? null, JSON.stringify(top)],
+      `INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported,late)
+       VALUES ($1,$2,$3,$4,now(),$5,$6,true,$7)`,
+      [cycleId, toUserId, data.body.trim(), rating, data.favTrack ?? top[0] ?? null, JSON.stringify(top), hasRevealEvent],
     );
     await t.query(`INSERT INTO listening (cycle_id,user_id,listened,listened_at) VALUES ($1,$2,true,$3) ON CONFLICT DO NOTHING`, [cycleId, toUserId, c[0].starts_at]);
-    await audit(t, c[0].group_id, ownerId, "orphan_review_assigned", { cycle: cycleId, to: toUserId });
+    // Registrar procedencia y evitar conservar resúmenes de IA obsoletos.
+    await t.query(`INSERT INTO review_revisions (cycle_id,user_id,body,rating) VALUES ($1,$2,$3,$4)`, [cycleId, toUserId, data.body.trim(), rating]);
+    await t.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[`sum:${cycleId}`, `wa:${cycleId}`, `wrapped:${cycleId}`]]);
+    await audit(t, c[0].group_id, ownerId, "orphan_review_assigned", { cycle: cycleId, to: toUserId, late: hasRevealEvent });
   });
 }

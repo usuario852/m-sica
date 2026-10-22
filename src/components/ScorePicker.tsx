@@ -11,11 +11,12 @@ const caption = (v: number) => v >= 9.5 ? "Obra maestra para ti" : v >= 8.5 ? "D
  * Cada medio punto hace clic. Debajo hay un control accesible (teclado y lectores de pantalla) que va sincronizado.
  */
 export default function ScorePicker({ initial, color = "#3A5BFF" }: { initial: number | null; color?: string }) {
-  const [n, setN] = useState<number | null>(initial ?? 5.5);
+  const [n, setN] = useState<number | null>(initial);
   const ruler = useRef<HTMLDivElement>(null);
   const settingFromCode = useRef(false);
-  const lastRead = useRef<number | null>(initial ?? 5.5);
+  const lastRead = useRef<number | null>(initial);
 
+  const announce = () => { if (typeof document !== "undefined") document.dispatchEvent(new Event("musica:review-change")); };
   const scrollTo = (v: number, smooth: boolean) => {
     const r = ruler.current; if (!r) return;
     const tk = r.children[VALUES.indexOf(v)] as HTMLElement | undefined; if (!tk) return;
@@ -31,9 +32,9 @@ export default function ScorePicker({ initial, color = "#3A5BFF" }: { initial: n
     let best = 0, bd = Infinity;
     Array.from(r.children).forEach((el, i) => { const e = el as HTMLElement; const d = Math.abs(e.offsetLeft + e.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
     const v = VALUES[best];
-    if (v !== lastRead.current) { lastRead.current = v; setN(v); sfx.click(); buzz(4); }
+    if (v !== lastRead.current) { lastRead.current = v; setN(v); announce(); sfx.click(); buzz(4); }
   };
-  const set = (v: number) => { const c = Math.min(10, Math.max(1, Math.round(v * 2) / 2)); lastRead.current = c; setN(c); scrollTo(c, true); };
+  const set = (v: number) => { const c = Math.min(10, Math.max(1, Math.round(v * 2) / 2)); lastRead.current = c; setN(c); scrollTo(c, true); announce(); };
 
   return (
     <fieldset className="ruler-pick" style={{ border: 0, padding: 0, margin: 0, ["--me" as string]: color }}>

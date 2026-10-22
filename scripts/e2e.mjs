@@ -63,7 +63,6 @@ ok("miembro no propietario no ve el panel del propietario", (await dani.locator(
 
 // 3) Dani y Caro entregan; Ana ve el panel y revela
 await dani.goto(`${BASE}/g/${slug}/review`);
-await dani.check("#listened");
 await dani.fill("#body", "Reseña de Dani, directa y sincera sobre el disco.");
 await dani.locator("#rating-range").fill("6.5");
 await dani.click('button[value="submit"]');
@@ -71,17 +70,16 @@ await dani.waitForURL(/m=/);
 const caroCtx = await newCtx(390, 844);
 const caro = await login(caroCtx, "demo_caro");
 await caro.goto(`${BASE}/g/${slug}/review`);
-await caro.check("#listened");
 await caro.fill("#body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
 await caro.locator("#rating-range").fill("8");
 await caro.click('button[value="submit"]');
 await caro.waitForURL(/m=/);
 await ana.goto(`${BASE}/g/${slug}`);
-ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las cuatro perspectivas")').count()) === 1);
+ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las perspectivas")').count()) === 1);
 await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
 await caro.goto(`${BASE}/g/${slug}`);
 ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
-await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las cuatro perspectivas")')]);
+await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las perspectivas")')]);
 await ana.waitForTimeout(800);
 await ana.screenshot({ path: "shots/m-fp-0-open.png" });
 const names = [];

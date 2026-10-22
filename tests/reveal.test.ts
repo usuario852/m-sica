@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { setup, withAlbum, submitAs } from "./helpers";
 import { saveDraft, submitReview, getMyReview, progressFor, setListened, addReevaluation, autoQuote } from "@/lib/domain/reviews";
-import { getRevealPayload, getRevealedReviews, grantException, readiness, revealCycle } from "@/lib/domain/reveal";
+import { getRevealPayload, getRevealedReviews, grantException, readiness, revealCycle, revokeException } from "@/lib/domain/reveal";
 import { ensureOpenCycle, chooseAlbum } from "@/lib/domain/cycles";
 import { register } from "@/lib/domain/auth";
 import { createGroup } from "@/lib/domain/groups";
@@ -38,12 +38,11 @@ describe("ciclo y rotación", () => {
 });
 
 describe("reseñas", () => {
-  it("nota 1..10 en medios puntos, texto y escucha obligatorios; edición permitida antes de revelar", async () => {
+  it("nota 1..10 en medios puntos, escucha implícita al entregar y edición antes de revelar", async () => {
     const { db, ids, cycle } = await setup();
     await withAlbum(db, cycle.id, ids[0]);
     const u = ids[1];
-    await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 7 })).rejects.toThrow(/escuchaste/);
-    await setListened(db, u, cycle.id, true);
+    // No existe el paso de marcar «ya escuché»: entregar la reseña lo confirma.
     await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 0 })).rejects.toThrow(/medio punto/);
     await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 11 })).rejects.toThrow(/medio punto/);
     await expect(submitReview(db, u, cycle.id, { body: "texto", rating: 7.3 })).rejects.toThrow(/medio punto/);
@@ -136,6 +135,20 @@ describe("revelación", () => {
     expect(ev).toHaveLength(1);
   });
 
+  it("repetir una revelación repara un siguiente ciclo que no llegó a crearse", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids) await submitAs(db, id, cycle.id, 7.5);
+    const first = await revealCycle(db, ids[0], cycle.id);
+    expect(first.already).toBe(false);
+    // Simula una caída después del commit de la revelación y antes de crear el siguiente ciclo.
+    await db.query(`DELETE FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [g.id]);
+    const retry = await revealCycle(db, ids[0], cycle.id);
+    expect(retry.already).toBe(true);
+    expect((await db.query(`SELECT 1 FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [g.id])).length).toBe(1);
+    expect((await db.query(`SELECT 1 FROM reveal_events WHERE cycle_id=$1`, [cycle.id])).length).toBe(1);
+  });
+
   it("dos clics simultáneos no duplican el evento ni el siguiente ciclo", async () => {
     const { db, ids, g, cycle } = await setup();
     await withAlbum(db, cycle.id, ids[0]);
@@ -160,6 +173,104 @@ describe("revelación", () => {
     const v = await db.query<any>(`SELECT voters FROM reveal_events WHERE cycle_id=$1`, [cycle.id]);
     if (revealed) expect(v[0].voters.length).toBeGreaterThanOrEqual(3);
     if (!revealed) expect(rev.status).toBe("rejected");
+  });
+
+  it("la portada del Wrapped queda fija aunque luego se corrija el álbum", async () => {
+    const { db, ids, cycle } = await setup(3);
+    await withAlbum(db, cycle.id, ids[0], { coverUrl: "https://example.org/portada-original.jpg", palette: ["#123456"] });
+    for (const id of ids) await submitAs(db, id, cycle.id, 7);
+    await revealCycle(db, ids[0], cycle.id);
+    const saved = await getRevealPayload(db, ids[1], cycle.id);
+    expect(saved.album.coverUrl).toBe("https://example.org/portada-original.jpg");
+    await db.query(`UPDATE albums SET cover_url='https://example.org/caratula-alternativa.jpg' WHERE id=(SELECT album_id FROM cycles WHERE id=$1)`, [cycle.id]);
+    const after = await getRevealPayload(db, ids[1], cycle.id);
+    expect(after.album.coverUrl).toBe(saved.album.coverUrl);
+  });
+
+  it("una reseña tardía no modifica la media de la revelación original", async () => {
+    const { db, ids, cycle } = await setup(3);
+    await withAlbum(db, cycle.id, ids[0]);
+    await submitAs(db, ids[0], cycle.id, 7);
+    await submitAs(db, ids[1], cycle.id, 8);
+    await grantException(db, ids[0], cycle.id, ids[2], "No podrá entregar esta semana");
+    await revealCycle(db, ids[0], cycle.id);
+    const before = await getRevealPayload(db, ids[1], cycle.id);
+    const { submitLateReview } = await import("@/lib/domain/reviews");
+    await submitLateReview(db, ids[2], cycle.id, { body: "Nueva opinión después de revelar", rating: 10 });
+    const after = await getRevealPayload(db, ids[1], cycle.id);
+    expect(after.stats.mean).toBe(before.stats.mean);
+    expect(after.stats.votes).toBe(2);
+    expect(after.perspectives).toHaveLength(2);
+  });
+
+  it("conceder la misma excepción dos veces no duplica avisos ni auditoría", async () => {
+    const { db, ids, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    const first = await grantException(db, ids[0], cycle.id, ids[3], "viaje largo");
+    const second = await grantException(db, ids[0], cycle.id, ids[3], "viaje largo");
+    expect(first).toMatchObject({ changed: true, updated: false });
+    expect(second).toMatchObject({ changed: false, updated: false });
+    expect(await db.query(`SELECT 1 FROM notifications WHERE kind='exception_granted'`)).toHaveLength(4);
+    expect(await db.query(`SELECT 1 FROM audit_events WHERE action='exception_granted'`)).toHaveLength(1);
+    // Si la persona entrega después, repetir la misma operación sigue siendo no-op.
+    await submitAs(db, ids[3], cycle.id, 6);
+    await expect(grantException(db, ids[0], cycle.id, ids[3], "viaje largo")).resolves.toMatchObject({ changed: false, updated: false });
+  });
+
+  it("cambiar el motivo actualiza sin volver a avisar; revocar una excepción ausente es neutro", async () => {
+    const { db, ids, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    await grantException(db, ids[0], cycle.id, ids[3], "viaje largo");
+    const updated = await grantException(db, ids[0], cycle.id, ids[3], "problema familiar");
+    expect(updated).toMatchObject({ changed: true, updated: true });
+    expect(await db.query(`SELECT 1 FROM notifications WHERE kind='exception_granted'`)).toHaveLength(4);
+    expect(await db.query(`SELECT 1 FROM audit_events WHERE action='exception_updated'`)).toHaveLength(1);
+    await revokeException(db, ids[0], cycle.id, ids[2]);
+    expect(await db.query(`SELECT 1 FROM audit_events WHERE action='exception_revoked'`)).toHaveLength(0);
+    await revokeException(db, ids[0], cycle.id, ids[3]);
+    expect(await db.query(`SELECT 1 FROM audit_events WHERE action='exception_revoked'`)).toHaveLength(1);
+  });
+
+  it("excepción y revelación concurrentes quedan en un solo estado coherente", async () => {
+    const { db, ids, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids.slice(0, 3)) await submitAs(db, id, cycle.id, 7);
+    const outcomes = await Promise.allSettled([
+      grantException(db, ids[0], cycle.id, ids[3], "sin disponibilidad esta semana"),
+      revealCycle(db, ids[0], cycle.id),
+    ]);
+    const state = await db.query<any>(`SELECT status FROM cycles WHERE id=$1`, [cycle.id]);
+    if (state[0].status === "revealed") {
+      const payload = await getRevealPayload(db, ids[1], cycle.id);
+      expect(payload.abstained.map((x) => x.name)).toContain("DANI");
+    } else {
+      expect(state[0].status).toBe("listening");
+      expect(outcomes.some((x) => x.status === "fulfilled" && (x as any).value?.changed)).toBe(true);
+      await revealCycle(db, ids[0], cycle.id);
+      expect((await getRevealPayload(db, ids[1], cycle.id)).abstained.map((x) => x.name)).toContain("DANI");
+    }
+  });
+
+  it("revocación concurrente con revelación no deja excepción a medias", async () => {
+    const { db, ids, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids.slice(0, 3)) await submitAs(db, id, cycle.id, 7);
+    await grantException(db, ids[0], cycle.id, ids[3], "sin disponibilidad esta semana");
+    const outcomes = await Promise.allSettled([
+      revokeException(db, ids[0], cycle.id, ids[3]),
+      revealCycle(db, ids[0], cycle.id),
+    ]);
+    const state = await db.query<any>(`SELECT status FROM cycles WHERE id=$1`, [cycle.id]);
+    if (state[0].status === "revealed") {
+      expect(outcomes[1].status).toBe("fulfilled");
+      expect((await getRevealPayload(db, ids[1], cycle.id)).abstained.map((x) => x.name)).toContain("DANI");
+    } else {
+      expect(state[0].status).toBe("listening");
+      expect(outcomes[0].status).toBe("fulfilled");
+      await grantException(db, ids[0], cycle.id, ids[3], "sin disponibilidad esta semana");
+      await revealCycle(db, ids[0], cycle.id);
+      expect((await getRevealPayload(db, ids[1], cycle.id)).abstained.map((x) => x.name)).toContain("DANI");
+    }
   });
 
   it("excepción del propietario: se registra, avisa al grupo, y permite revelar con abstención", async () => {

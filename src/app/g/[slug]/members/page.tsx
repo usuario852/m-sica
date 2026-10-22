@@ -139,16 +139,18 @@ export default async function Members({ params, searchParams }: { params: Promis
           <section className="stack-s" style={{ marginTop: 24, padding: "18px 20px", border: "1px solid rgba(239, 68, 68, 0.35)", borderRadius: 14, background: "rgba(239, 68, 68, 0.04)" }}>
             <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#f87171", margin: 0 }}>Zona de administración del grupo</h2>
             <p className="muted small" style={{ margin: "4px 0 10px 0" }}>Opciones exclusivas del propietario para reiniciar el club y reimportar o eliminar el grupo definitivamente.</p>
-            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-              <form action={resetGroupHistoryAction.bind(null, slug)}>
-                <button className="btn ghost danger small" type="submit">
-                  Borrar historial musical para reimportar en limpio
-                </button>
+            <p className="small muted">No se puede restaurar un grupo eliminado desde esta pantalla. Descarga primero el JSON de respaldo; la restauración todavía no está implementada.</p>
+            <p className="small">Para habilitar estas acciones escribe exactamente <strong>{ctx.name}</strong> en cada confirmación.</p>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+              <form action={resetGroupHistoryAction.bind(null, slug)} className="stack-s">
+                <label htmlFor="confirm-reset">Confirmar nombre del grupo (reinicio)</label>
+                <input id="confirm-reset" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+                <button className="btn ghost danger small" type="submit">Borrar historial musical</button>
               </form>
-              <form action={deleteGroupAction.bind(null, slug)}>
-                <button className="btn danger small" type="submit">
-                  Eliminar este grupo definitivamente
-                </button>
+              <form action={deleteGroupAction.bind(null, slug)} className="stack-s">
+                <label htmlFor="confirm-delete">Confirmar nombre del grupo (eliminación)</label>
+                <input id="confirm-delete" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+                <button className="btn danger small" type="submit">Eliminar grupo definitivamente</button>
               </form>
             </div>
           </section>

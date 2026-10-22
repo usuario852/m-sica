@@ -10,6 +10,9 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   let id = sp.get("id");
   const pasted = sp.get("url");
+  // Bound query parameters before invoking third-party providers or building cache keys.
+  if (pasted && pasted.length > 2_048) return json({ error: "El enlace es demasiado largo." }, 400);
+  if (id && !/^\d{1,15}$/.test(id)) return json({ error: "El identificador del álbum no es válido." }, 400);
   try {
     let links = null;
     if (!id && pasted) {

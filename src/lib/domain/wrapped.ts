@@ -98,11 +98,11 @@ const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", 
 export async function loadWrapped(db: Db, cycleId: string): Promise<WrappedData> {
   const c = (await db.query<any>(`SELECT c.id, c.group_id, c.picker_id, c.revealed_at, a.title, a.artist, a.tracklist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.id=$1 AND c.status='revealed'`, [cycleId]))[0];
   if (!c) return {};
-  const rows = await db.query<any>(`SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.body, r.top FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.submitted_at`, [cycleId]);
+  const rows = await db.query<any>(`SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.body, r.top FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false ORDER BY r.submitted_at`, [cycleId]);
   const ps: WPerson[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null, body: String(r.body ?? ""), top: Array.isArray(r.top) ? r.top : [] }));
   const pk = (await db.query<any>(`SELECT id, display_name, avatar_color FROM users WHERE id=$1`, [c.picker_id]))[0];
   const means = await db.query<any>(
-    `SELECT c.id, c.revealed_at, a.title, a.cover_url, AVG(r.rating)::float AS mean FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL
+    `SELECT c.id, c.revealed_at, a.title, a.cover_url, AVG(r.rating)::float AS mean FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false
       WHERE c.group_id=$1 AND c.status='revealed' GROUP BY c.id, c.revealed_at, a.title, a.cover_url ORDER BY c.revealed_at`,
     [c.group_id],
   );

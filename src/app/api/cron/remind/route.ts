@@ -3,7 +3,7 @@ import { remindMissing } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
-/** Lo llama Vercel Cron una vez al día. Si CRON_SECRET existe, solo acepta esa llamada. */
+/** Lo llama un cron horario (disponibilidad segun el plan de despliegue). Si CRON_SECRET existe, solo acepta esa llamada. */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret) {

@@ -3,19 +3,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
+import { canReadRevealedCycle } from "@/lib/domain/groups";
 import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { albumStoryResetAction, updateAlbumLinkAction, updateAlbumCoverAction } from "@/app/actions";
+import { albumStoryResetAction, addAlbumSourceAction, refreshAlbumResearchAction, updateAlbumLinkAction, updateAlbumCoverAction } from "@/app/actions";
 import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
 import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
 import PendingButton from "@/components/PendingButton";
+import CoverAlternatives from "@/components/CoverAlternatives";
+import UploadAlbumCover from "@/components/UploadAlbumCover";
 import FichaTabs from "@/components/FichaTabs";
+import ConnectionAtlas from "@/components/ConnectionAtlas";
+import ResearchShelf from "@/components/ResearchShelf";
 import CoverMorph from "@/components/CoverMorph";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
+import { getResearch, getSourceLinks, researchAlbum } from "@/lib/ai/research";
 import { getStory, captionLine, STORY_VERSION, aiInBackground, aiFailure, albumStory } from "@/lib/ai/oido";
 import AutoRefresh from "@/components/AutoRefresh";
 import { normKey } from "@/lib/domain/cycles";
@@ -33,7 +39,14 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const db = await getDb();
   const a = (await db.query<any>(`SELECT * FROM albums WHERE id=$1 AND group_id=$2`, [albumId, ctx.groupId]))[0];
   if (!a) notFound();
-  const cyc = (await db.query<any>(`SELECT picker_id, status FROM cycles WHERE album_id=$1`, [albumId]))[0];
+  const cyc = (await db.query<any>(`SELECT id, picker_id, status FROM cycles WHERE album_id=$1 AND group_id=$2 ORDER BY starts_at DESC LIMIT 1`, [albumId, ctx.groupId]))[0];
+  if (cyc?.status === "revealed" && !(await canReadRevealedCycle(db,ctx.groupId,user.id,cyc.id))) notFound();
+  const revealed = cyc?.status === "revealed";
+  // Actualizacion de portada faltante en segundo plano, sin sobrescribir datos.
+  if (!a.cover_url && !a.is_fixture) after(async () => {
+    try { const { repairMissingCover } = await import("@/lib/music/covers"); await repairMissingCover(ctx.groupId, a.id); }
+    catch { /* La ficha funciona incluso sin imagen. */ }
+  });
   const canEdit = ctx.role === "owner" || cyc?.picker_id === user.id;
   const pk = cyc ? (await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [cyc.picker_id]))[0] : null;
   const qr = a.ytm_url ? await QRCode.toString(a.ytm_url, { type: "svg", margin: 1, width: 180 }) : null;
@@ -42,11 +55,23 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   let dz = null;
   try { dz = a.deezer_id ? await getAlbum(a.deezer_id) : a.is_fixture ? null : await findAlbum(a.title, a.artist); } catch { dz = null; }
   const tracks: PlayTrack[] = (dz?.tracks?.length ? dz.tracks : stored.map((t) => ({ n: t.n, title: t.title, lengthMs: t.lengthMs ?? null, preview: null }))) as PlayTrack[];
-  const story = await getStory(db, a.id);
+  const story = revealed ? await getStory(db, a.id) : null;
+  // Ni consultas a la web, ni hallazgos criticos, ni aportes aparecen antes de revelar.
+  const research = revealed ? await getResearch(db, a.id) : null;
+  const sourceLinks = revealed && ctx.role === "owner" ? await getSourceLinks(db, a.id) : [];
+  // Conexiones dentro del propio grupo: solamente discos ya revelados, sin mezclar clubes.
+  const connectedArtists = [a.artist, ...(research?.connections ?? []).map((c) => c.artist)]
+    .map((s: string) => s.trim().toLowerCase()).filter(Boolean).slice(0, 11);
+  const clubConnections = revealed ? await db.query<{ id: string; title: string; artist: string; cover_url: string | null }>(
+    `SELECT a.id, a.title, a.artist, a.cover_url FROM albums a
+       WHERE a.group_id=$1 AND a.id<>$2 AND lower(a.artist) = ANY($3::text[])
+         AND EXISTS (SELECT 1 FROM cycles c WHERE c.group_id=$1 AND c.album_id=a.id AND c.status='revealed')
+       ORDER BY a.title LIMIT 8`, [ctx.groupId, a.id, connectedArtists],
+  ) : [];
   const ai = aiEnabled();
   const heroPhoto = story?.fotos?.[0] ?? null;
   const inlinePhotos = story?.fotos?.slice(1) ?? [];
-  const names = story ? [...(story.influidoPor ?? []), ...(story.influyoA ?? [])].slice(0, 12) : [];
+  const names = revealed && story ? [...(story.influidoPor ?? []), ...(story.influyoA ?? [])].slice(0, 12) : [];
   const photos = await Promise.all(names.map((nm) => artistPhoto(nm).catch(() => null)));
   const photoOf = (nm: string) => photos[names.indexOf(nm)]?.url ?? null;
   const minutes = tracks.reduce((acc, t) => acc + (t.lengthMs ?? 0), 0) / 60000;
@@ -54,8 +79,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const year = a.release_date?.slice(0, 4) ?? null;
   const country = countryName(a.country);
   const oldStory = !!story && story.v !== STORY_VERSION;
-  if (ai && !a.is_fixture && (!story || oldStory)) after(() => aiInBackground(db, ctx.groupId, `story:${a.id}`, () => albumStory(db, user.id, a.id, { force: oldStory })));
-  const storyFail = !story && ai ? await aiFailure(db, `story:${a.id}`) : null;
+  if (ai && revealed && !a.is_fixture) {
+    if (!research) after(() => aiInBackground(db, ctx.groupId, `webresearch:${a.id}`, () => researchAlbum(db, user.id, a.id)));
+    else if (!story || oldStory) after(() => aiInBackground(db, ctx.groupId, `story:${a.id}`, () => albumStory(db, user.id, a.id, { force: oldStory })));
+  }
+  const storyFail = !story && ai ? (await aiFailure(db, research ? `story:${a.id}` : `webresearch:${a.id}`)) : null;
   const facts = [
     year && { k: "Año", v: year },
     tracks.length > 0 && { k: "Temas", v: String(tracks.length) },
@@ -90,7 +118,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
           </span>
         </header>
-        <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", "La historia"]} panes={[
+        <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", revealed ? "La historia" : "En el estudio"]} panes={[
           <div key="t">
 <div className="stack" style={{ gap: 18 }}>
         <div className="row">
@@ -98,7 +126,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
         </div>
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
-        {a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
+        {revealed && a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
         {tracks.length > 0 && (
           <section className="stack-s mag-sec" aria-labelledby="h-tracks">
@@ -131,6 +159,8 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                 </div>
                 <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta de colores de la pantalla se adaptará automáticamente.</p>
               </form>
+              <CoverAlternatives slug={slug} albumId={a.id} />
+              <UploadAlbumCover slug={slug} albumId={a.id} />
             </details>
             <details className="panel flat" style={{ marginTop: 8 }}><summary style={{ fontWeight: 700, cursor: "pointer" }}>Corregir enlaces</summary>
             <form action={updateAlbumLinkAction.bind(null, slug, a.id)} className="stack" style={{ marginTop: 10 }}>
@@ -150,6 +180,30 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
 </div>
           </div>,
           <div key="h">
+{!revealed ? (
+  <section className="stack mag" aria-label="Información durante la escucha">
+    <div className="mag-hero-cover rise"><Cover url={a.cover_url} title={a.title} priority /></div>
+    <header className="mag-headline rise d1">
+      <p className="mag-kicker">Escucha sin spoilers</p>
+      <h2 className="mag-title">Antes del veredicto</h2>
+      <p className="mag-dek">Investiga el disco sin que una crítica, una calificación externa o la opinión de tus amigos condicionen tu propia escucha.</p>
+    </header>
+    <div className="mag-sec">
+      <h2 className="mag-h">Datos de la grabación</h2>
+      <dl className="mag-credits">
+        {year && <div><dt>Publicación</dt><dd>{year}</dd></div>}
+        {a.label && <div><dt>Sello</dt><dd>{a.label}</dd></div>}
+        {country && <div><dt>Origen</dt><dd>{country}</dd></div>}
+        {tracks.length > 0 && <div><dt>Temas</dt><dd>{tracks.length}</dd></div>}
+        {minutes > 1 && <div><dt>Duración</dt><dd>{Math.round(minutes)} min</dd></div>}
+      </dl>
+    </div>
+    <div className="mag-sec">
+      <h2 className="mag-h">Lo que se desbloquea tras el Wrapped</h2>
+      <p>Historia editorial, influencias, legado, críticas y fuentes, conexiones con otros discos, análisis de tus reseñas y las opiniones del club. Nada de eso se usa para adelantarte valoraciones mientras dura la escucha.</p>
+    </div>
+  </section>
+) : (
 <div className="stack mag">
         {heroPhoto ? (
           <figure className="mag-hero rise">
@@ -185,8 +239,8 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
               ) : (
                 <div className="mag-empty stack-s" aria-live="polite">
                   <p className="mag-kicker">La historia del disco</p>
-                  <p className="mag-empty-t"><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído la está escribiendo con Wikipedia, Wikidata y Discogs.</p>
-                  <p className="small">Tarda alrededor de un minuto; aparece aquí sola.</p>
+                  <p className="mag-empty-t"><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído está reuniendo fuentes y redactando su historia, también con sellos y prensa independiente.</p>
+                  <p className="small">Primero investiga; después escribe la ficha. Aparecerá aquí automáticamente.</p>
                   <AutoRefresh />
                 </div>
               )
@@ -219,11 +273,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                   <p className="mag-note">Datos de Wikidata.</p>
                 </div>
               )}
-              {(story.influidoPor.length > 0 || story.influyoA.length > 0) && (
+              {!(research?.connections?.length) && (story.influidoPor.length > 0 || story.influyoA.length > 0) && (
                 <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>De dónde viene y a quién marcó</h2>
                   {story.influidoPor.length > 0 && <><h3 className="mag-h3">Lo influyeron</h3><div className="mag-people">{story.influidoPor.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
                   {story.influyoA.length > 0 && <><h3 className="mag-h3" style={{ marginTop: 16 }}>Influyó a</h3><div className="mag-people">{story.influyoA.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div></>}
-                  <p className="mag-note">Según Wikidata y las fuentes de la ficha.</p>
+                  <p className="mag-note">Nombres mencionados por la ficha y los catálogos. No equivalen a influencias confirmadas sin una fuente individual.</p>
                 </div>
               )}
               {story.genero && <div className="mag-sec mag-genre"><h2 className="mag-h"><span>{num()}</span>El género</h2><p className="mag-genre-name">{story.genero.nombre}</p><p>{story.genero.explicacion}</p></div>}
@@ -238,14 +292,72 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                 </div>
               )}
               <footer className="mag-sources">
-                <p>Escrito por Oído solo con estas fuentes: {story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>)}. Fotos reales, cada una con su crédito.</p>
+                <p>Investigacion de Oido con enlaces rastreables: {story.fuentes.length ? story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>) : "No se localizaron referencias suficientes"}. Las fotografias conservan sus creditos. Contrasta las afirmaciones importantes con las fuentes originales.</p>
                 <form action={albumStoryResetAction.bind(null, slug, a.id)}><PendingButton pendingText="Rehaciendo" className="btn ghost small">Rehacer la ficha</PendingButton></form>
               </footer>
             </>
           )}
         </section>
 
-</div>
+        <ConnectionAtlas artist={a.artist} album={a.title} connections={research?.connections ?? []} />
+        {clubConnections.length > 0 && (
+          <section className="mag-sec" aria-labelledby="club-echoes-title">
+            <p className="mag-kicker">Tu archivo, también conectado</p>
+            <h2 className="mag-h" id="club-echoes-title">Ya pasaron por el club</h2>
+            <p className="mag-note">Discos revelados de los mismos artistas que aparecen en esta ficha. Nunca se incluyen reseñas de otros grupos.</p>
+            <div className="mag-people" style={{ marginTop: 14 }}>
+              {clubConnections.map((other) => (
+                <Link key={other.id} href={`/g/${slug}/album/${other.id}`} className="mag-artist" style={{ textDecoration: "none", color: "inherit", minWidth: 0, maxWidth: "100%" }}>
+                  <span style={{ width: 44, height: 44, flexShrink: 0, overflow: "hidden", borderRadius: 12 }}><Cover url={other.cover_url} title={other.title} /></span>
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{other.title} <small style={{ display: "block", opacity: 0.75, fontWeight: 500 }}>{other.artist}</small></span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="mag-sec stack-s" aria-labelledby="research-title">
+          <div>
+            <p className="mag-kicker">El archivo abierto</p>
+            <h2 className="mag-h" id="research-title">Investigacion y critica musical</h2>
+            <p className="mag-note">Oido busca tambien en sellos, Bandcamp, medios independientes, entrevistas y otros idiomas. Las reseñas externas solo aparecen despues del Wrapped. No inventamos puntuaciones cuando no hay fuentes.</p>
+          </div>
+          {research?.status === "limitado" && <p className="mag-note">Investigacion limitada: solo hay unas pocas afirmaciones con enlaces rastreables. Conviene comprobarlas y aportar fuentes adicionales.</p>}
+          {(research?.findings ?? story?.investigacion ?? []).length > 0 ? (
+            <ResearchShelf findings={research?.findings ?? story?.investigacion ?? []} />
+          ) : <p className="small muted">Aun no hay hallazgos con fuentes rastreables. Si se trata de un disco poco conocido, puedes orientar a Oido con enlaces del artista, sello o prensa local.</p>}
+          {research?.disputes?.length ? (
+            <section className="stack-s" aria-label="Versiones en disputa">
+              <h3 className="mag-h">Versiones en disputa</h3>
+              <p className="mag-note">Oído detectó afirmaciones diferentes en las fuentes. Son comparaciones propuestas, no verificaciones independientes del contenido.</p>
+              {research.disputes.map((d, i) => <details className="panel flat" key={`${d.topic}-${i}`}>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>{d.topic} · Comparar versiones</summary>
+                <div className="stack-s" style={{ marginTop: 12 }}>
+                  <p>{d.first.claim} <a href={d.first.sourceUrl} target="_blank" rel="noopener noreferrer">{d.first.sourceTitle} ↗</a></p>
+                  <p>{d.second.claim} <a href={d.second.sourceUrl} target="_blank" rel="noopener noreferrer">{d.second.sourceTitle} ↗</a></p>
+                  <p className="mag-note">{d.explanation}</p>
+                  <p className="mag-note">Discrepancia sin resolver: consulta ambas fuentes antes de dar una versión por cierta.</p>
+                </div>
+              </details>)}
+            </section>
+          ) : null}
+          {ctx.role === "owner" && (
+            <details className="panel flat" open={!research?.findings?.length}>
+              <summary style={{ cursor: "pointer", fontWeight: 700 }}>Aportar un enlace para que Oido investigue</summary>
+              <p className="small muted">Bandcamp, web del sello, entrevista, Pitchfork, Genius, blog o revista. Solo enlaces publicos HTTPS. Al guardar se reconstruye la ficha, sin tocar reseñas ni promedios.</p>
+              <form className="stack-s" action={addAlbumSourceAction.bind(null, slug, a.id)}>
+                <label htmlFor="researchLink">Enlace a la fuente</label>
+                <input id="researchLink" name="sourceUrl" type="url" inputMode="url" placeholder="https://sello.com/artista/disco" maxLength={600} required />
+                <PendingButton pendingText="Guardando" className="btn small">Agregar fuente</PendingButton>
+              </form>
+              {sourceLinks.length > 0 && <div className="stack-s" style={{ marginTop: 12 }}><p className="small" style={{ fontWeight: 700 }}>Enlaces aportados</p>{sourceLinks.map((url) => <a key={url} className="small" href={url} target="_blank" rel="noopener noreferrer" style={{ overflowWrap: "anywhere" }}>{url}</a>)}</div>}
+            </details>
+          )}
+          {research?.sources?.length ? <details className="panel flat"><summary style={{ cursor: "pointer" }}>Todas las fuentes localizadas ({research.sources.length})</summary><div className="stack-s" style={{ marginTop: 10 }}>{research.sources.map((source) => <a key={source.url} className="small" href={source.url} target="_blank" rel="noopener noreferrer">{source.title} ↗ {source.origin === "aportada" ? "(sin verificar)" : ""}</a>)}</div></details> : null}
+          {ctx.role === "owner" && ai && <form action={refreshAlbumResearchAction.bind(null, slug, a.id)}><PendingButton className="btn ghost small" pendingText="Preparando">Buscar nuevas fuentes</PendingButton></form>}
+        </section>
+
+</div>)}
           </div>,
         ]} />
       </article>

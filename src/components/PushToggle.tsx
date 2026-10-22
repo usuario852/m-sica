@@ -15,7 +15,10 @@ export default function PushToggle() {
       if (Notification.permission === "denied") { setState("denied"); return; }
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
-      setState(sub ? "on" : "off");
+      if (!sub) { setState("off"); return; }
+      const r = await fetch(`/api/push?endpoint=${encodeURIComponent(sub.endpoint)}`);
+      const json = await r.json();
+      setState(r.ok && json.subscribed ? "on" : "off");
     })().catch(() => setState("unsupported"));
   }, []);
 
@@ -27,7 +30,10 @@ export default function PushToggle() {
       const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
       await navigator.serviceWorker.ready;
       const { key } = await fetch("/api/push").then((r) => r.json());
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      // Reutilizar la suscripción del navegador: otro usuario pudo iniciar sesión en el mismo dispositivo.
+      // El servidor reasigna el endpoint solo después de que la nueva cuenta active los avisos.
+      const sub = (await reg.pushManager.getSubscription())
+        ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }));
       const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
       if (!r.ok) throw new Error();
       setState("on");

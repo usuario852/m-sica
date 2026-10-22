@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { verifiedDisputes } from '../src/lib/ai/researchDisputes.ts';
+const sources=[{url:'https://artist.example/interview',title:'Artist',origin:'web'},{url:'https://mag.example/review',title:'Magazine',origin:'web'},{url:'https://suggested.example/page',title:'Suggested',origin:'aportada'}];
+const findings=[{fact:'La grabación se realizó durante el invierno de 2011.',sourceUrl:sources[0].url},{fact:'La grabación se realizó durante el verano de 2011.',sourceUrl:sources[1].url}];
+const candidate={tema:'Fecha de grabación',version_a:{dato:findings[0].fact,source_url:sources[0].url},version_b:{dato:findings[1].fact,source_url:sources[1].url},explicacion:'Las fuentes describen estaciones distintas; no hay documentación independiente suficiente.'};
+assert.equal(verifiedDisputes([candidate],sources,findings).length,1);
+assert.equal(verifiedDisputes([candidate,candidate],sources,findings).length,1);
+assert.equal(verifiedDisputes([{...candidate,version_b:{...candidate.version_b,source_url:sources[0].url}}],sources,findings).length,0);
+assert.equal(verifiedDisputes([{...candidate,version_b:{...candidate.version_b,source_url:sources[2].url}}],sources,findings).length,0);
+assert.equal(verifiedDisputes([{...candidate,version_b:{...candidate.version_b,dato:'Otra afirmación inventada sin cita documentada'}}],sources,findings).length,0);
+assert.equal(verifiedDisputes([{...candidate,version_b:{...candidate.version_b,source_url:'https://invented.example'}}],sources,findings).length,0);
+assert.equal(verifiedDisputes([],sources,findings).length,0);
+console.log('Research disagreements: 7/7 assertions passed');
