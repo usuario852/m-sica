@@ -39,12 +39,23 @@ function fromPostgres(sql: postgres.Sql): Db {
   return wrap(sql, false);
 }
 
+/**
+ * Aplica migraciones pendientes. Seguro con varias instancias arrancando a la vez (cold starts de Vercel):
+ * cada migración toma un lock asesor TRANSACCIONAL (válido también con el pooler de Supabase en modo
+ * transacción, donde un lock de sesión no sirve) y vuelve a comprobar si otra instancia ya la aplicó.
+ */
 export async function migrate(db: Db) {
-  await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
+  await db.tx(async (t) => {
+    await t.query(`SELECT pg_advisory_xact_lock(4242001)`);
+    await t.query(`CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
+  });
   const done = new Set((await db.query<{ id: string }>(`SELECT id FROM schema_migrations`)).map((r) => r.id));
   for (const m of MIGRATIONS) {
     if (done.has(m.id)) continue;
     await db.tx(async (t) => {
+      await t.query(`SELECT pg_advisory_xact_lock(4242001)`);
+      const already = await t.query(`SELECT 1 FROM schema_migrations WHERE id=$1`, [m.id]);
+      if (already[0]) return;
       for (const stmt of m.sql.split(/;\s*\n--\s*split\s*\n/)) {
         if (stmt.trim()) await t.query(stmt);
       }
@@ -53,8 +64,33 @@ export async function migrate(db: Db) {
   }
 }
 
+/** Conexión PostgreSQL con el mismo tratamiento de JSON que producción. */
+export function connectPostgres(url: string, max = 5): Db & { end: () => Promise<void> } {
+  // El código ya entrega JSON como texto (JSON.stringify). Sin esto, postgres.js lo codificaba otra vez y las columnas jsonb
+  // quedaban como cadenas en vez de arreglos/objetos (PGlite no lo hacía): se detectó probando contra PostgreSQL real.
+  const sql = postgres(url, {
+    max,
+    prepare: false,
+    onnotice: () => {},
+    types: { json: { to: 114, from: [114, 3802], serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)), parse: (x: string) => JSON.parse(x) } },
+  });
+  return Object.assign(fromPostgres(sql), { end: () => sql.end() });
+}
+
 /** Base en memoria para pruebas automáticas. */
 export async function createMemoryDb(): Promise<Db> {
+  // Con PG_TEST_URL, cada prueba usa una base NUEVA en un PostgreSQL real (staging/CI), nunca producción.
+  const pgUrl = process.env.PG_TEST_URL;
+  if (pgUrl) {
+    if (process.env.DATABASE_URL && pgUrl === process.env.DATABASE_URL) throw new Error("PG_TEST_URL no puede ser la base de la app.");
+    const admin = postgres(pgUrl, { max: 1, onnotice: () => {} });
+    const name = `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    await admin.unsafe(`CREATE DATABASE ${name}`);
+    await admin.end();
+    const db = connectPostgres(pgUrl.replace(/\/[^/?]+(\?|$)/, `/${name}$1`), 3);
+    await migrate(db);
+    return db;
+  }
   const pg = new PGlite();
   const db = fromPglite(pg);
   await migrate(db);
@@ -68,13 +104,7 @@ export function getDb(): Promise<Db> {
     g.__musicaDb = (async () => {
       let db: Db;
       if (process.env.DATABASE_URL) {
-        // El código ya entrega JSON como texto (JSON.stringify). Sin esto, postgres.js lo codificaba otra vez y las columnas jsonb
-        // quedaban como cadenas en vez de arreglos/objetos (PGlite no lo hacía): se detectó probando contra PostgreSQL real.
-        db = fromPostgres(postgres(process.env.DATABASE_URL, {
-          max: 5,
-          prepare: false,
-          types: { json: { to: 114, from: [114, 3802], serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)), parse: (x: string) => JSON.parse(x) } },
-        }));
+        db = connectPostgres(process.env.DATABASE_URL);
       } else {
         if (process.env.NODE_ENV === "production") throw new Error("DATABASE_URL es obligatoria en producción; PGlite es solo para desarrollo y tests.");
         const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
