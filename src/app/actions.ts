@@ -467,6 +467,18 @@ export async function reassignReviewAction(slug: string, cycleId: string, fromUs
   redirect(withMsg(back, "m", "Reseña reasignada correctamente."));
 }
 
+/** Corrección histórica auditada de una nota importada mal leída. El texto original no cambia. */
+export async function correctImportedRatingAction(slug: string, cycleId: string, userId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  if (!/^[0-9a-f-]{36}$/i.test(cycleId) || !/^[0-9a-f-]{36}$/i.test(userId)) redirect(`/g/${slug}/archive`);
+  const r = await guarded(back, async () => reviews.correctImportedRating(await getDb(), user.id, cycleId, userId, s(f, "rating"), s(f, "reason")));
+  revalidatePath(back);
+  revalidatePath(`/g/${slug}/archive`);
+  revalidatePath(`/g/${slug}/stats`);
+  redirect(withMsg(back, "m", `Nota corregida de ${r.previous} a ${r.rating}. Media, rankings y Wrapped ya usan la nota corregida.`));
+}
+
 export async function assignOrphanReviewAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const toUserId = s(f, "toUserId");

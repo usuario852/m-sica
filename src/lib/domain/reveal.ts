@@ -214,7 +214,7 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
 export async function getRevealedReviews(db: Db, userId: string, cycleId: string) {
   await getRevealPayload(db, userId, cycleId); // lanza si no corresponde
   const rows = await db.query<any>(
-    `SELECT u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote, r.fav_track, r.top, r.late
+    `SELECT u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote, r.fav_track, r.top, r.late, r.imported
        FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL ORDER BY r.submitted_at`,
     [cycleId],
   );

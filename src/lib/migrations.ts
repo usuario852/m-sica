@@ -416,5 +416,26 @@ ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NU
 -- split
 CREATE INDEX IF NOT EXISTS ai_work_queue_errors_idx ON ai_work_queue(updated_at) WHERE last_error IS NOT NULL`,
   },
+  {
+    // Corrección histórica de una nota mal importada: el texto original nunca cambia; queda auditoría completa.
+    id: "015_rating_corrections",
+    sql: `CREATE TABLE IF NOT EXISTS rating_corrections (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  corrected_by uuid NOT NULL REFERENCES users(id),
+  source text NOT NULL CHECK (source IN ('owner','whatsapp_evidence','reimport')),
+  previous_rating numeric(3,1) NOT NULL,
+  corrected_rating numeric(3,1) NOT NULL,
+  reason text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (corrected_rating BETWEEN 1 AND 10 AND corrected_rating * 2 = trunc(corrected_rating * 2)),
+  CHECK (previous_rating <> corrected_rating),
+  CHECK (length(reason) BETWEEN 8 AND 500)
+);
+-- split
+CREATE INDEX IF NOT EXISTS rating_corrections_cycle_idx ON rating_corrections(cycle_id, created_at)`,
+  },
 
 ];

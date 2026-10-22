@@ -337,6 +337,11 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
         await t.query(`INSERT INTO review_revisions (cycle_id,user_id,body,rating) VALUES ($1,$2,$3,$4)`, [cycleId, uid, prior.body, prior.rating]);
         await t.query(`UPDATE reviews SET body=$3,rating=$4,top=$5,fav_track=$6,updated_at=now() WHERE cycle_id=$1 AND user_id=$2`,
           [cycleId, uid, next.body, next.rating, JSON.stringify(next.top), next.top[0] ?? null]);
+        if (Number(prior.rating) !== next.rating) {
+          await t.query(`INSERT INTO rating_corrections (group_id,cycle_id,user_id,corrected_by,source,previous_rating,corrected_rating,reason)
+            VALUES ($1,$2,$3,$4,'reimport',$5,$6,'Reimportación corregida desde el chat de WhatsApp')`, [groupId, cycleId, uid, ownerId, prior.rating, next.rating]);
+          await t.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`, [groupId, [`sum:${cycleId}`, `wa:${cycleId}`, `wrapped:${cycleId}`]]);
+        }
         updated++;
       } else if (addMissing) {
         await t.query(`INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,fav_track,top,imported)
@@ -389,6 +394,8 @@ export async function linkUnresolvedRating(db: Db, ownerId: string, groupId: str
           (group_id,cycle_id,user_id,corrected_by,source_message_id,source_author,source_at,source_text,previous_rating,corrected_rating)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
           [groupId,cycle.importedCycleId,targetUser,ownerId,message.id,message.who,message.at ?? null,message.text,row.rating,rating]);
+        await t.query(`INSERT INTO rating_corrections (group_id,cycle_id,user_id,corrected_by,source,previous_rating,corrected_rating,reason)
+          VALUES ($1,$2,$3,$4,'whatsapp_evidence',$5,$6,$7)`, [groupId,cycle.importedCycleId,targetUser,ownerId,row.rating,rating,`Mensaje original de WhatsApp #${message.id}`]);
         // La ficha, el resumen de Oído y el Wrapped cacheados ya no representan las notas vigentes.
         await t.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`,
           [groupId,[`sum:${cycle.importedCycleId}`,`wa:${cycle.importedCycleId}`,`wrapped:${cycle.importedCycleId}`]]);

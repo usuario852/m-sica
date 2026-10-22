@@ -8,7 +8,7 @@ import { Cover, Flash } from "@/components/ui";
 import { screenVars, screenColor } from "@/lib/albumTheme";
 import ScreenTint from "@/components/ScreenTint";
 import { personVars } from "@/lib/people";
-import { addReevaluationAction, correctHistoricalPickerAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
+import { addReevaluationAction, correctImportedRatingAction, correctHistoricalPickerAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
 import { listMembers, canReadRevealedCycle } from "@/lib/domain/groups";
 import { getDraft } from "@/lib/domain/importer";
 import { normKey } from "@/lib/domain/cycles";
@@ -22,6 +22,7 @@ import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
 import ReviewReadingPanel from "@/components/ReviewReadingPanel";
 import { getReviewReading } from "@/lib/ai/reviewReading";
+import { ratingCorrections } from "@/lib/domain/reviews";
 
 export const metadata = { title: "Álbum revelado" };
 export const maxDuration = 120; // Análisis de reseñas bajo demanda; sujeto a los límites del proveedor de hosting.
@@ -46,6 +47,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
     throw e;
   }
   const isOwner = ctx.role === "owner";
+  const corrections = await ratingCorrections(db, cycleId);
+  const correctionsFor = (uid: string) => corrections.filter((x) => x.userId === uid);
   const canEditCover = isOwner || same[0]?.picker_id === user.id;
   const members = isOwner ? await db.query<{ user_id: string; display_name: string }>(
     `SELECT DISTINCT m.user_id, u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY u.display_name`,
@@ -146,6 +149,14 @@ export default async function Detail({ params, searchParams }: { params: Promise
                   <ol className="mini-top">{r.top.map((t: string, i: number) => <li key={t}><b>{i + 1}</b> {t}</li>)}</ol>
                 ) : r.fav_track ? <p className="small" style={{ fontWeight: 700 }}>Su tema: {r.fav_track}</p> : null}
                 {r.late && <p className="small" style={{ fontWeight: 700 }}>Llegó después de la revelación</p>}
+                {correctionsFor(r.user_id).length > 0 && (
+                  <details className="small" style={{ opacity: 0.8 }}>
+                    <summary style={{ cursor: "pointer" }}>Nota corregida (antes {fmt(correctionsFor(r.user_id)[0].previous)})</summary>
+                    {correctionsFor(r.user_id).map((x, i) => (
+                      <p key={i} style={{ margin: "4px 0" }}>{fmt(x.previous)} → {fmt(x.corrected)} · {new Date(x.at).toLocaleDateString("es-PE", { timeZone: "America/Lima" })} · {x.by}: {x.reason}</p>
+                    ))}
+                  </details>
+                )}
                 <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>{r.body}</p>
                 <div className="row" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ gap: 6 }}>
                   {REACTIONS.map(([val, label]) => {
@@ -158,6 +169,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
                     );
                   })}
                 </div>
+                {isOwner && r.imported && !r.late && (
+                  <details style={{ marginTop: 8, fontSize: "0.85rem" }}>
+                    <summary style={{ cursor: "pointer", color: "inherit", opacity: 0.8 }}>Corregir nota importada</summary>
+                    <form action={correctImportedRatingAction.bind(null, slug, cycleId, r.user_id)} className="stack-s" style={{ marginTop: 6 }}>
+                      <label htmlFor={`fix-${r.user_id}`}>Nota correcta (1–10, medios puntos)</label>
+                      <input id={`fix-${r.user_id}`} name="rating" type="number" inputMode="decimal" min={1} max={10} step={0.5} required defaultValue={Number(r.rating)} style={{ maxWidth: 120 }} />
+                      <label htmlFor={`fix-why-${r.user_id}`}>Motivo (queda en el historial)</label>
+                      <input id={`fix-why-${r.user_id}`} name="reason" type="text" minLength={8} maxLength={500} required placeholder="Ej.: el chat decía 8.5/10, se importó 5" />
+                      <p className="small muted" style={{ margin: 0 }}>El texto de la reseña no cambia. Se recalculan media, rankings y Wrapped, y se muestra un aviso de corrección.</p>
+                      <button className="btn small" type="submit" style={{ alignSelf: "flex-start" }}>Corregir nota</button>
+                    </form>
+                  </details>
+                )}
                 {isOwner && (
                   <details style={{ marginTop: 8, fontSize: "0.85rem" }}>
                     <summary style={{ cursor: "pointer", color: "inherit", opacity: 0.8 }}>Reasignar autor de esta reseña</summary>

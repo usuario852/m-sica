@@ -32,7 +32,7 @@ export async function setListened(db: Db, userId: string, cycleId: string, liste
   });
 }
 
-function parseRating(r: unknown): number | null {
+export function parseRating(r: unknown): number | null {
   if (r === null || r === undefined || r === "") return null;
   const n = typeof r === "number" ? r : Number(r);
   if (!Number.isFinite(n) || !Number.isInteger(n * 2) || n < 1 || n > 10) throw invalid("La nota va del 1 al 10, en pasos de medio punto.");
@@ -276,4 +276,47 @@ export async function assignOrphanReview(
     await t.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[`sum:${cycleId}`, `wa:${cycleId}`, `wrapped:${cycleId}`]]);
     await audit(t, c[0].group_id, ownerId, "orphan_review_assigned", { cycle: cycleId, to: toUserId, late: hasRevealEvent });
   });
+}
+
+
+/** Cachés derivados de las notas de un ciclo (resumen, mensaje de WhatsApp, Wrapped). */
+export const RATING_CACHE_KEYS = (cycleId: string) => [`sum:${cycleId}`, `wa:${cycleId}`, `wrapped:${cycleId}`];
+
+/**
+ * Corrección histórica de una nota IMPORTADA mal leída (solo propietario, solo ciclos revelados).
+ * Cambia la puntuación —y con ella media, rankings y Wrapped, que se calculan en vivo— pero NUNCA el texto.
+ * Deja: revisión anterior, fila en rating_corrections (motivo obligatorio), auditoría y cachés invalidados.
+ */
+export async function correctImportedRating(db: Db, ownerId: string, cycleId: string, userId: string, ratingRaw: unknown, reasonRaw: unknown) {
+  const reason = String(reasonRaw ?? "").trim();
+  if (reason.length < 8 || reason.length > 500) throw invalid("Explica el motivo de la corrección (entre 8 y 500 caracteres).");
+  const rating = parseRating(ratingRaw);
+  if (rating === null) throw invalid("Indica la nota correcta.");
+  return db.tx(async (t) => {
+    const [c] = await t.query<{ group_id: string; status: string }>(`SELECT group_id, status FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
+    if (!c) throw notFound("Ciclo no encontrado.");
+    const { requireOwner } = await import("./groups");
+    await requireOwner(t, ownerId, c.group_id);
+    if (c.status !== "revealed") throw invalid("Antes de la revelación cada integrante edita su propia reseña.");
+    const [r] = await t.query<any>(`SELECT body, rating, imported, late FROM reviews WHERE cycle_id=$1 AND user_id=$2 AND submitted_at IS NOT NULL FOR UPDATE`, [cycleId, userId]);
+    if (!r) throw notFound("Esa reseña no existe.");
+    if (!r.imported) throw forbidden("Solo se corrigen notas importadas. Las reseñas escritas en la app usan reevaluaciones.");
+    const previous = Number(r.rating);
+    if (previous === rating) throw invalid(`La nota ya es ${rating}.`);
+    await t.query(`INSERT INTO review_revisions (cycle_id,user_id,body,rating) VALUES ($1,$2,$3,$4)`, [cycleId, userId, r.body, previous]);
+    await t.query(`UPDATE reviews SET rating=$3, updated_at=now() WHERE cycle_id=$1 AND user_id=$2`, [cycleId, userId, rating]);
+    await t.query(`INSERT INTO rating_corrections (group_id,cycle_id,user_id,corrected_by,source,previous_rating,corrected_rating,reason)
+      VALUES ($1,$2,$3,$4,'owner',$5,$6,$7)`, [c.group_id, cycleId, userId, ownerId, previous, rating, reason]);
+    await t.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`, [c.group_id, RATING_CACHE_KEYS(cycleId)]);
+    await audit(t, c.group_id, ownerId, "imported_rating_corrected", { cycle: cycleId, user: userId, previous, rating });
+    return { previous, rating };
+  });
+}
+
+export interface RatingCorrection { userId: string; previous: number; corrected: number; reason: string; source: string; at: string; by: string }
+/** Avisos de corrección histórica de un ciclo. Quien llama ya verificó el acceso (getRevealPayload). */
+export async function ratingCorrections(db: Db, cycleId: string): Promise<RatingCorrection[]> {
+  const rows = await db.query<any>(`SELECT rc.user_id, rc.previous_rating, rc.corrected_rating, rc.reason, rc.source, rc.created_at, u.display_name AS by
+    FROM rating_corrections rc JOIN users u ON u.id=rc.corrected_by WHERE rc.cycle_id=$1 ORDER BY rc.created_at`, [cycleId]);
+  return rows.map((r: any) => ({ userId: String(r.user_id), previous: Number(r.previous_rating), corrected: Number(r.corrected_rating), reason: String(r.reason), source: String(r.source), at: new Date(r.created_at).toISOString(), by: String(r.by) }));
 }
