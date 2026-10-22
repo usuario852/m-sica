@@ -16,7 +16,9 @@ export default function TopPicker({ tracks, initial }: { tracks: string[]; initi
     }
   }
   const [topIndices, setTopIndices] = useState<number[]>(initialIndices);
+  const notify = () => document.dispatchEvent(new Event("musica:review-change"));
   const toggle = (idx: number) => {
+    setTimeout(notify, 0);
     setTopIndices((cur) => {
       const isRemoving = cur.includes(idx);
       if (isRemoving) {
@@ -39,6 +41,7 @@ export default function TopPicker({ tracks, initial }: { tracks: string[]; initi
   const move = (i: number, d: -1 | 1) => {
     sfx.kick();
     buzz(8);
+    setTimeout(notify, 0);
     setTopIndices((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const c = [...cur]; [c[i], c[j]] = [c[j], c[i]]; return c; });
   };
   return (

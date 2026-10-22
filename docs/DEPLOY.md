@@ -24,5 +24,14 @@ Abrir la URL → Crear cuenta → crear el grupo → generar invitación en «Gr
 
 ## Oído (IA con ChatGPT)
 - Variable en Vercel: `OPENAI_API_KEY` (solo servidor; nunca en el chat ni en el código).
-- Opcionales: `AI_MODEL` (por defecto `gpt-5.6-luna`), `AI_MONTHLY_BUDGET_USD` (10), `AI_DAILY_USER_CAP_USD` (0.25), `AI_PRICE_INPUT_PER_M` (0.2), `AI_PRICE_OUTPUT_PER_M` (1.2). Revisa las tarifas vigentes en OpenAI y pon también un tope de gasto en tu cuenta de OpenAI.
+- Opcionales: `AI_MODEL` (por defecto `gpt-4o`), `AI_MONTHLY_BUDGET_USD` (10), `AI_DAILY_USER_CAP_USD` (0.25), `AI_PRICE_INPUT_PER_M` (2.5), `AI_PRICE_OUTPUT_PER_M` (10.0). Revisa las tarifas vigentes en OpenAI y pon también un tope de gasto en tu cuenta de OpenAI.
 - Tras crear o cambiar variables: Deployments → ⋯ → Redeploy.
+
+## Supabase Storage: subida de carátulas (versión 19/10/2026)
+1. En Supabase Dashboard > Storage > New bucket, crea **`album-covers`** con **Public bucket** activado. Solo se guardarán carátulas; NO subas allí WhatsApp, notas, reseñas ni rostros personales.
+2. En Vercel > Settings > Environment Variables (solo servidor), añade `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` y `SUPABASE_COVER_BUCKET=album-covers`. Obtén las credenciales de **tu propio proyecto** Supabase > Project Settings > API. No uses `NEXT_PUBLIC_` para ninguna clave secreta.
+3. Despliega en **staging** y abre Ficha del álbum > Cambiar portada > Subir imagen. Prueba JPG/PNG/WebP, límite 5 MB y confirma la URL del storage.
+4. La imagen se transforma a JPEG sin EXIF y se renombra con UUID aleatorio. El bucket público implica que cualquier persona que tenga el enlace de la imagen puede verla; la privacidad del grupo, reseñas y WhatsApp sigue siendo independiente.
+5. Haz copia de seguridad de PostgreSQL antes de desplegar y conserva los documentos de atribución y licencias de las imágenes. El código puede guardar objetos huérfanos en Storage si la actualización SQL falla posteriormente; configura una tarea periódica de limpieza antes de escalar el producto.
+
+El ZIP descargable no incluye credenciales, mensajes del chat, ni datos reales del proyecto Supabase.

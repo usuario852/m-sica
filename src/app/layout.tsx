@@ -7,7 +7,7 @@ const NAME = process.env.NEXT_PUBLIC_APP_NAME ?? "musica";
 
 export const metadata: Metadata = {
   title: { default: NAME, template: `%s · ${NAME}` },
-  description: "El club privado de escucha semanal: un álbum, cuatro perspectivas.",
+  description: "Tus clubes privados de música: un álbum, todas las perspectivas.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },

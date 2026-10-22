@@ -9,6 +9,7 @@ import { Cover, Flash } from "@/components/ui";
 import QuotePicker from "@/components/QuotePicker";
 import { aiEnabled } from "@/lib/ai/budget";
 import ScorePicker from "@/components/ScorePicker";
+import ReviewAutoSave from "@/components/ReviewAutoSave";
 import TopPicker from "@/components/TopPicker";
 import PendingButton from "@/components/PendingButton";
 import { fixText } from "@/lib/text";
@@ -48,9 +49,10 @@ export default async function Review({ params, searchParams }: { params: Promise
         </div>
         <Flash e={q.e} m={q.m} />
         <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
+          <ReviewAutoSave slug={slug} cycleId={cycle.id} enabled={!mine.submitted} />
           <ScorePicker initial={mine.rating} color={user.avatarColor} />
           {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
-          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} cycleId={cycle.id} />
+          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
 
           <section className="card stack-s" style={{ padding: "14px 18px", borderRadius: 16, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)" }}>
             <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -65,10 +67,10 @@ export default async function Review({ params, searchParams }: { params: Promise
               )}
             </div>
             <p className="small muted" style={{ margin: "2px 0 0 0", lineHeight: 1.5 }}>
-              Tu nota y tu texto son 100% invisibles para los demás (incluyendo al líder del grupo) hasta el <strong>{fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</strong> o cuando todos hayan entregado.
+              Tu nota y tu texto son invisibles para los demás (incluido el líder del grupo) hasta que el líder inicie la revelación, prevista para el <strong>{fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</strong>. Antes solo se ve que ya entregaste.
               {mine.submitted ? (
                 <span style={{ color: "#10b981", display: "block", marginTop: 4, fontWeight: 700 }}>
-                  ✓ Tu voto ya cuenta en el termómetro del Club. Puedes editar tu reseña todas las veces que quieras antes del cierre.
+                  ✓ Ya entregaste. Puedes editar tu reseña todas las veces que quieras hasta la revelación.
                 </span>
               ) : null}
             </p>

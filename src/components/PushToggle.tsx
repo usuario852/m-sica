@@ -16,7 +16,10 @@ export default function PushToggle() {
       if (Notification.permission === "denied") { setState("denied"); return; }
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
-      setState(sub ? "on" : "off");
+      if (!sub) { setState("off"); return; }
+      const r = await fetch(`/api/push?endpoint=${encodeURIComponent(sub.endpoint)}`);
+      const json = await r.json();
+      setState(r.ok && json.subscribed ? "on" : "off");
     })().catch(() => setState("unsupported"));
   }, []);
 
@@ -30,7 +33,10 @@ export default function PushToggle() {
       const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
       await navigator.serviceWorker.ready;
       const { key } = await fetch("/api/push").then((r) => r.json());
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      // Reutilizar la suscripción del navegador: otro usuario pudo iniciar sesión en el mismo dispositivo.
+      // El servidor reasigna el endpoint solo después de que la nueva cuenta active los avisos.
+      const sub = (await reg.pushManager.getSubscription())
+        ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }));
       const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
       if (!r.ok) throw new Error();
       sfx.celebrate();
@@ -45,8 +51,17 @@ export default function PushToggle() {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
-      if (sub) { await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }); await sub.unsubscribe(); }
-    } finally { setState("off"); }
+      if (sub) {
+        // Primero el servidor: si falla, el teléfono sigue suscrito y la pantalla lo dice (no se finge "desactivado").
+        const r = await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+        if (!r.ok) throw new Error("server");
+        await sub.unsubscribe();
+      }
+      setState("off");
+    } catch {
+      setErr("No pude desactivar los avisos. Revisa tu conexión e inténtalo de nuevo.");
+      setState("on");
+    }
   }
 
   const [testSent, setTestSent] = useState(false);

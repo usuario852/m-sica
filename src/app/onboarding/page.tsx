@@ -17,6 +17,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
   const active = groups.filter((g) => g.status === "active");
   if (active.length === 1 && !q.m && !q.e && !q.code) redirect(`/g/${active[0].slug}`);
   const pending = groups.filter((g) => g.status === "pending");
+  const former = groups.filter((g) => g.status === "left");
   return (
     <main className="auth">
       <div className="stack" style={{ width: "min(100%, 520px)" }}>
@@ -33,6 +34,13 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
               <Link key={g.slug} href={`/g/${g.slug}`} className="btn ghost">{g.name}</Link>
             ))}
           </div>
+        )}
+        {former.length > 0 && (
+          <section className="card stack-s" aria-label="Archivos de grupos anteriores">
+            <h3>Grupos anteriores</h3>
+            <p className="muted small">Puedes consultar el historial que se reveló antes de tu salida. Ya no puedes participar ni ver ciclos nuevos.</p>
+            {former.map((g) => <Link key={g.slug} href={`/history/${g.slug}`} className="btn ghost">Archivo de {g.name}</Link>)}
+          </section>
         )}
         {pending.length > 0 && (
           <div className="card">

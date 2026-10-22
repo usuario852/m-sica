@@ -1,6 +1,7 @@
 import "server-only";
 import webpush from "web-push";
 import type { Db } from "./db";
+import { isValidPushEndpoint } from "./pushEndpoint";
 
 /**
  * Avisos al teléfono (Web Push). Las llaves VAPID se generan una sola vez y se guardan en la base (no son de
@@ -18,11 +19,23 @@ async function vapid(db: Db): Promise<{ publicKey: string; privateKey: string }>
 
 export async function publicKey(db: Db) { return (await vapid(db)).publicKey; }
 
-export async function saveSub(db: Db, userId: string, sub: any) {
+export async function saveSub(db: Db, userId: string, sub: any, sessionId: string | null = null) {
   const endpoint = String(sub?.endpoint ?? "");
   const p256dh = String(sub?.keys?.p256dh ?? ""), auth = String(sub?.keys?.auth ?? "");
-  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) throw new Error("bad sub");
-  await db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES ($1,$2,$3,$4) ON CONFLICT (endpoint) DO UPDATE SET user_id=$2, p256dh=$3, auth=$4`, [endpoint, userId, p256dh, auth]);
+  if (!isValidPushEndpoint(endpoint) || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) throw new Error("bad sub");
+  await db.query(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth, session_id) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=$2, p256dh=$3, auth=$4, session_id=$5`, [endpoint, userId, p256dh, auth, sessionId]);
+}
+
+/**
+ * Reconciliación al abrir la app: si este dispositivo sigue suscrito a nombre de OTRA cuenta (alguien entró sin
+ * cerrar la sesión anterior), se desvincula para que no reciba avisos privados ajenos. Devuelve si es de este usuario.
+ */
+export async function reconcileSub(db: Db, userId: string, endpoint: string): Promise<boolean> {
+  const [row] = await db.query<{ user_id: string }>(`SELECT user_id FROM push_subs WHERE endpoint=$1`, [endpoint]);
+  if (!row) return false;
+  if (row.user_id !== userId) { await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [endpoint, row.user_id]); return false; }
+  return true;
 }
 
 export async function removeSub(db: Db, userId: string, endpoint: string) {
@@ -38,11 +51,17 @@ export async function sendTo(db: Db, userId: string, msg: { title: string; body:
   webpush.setVapidDetails(subject, k.publicKey, k.privateKey);
   let ok = 0;
   for (const s of subs) {
+    // Defence in depth: old rows created before endpoint validation must not
+    // become a server-side request target when a notification is sent.
+    if (!isValidPushEndpoint(String(s.endpoint ?? ""))) {
+      await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [s.endpoint, userId]);
+      continue;
+    }
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 6 * 3600, urgency: "normal" });
       ok++;
     } catch (e: any) {
-      if (e?.statusCode === 404 || e?.statusCode === 410) await db.query(`DELETE FROM push_subs WHERE endpoint=$1`, [s.endpoint]);
+      if (e?.statusCode === 404 || e?.statusCode === 410) await db.query(`DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2`, [s.endpoint, userId]);
     }
   }
   return ok;
@@ -59,51 +78,55 @@ const fmtWhen = (d: Date, now: Date) => {
   return `${dname} a las ${hour}`;
 };
 
-/** A quien todavía no entregó su reseña, un aviso suave ~24 horas antes y otro de recta final ~4 horas antes de revelar. */
-export async function remindMissing(db: Db, now = new Date()): Promise<{ sent: number; checked: number }> {
+/**
+ * A quien todavía no entregó su reseña: UN aviso ~24 h antes del cierre (preferencia del propietario).
+ * El aviso de recta final (~4 h) solo se envía si REMINDER_FINAL_HOURS está configurado.
+ * Idempotente bajo concurrencia: el envío se RECLAMA con INSERT ... ON CONFLICT antes de mandar;
+ * si no se pudo entregar a ningún dispositivo, se libera la reclamación para reintentar después.
+ */
+export async function remindMissing(db: Db, now = new Date(), opts: { groupId?: string; send?: typeof sendTo } = {}): Promise<{ sent: number; checked: number }> {
+  const send = opts.send ?? sendTo;
+  const finalHours = Number(process.env.REMINDER_FINAL_HOURS ?? "");
   const rows = await db.query<any>(
     `SELECT c.id AS cycle_id, c.target_at, g.slug, a.title, m.user_id,
             EXTRACT(EPOCH FROM (c.target_at - $1::timestamptz)) / 3600.0 AS hours_left
        FROM cycles c JOIN groups g ON g.id=c.group_id JOIN albums a ON a.id=c.album_id
        JOIN memberships m ON m.group_id=c.group_id AND m.status='active'
       WHERE c.status='listening' AND c.target_at > $1::timestamptz AND c.target_at < $1::timestamptz + interval '28 hours'
+        AND ($2::uuid IS NULL OR c.group_id=$2::uuid)
         AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.cycle_id=c.id AND r.user_id=m.user_id AND r.submitted_at IS NOT NULL)
         AND EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id=m.user_id)`,
-    [now.toISOString()],
+    [now.toISOString(), opts.groupId ?? null],
   );
   let sent = 0;
   for (const r of rows) {
     const hours = Number(r.hours_left);
     let kind: string | null = null;
     let body = "";
-    if (hours <= 4.5) {
+    if (Number.isFinite(finalHours) && finalHours > 0 && hours <= finalHours) {
       kind = "missing_4h";
-      body = `¡Quedan pocas horas! Se revela ${fmtWhen(new Date(r.target_at), now)}. Deja tu nota para no quedarte fuera.`;
-    } else if (hours <= 26) {
+      body = `¡Quedan pocas horas! La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)} (la inicia el líder). Deja tu reseña.`;
+    } else if (hours <= 24.5) {
       kind = "missing_24h";
-      body = `Mañana se revela el disco (${fmtWhen(new Date(r.target_at), now)}). Tómate un rato para escucharlo y dejar tu reseña.`;
+      body = `La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)}. Tómate un rato para escuchar el disco y dejar tu reseña.`;
     }
     if (!kind) continue;
-
-    const already = await db.query<any>(
-      `SELECT 1 FROM push_sent WHERE cycle_id=$1 AND user_id=$2 AND (kind=$3 OR (kind='missing' AND $3='missing_24h'))`,
+    // Compatibilidad con el registro antiguo 'missing' (equivale al de 24 h).
+    if (kind === "missing_24h") {
+      const legacy = await db.query(`SELECT 1 FROM push_sent WHERE cycle_id=$1 AND user_id=$2 AND kind='missing'`, [r.cycle_id, r.user_id]);
+      if (legacy.length) continue;
+    }
+    const claimed = await db.query(
+      `INSERT INTO push_sent (cycle_id, user_id, kind) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING 1`,
       [r.cycle_id, r.user_id, kind],
     );
-    if (already.length > 0) continue;
-
-    const n = await sendTo(db, r.user_id, {
-      title: `Te falta tu reseña de ${r.title}`,
-      body,
-      url: `/g/${r.slug}/review`,
-      tag: `${kind}-${r.cycle_id}`,
-    });
-    if (n > 0) {
-      sent++;
-      await db.query(
-        `INSERT INTO push_sent (cycle_id, user_id, kind) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-        [r.cycle_id, r.user_id, kind],
-      );
-    }
+    if (!claimed.length) continue; // otra invocación ya lo envió o lo está enviando
+    let n = 0;
+    try {
+      n = await send(db, r.user_id, { title: `Te falta tu reseña de ${r.title}`, body, url: `/g/${r.slug}/review`, tag: `${kind}-${r.cycle_id}` });
+    } catch { n = 0; }
+    if (n > 0) sent++;
+    else await db.query(`DELETE FROM push_sent WHERE cycle_id=$1 AND user_id=$2 AND kind=$3`, [r.cycle_id, r.user_id, kind]);
   }
   return { sent, checked: rows.length };
 }

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { validateSemanticFlags, flagsForReview } from '../src/lib/import/semanticReview.ts';
+const allowed = new Set([1,2,3]);
+assert.deepEqual(validateSemanticFlags({flags:[]},allowed),[]);
+assert.equal(validateSemanticFlags({flags:[{messageId:99,reason:'fuera del chat'}]},allowed),null);
+assert.equal(validateSemanticFlags({flags:[{messageId:2,reason:'nota citada de otro autor'}]},allowed)?.length,1);
+assert.equal(validateSemanticFlags({flags:[{messageId:2,reason:'nota citada de otro autor'},{messageId:2,reason:'duplicada nota citada'}]},allowed)?.length,1);
+assert.equal(validateSemanticFlags({flags:[{messageId:2,reason:'corto'}]},allowed),null);
+assert.equal(validateSemanticFlags({flags:'bad'},allowed),null);
+assert.equal(flagsForReview([{messageId:2,reason:'nota citada de otro autor'}],[1,2],null).review,true);
+assert.equal(flagsForReview([{messageId:2,reason:'nota citada de otro autor'}],[1],3).review,false);
+assert.equal(flagsForReview(null,[1],1).review,true);
+console.log('9/9 semantic second-pass checks passed');

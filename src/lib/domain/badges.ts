@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 
 export interface Badge {
@@ -269,7 +270,7 @@ export function computeBadges(
   return statsMap;
 }
 
-export async function getGroupMemberStatsAndBadges(db: Db, groupId: string): Promise<Map<string, MemberStats>> {
+export async function getGroupMemberStatsAndBadges(db: Db, groupId: string, viewerId?: string): Promise<Map<string, MemberStats>> {
   const members = await db.query<{ id: string; name: string; color: string; role: string }>(
     `SELECT u.id, u.display_name AS name, u.avatar_color AS color, m.role
        FROM memberships m
@@ -291,8 +292,8 @@ export async function getGroupMemberStatsAndBadges(db: Db, groupId: string): Pro
     `SELECT r.cycle_id, c.picker_id, r.user_id, r.rating, r.body, r.submitted_at, r.late
        FROM reviews r
        JOIN cycles c ON c.id = r.cycle_id
-      WHERE c.group_id = $1 AND c.status = 'revealed' AND r.submitted_at IS NOT NULL`,
-    [groupId],
+      WHERE c.group_id = $1 AND ${viewerId ? visibleCycleSql("c", "$2") : "c.status = 'revealed'"} AND r.submitted_at IS NOT NULL`,
+    viewerId ? [groupId, viewerId] : [groupId],
   );
 
   const records: RawReviewRecord[] = rawReviews.map((r) => ({

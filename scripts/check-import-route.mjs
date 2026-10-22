@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const route = fs.readFileSync(new URL('../src/app/api/import/route.ts', import.meta.url), 'utf8');
+const helper = fs.readFileSync(new URL('../src/lib/http/readJsonLimited.ts', import.meta.url), 'utf8');
+assert.match(route, /readJsonLimited<any>\(req, MAX_IMPORT_REQUEST_BYTES\)/, 'Import API uses bounded request parsing');
+assert.match(route, /MAX_IMPORT_REQUEST_BYTES = 9_500_000/, 'Import API declares an upper bound');
+assert.match(route, /body\.text\.length > 3_000_000/, 'Chat text has a logical size limit');
+assert.match(route, /body\.slug\.length > 100/, 'Group slug length is bounded');
+assert.match(helper, /req\.body\.getReader\(\)/, 'Body is streamed, not read in full');
+assert.match(helper, /size > maxBytes/, 'Streaming read aborts above limit');
+assert.match(helper, /TextDecoder\("utf-8", \{ fatal: true \}\)/, 'Malformed UTF-8 is rejected');
+console.log('7 import-route/body-size static checks passed');

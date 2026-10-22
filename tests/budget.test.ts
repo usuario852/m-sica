@@ -15,6 +15,12 @@ describe("presupuesto de IA", () => {
     expect(s.spent).toBeLessThanOrEqual(0.01 + 1e-9);
   });
 
+  it("reserva tambien el coste fijo de una llamada de busqueda web", async () => {
+    const { db, ids, g } = await setup(2);
+    const tiny = { ...cfg, dailyUserCapUsd: 1 };
+    await expect(reserve(db, tiny, { userId: ids[0], groupId: g.id, fn: "research", estInputTokens: 20, estMaxOutputTokens: 10, fixedCostUsd: 0.02 })).rejects.toThrow(/presupuesto mensual/);
+  });
+
   it("tope diario por usuario y liberación al fallar", async () => {
     const { db, ids, g } = await setup(2);
     const a = await reserve(db, cfg, { userId: ids[0], groupId: g.id, fn: "t", estInputTokens: 20, estMaxOutputTokens: 10 });

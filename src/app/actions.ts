@@ -12,6 +12,20 @@ import { clearSession, clientIp, homeFor, requireGroup, requireUser, setSessionC
 import { paletteFromUrl } from "@/lib/palette";
 import { artistCountry } from "@/lib/music/musicbrainz";
 
+/**
+ * Oído procesa los EVENTOS (revelación, importación, fuentes, edición) sin esperar a un cron:
+ * después de responder, drena la cola persistente con tiempo acotado. El cron es solo respaldo.
+ */
+async function kickOido() {
+  try {
+    const { after } = await import("next/server");
+    after(async () => {
+      const { drainAiJobs } = await import("@/lib/ai/workRunner");
+      await drainAiJobs(await getDb(), { maxJobs: 2, budgetMs: 55_000 });
+    });
+  } catch { /* fuera de un request (tests/scripts): la cola queda para el cron */ }
+}
+
 type Back = string;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -140,6 +154,16 @@ export async function setCyclePickerAction(slug: string, cycleId: string, f: For
   redirect(withMsg(`/g/${slug}/members`, "m", "Turno de esta semana reasignado con éxito."));
 }
 
+export async function correctHistoricalPickerAction(slug: string, cycleId: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  await guarded(back, async () => groups.correctHistoricalPicker(await getDb(), user.id, ctx.groupId,
+    cycleId, s(f, "pickerId"), s(f, "reason")));
+  revalidatePath(`/g/${slug}/archive`);
+  revalidatePath(back);
+  redirect(withMsg(back, "m", "Atribución corregida; el cambio quedó registrado."));
+}
+
 export async function transferOwnerAction(slug: string, userId: string) {
   const { user, ctx } = await requireGroup(slug);
   await guarded(`/g/${slug}/members`, async () => groups.transferOwnership(await getDb(), user.id, ctx.groupId, userId));
@@ -152,15 +176,17 @@ export async function leaveGroupAction(slug: string) {
   redirect("/onboarding");
 }
 
-export async function resetGroupHistoryAction(slug: string) {
+export async function resetGroupHistoryAction(slug: string, f: FormData) {
   const { user, ctx } = await requireGroup(slug);
+  if (s(f, "confirmName").trim() !== ctx.name) redirect(withMsg(`/g/${slug}/members`, "e", "Escribe el nombre exacto del grupo para confirmar el borrado."));
   await guarded(`/g/${slug}/members`, async () => groups.resetGroupHistory(await getDb(), user.id, ctx.groupId));
   revalidatePath(`/g/${slug}`);
   redirect(withMsg(`/g/${slug}/import`, "m", "Se borró todo el historial del grupo. Ya puedes subir tu chat de WhatsApp en limpio."));
 }
 
-export async function deleteGroupAction(slug: string) {
+export async function deleteGroupAction(slug: string, f: FormData) {
   const { user, ctx } = await requireGroup(slug);
+  if (s(f, "confirmName").trim() !== ctx.name) redirect(withMsg(`/g/${slug}/members`, "e", "Escribe el nombre exacto del grupo para confirmar su eliminación."));
   await guarded(`/g/${slug}/members`, async () => groups.deleteGroup(await getDb(), user.id, ctx.groupId));
   redirect(withMsg("/onboarding", "m", "El grupo ha sido eliminado."));
 }
@@ -236,7 +262,8 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
       source: s(f, "deezerId") ? "deezer" : s(f, "mbid") ? "musicbrainz" : "manual",
     }, customTarget),
   );
-  // Oído empieza a escribir la ficha y la trivia del disco apenas se elige (nadie tiene que pedirlo).
+  // Trivia sin notas ajenas puede prepararse durante la escucha;
+  // la ficha editorial y las interpretaciones esperan hasta la revelación.
   try {
     const { aiEnabled } = await import("@/lib/ai/budget");
     if (aiEnabled()) {
@@ -245,7 +272,7 @@ export async function chooseAlbumAction(slug: string, cycleId: string, f: FormDa
         const c = (await db.query<any>(`SELECT group_id, album_id FROM cycles WHERE id=$1`, [cycleId]))[0];
         if (!c?.album_id) return;
         const o = await import("@/lib/ai/oido");
-        await o.aiInBackground(db, c.group_id, `story:${c.album_id}`, () => o.albumStory(db, user.id, c.album_id));
+        // El contenido de trivia debe ser factual; no usarlo para revelar reseñas ni notas.
         await o.aiInBackground(db, c.group_id, `trivia:${c.album_id}`, () => o.albumTrivia(db, user.id, c.album_id));
       });
     }
@@ -290,7 +317,6 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   const back = `/g/${slug}/review`;
   const intent = s(f, "intent");
   await guarded(back, async () => {
-    await reviews.setListened(db, user.id, cycleId, true);
     const body = s(f, "body");
     const quote = s(f, "quote").trim() || (intent === "submit" ? reviews.autoQuote(body) : null);
     const input = { body, rating: s(f, "rating") || null, quote, favTrack: s(f, "favTrack") || null, top: s(f, "top") || "[]" };
@@ -300,14 +326,21 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
   redirect(withMsg(back, "m", intent === "submit" ? "Reseña enviada. Puedes editarla hasta la revelación." : "Borrador guardado."));
 }
 
+/**
+ * Autoguardado SOLO del texto: conserva la nota y el top ya guardados, nunca marca "escuchado" y nunca toca
+ * una reseña entregada (autosave=true). El borrador completo lo guarda ReviewAutoSave.
+ */
 export async function autoSaveDraftAction(slug: string, cycleId: string, body: string, quote?: string) {
   const { user } = await requireGroup(slug);
   const db = await getDb();
-  await reviews.setListened(db, user.id, cycleId, true);
+  const mine = await reviews.getMyReview(db, user.id, cycleId);
+  if (mine.submitted) return { ok: true, savedAt: new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) };
   await reviews.saveDraft(db, user.id, cycleId, {
     body,
     quote: quote ? quote.trim() : null,
-  });
+    rating: mine.rating ?? null,
+    top: JSON.stringify(mine.top ?? []),
+  }, true);
   return { ok: true, savedAt: new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) };
 }
 
@@ -321,7 +354,25 @@ export async function addReevaluationAction(slug: string, cycleId: string, f: Fo
 // ---------- revelación ----------
 export async function revealAction(slug: string, cycleId: string) {
   const { user } = await requireGroup(slug);
-  await guarded(`/g/${slug}`, async () => reveal.revealCycle(await getDb(), user.id, cycleId));
+  const revealed = await guarded(`/g/${slug}`, async () => reveal.revealCycle(await getDb(), user.id, cycleId));
+  // El Wrapped se anuncia con push una sola vez, sin retrasar la navegacion del propietario.
+  if (!revealed.already) {
+    try {
+      const { after } = await import("next/server");
+      after(async () => {
+        const db = await getDb();
+        const { activeMemberIds } = await import("@/lib/domain/groups");
+        const { sendTo } = await import("@/lib/push");
+        const members = await activeMemberIds(db, revealed.groupId);
+        await Promise.allSettled(members.map((uid) => sendTo(db, uid, {
+          title: "La revelacion ya esta aqui",
+          body: "Tu grupo acaba de revelar el album. Abre Música para vivir el Wrapped.",
+          url: `/g/${slug}/reveal/${cycleId}`,
+          tag: `reveal-${cycleId}`,
+        })));
+      });
+    } catch { /* El Wrapped funciona aunque los push no esten disponibles. */ }
+  }
   try {
     const { aiEnabled } = await import("@/lib/ai/budget");
     if (aiEnabled()) {
@@ -329,7 +380,7 @@ export async function revealAction(slug: string, cycleId: string) {
       after(async () => {
         const db = await getDb();
         const { loadWrapped } = await import("@/lib/domain/wrapped");
-        const w = await loadWrapped(db, cycleId);
+        const w = await loadWrapped(db, cycleId, user.id);
         const o = await import("@/lib/ai/oido");
         await o.wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null);
         const g = (await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]))[0];
@@ -339,6 +390,7 @@ export async function revealAction(slug: string, cycleId: string) {
       });
     }
   } catch { /* la escena se arma al abrir la revelación */ }
+  await kickOido();
   redirect(`/g/${slug}/reveal/${cycleId}`);
 }
 
@@ -377,10 +429,8 @@ export async function toggleReactionOptimisticAction(slug: string, cycleId: stri
 export async function predictAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const guess = Number(s(f, "guess"));
-  if (Number.isFinite(guess) && guess >= 1 && guess <= 10) {
-    const { savePrediction } = await import("@/lib/domain/predictions");
-    await savePrediction(await getDb(), user.id, cycleId, guess);
-  }
+  const { savePrediction } = await import("@/lib/domain/predictions");
+  await guarded(`/g/${slug}`, async () => savePrediction(await getDb(), user.id, cycleId, guess));
   revalidatePath(`/g/${slug}`);
   redirect(`/g/${slug}`);
 }
@@ -392,6 +442,31 @@ export async function dismissNotificationsAction(slug: string) {
 }
 
 // ---------- Oído (IA) ----------
+/** Lectura posterior al Wrapped, siempre autorizada dentro del dominio. */
+export async function generateReviewReadingAction(slug: string, cycleId: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  const db = await getDb();
+  const own = await db.query(`SELECT 1 FROM cycles WHERE id=$1 AND group_id=$2`, [cycleId, ctx.groupId]);
+  if (!own[0]) redirect(withMsg(`/g/${slug}/archive`, "e", "Ese ciclo no pertenece a este club."));
+  const { generateReviewReading } = await import("@/lib/ai/reviewReading");
+  await guarded(back, () => generateReviewReading(db, user.id, cycleId));
+  revalidatePath(back);
+  redirect(back + "#entre-lineas");
+}
+
+/** Lectura longitudinal por integrante; sin divulgar reseñas del ciclo vigente. */
+export async function generateTrajectoryAction(slug: string, memberId: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/perfiles/${memberId}`;
+  if (!/^[0-9a-f-]{36}$/i.test(memberId)) redirect(`/g/${slug}/perfiles`);
+  const { generateTrajectoryReading } = await import("@/lib/ai/trajectory");
+  const db = await getDb();
+  await guarded(back, () => generateTrajectoryReading(db, user.id, ctx.groupId, memberId));
+  revalidatePath(back);
+  redirect(back + "#evolucion-oido");
+}
+
 export async function oidoSummaryAction(slug: string, cycleId: string) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}/ai?tab=sum&c=${cycleId}`;
@@ -455,6 +530,18 @@ export async function reassignReviewAction(slug: string, cycleId: string, fromUs
   redirect(withMsg(back, "m", "Reseña reasignada correctamente."));
 }
 
+/** Corrección histórica auditada de una nota importada mal leída. El texto original no cambia. */
+export async function correctImportedRatingAction(slug: string, cycleId: string, userId: string, f: FormData) {
+  const { user } = await requireGroup(slug);
+  const back = `/g/${slug}/archive/${cycleId}`;
+  if (!/^[0-9a-f-]{36}$/i.test(cycleId) || !/^[0-9a-f-]{36}$/i.test(userId)) redirect(`/g/${slug}/archive`);
+  const r = await guarded(back, async () => reviews.correctImportedRating(await getDb(), user.id, cycleId, userId, s(f, "rating"), s(f, "reason")));
+  revalidatePath(back);
+  revalidatePath(`/g/${slug}/archive`);
+  revalidatePath(`/g/${slug}/stats`);
+  redirect(withMsg(back, "m", `Nota corregida de ${r.previous} a ${r.rating}. Media, rankings y Wrapped ya usan la nota corregida.`));
+}
+
 export async function assignOrphanReviewAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const toUserId = s(f, "toUserId");
@@ -508,27 +595,57 @@ export async function importEditAction(slug: string, key: string, f: FormData) {
     c.picker = s(f, "picker") || c.picker;
     c.isOpen = f.get("isOpen") === "on";
     const y = s(f, "ytm").trim();
-    c.ytm = /^https:\/\/(music\.)?youtube\.com\/playlist\?list=OLAK5uy_[A-Za-z0-9_-]+/.test(y) ? `https://music.youtube.com/playlist?list=${/list=(OLAK5uy_[A-Za-z0-9_-]+)/.exec(y)![1]}` : null;
+    let accepted: string | null = null;
+    try {
+      const u = new URL(y);
+      const allowed = ["music.youtube.com", "open.spotify.com", "music.apple.com", "www.deezer.com", "deezer.com", "www.youtube.com", "youtube.com"];
+      if (u.protocol === "https:" && (allowed.includes(u.hostname) || (u.hostname.endsWith(".bandcamp.com") && u.hostname.length > ".bandcamp.com".length))) {
+        u.searchParams.delete("si");
+        accepted = u.toString();
+      }
+    } catch { /* enlace vacío o no válido */ }
+    c.ytm = accepted;
     if (/^\d{4}-\d{2}-\d{2}$/.test(s(f, "date"))) c.date = s(f, "date");
     c.reviews.forEach((r, i) => {
       const raw = s(f, `rating:${i}`).replace(",", ".");
       const v = Number(raw);
-      r.rating = raw && Number.isFinite(v) ? Math.min(10, Math.max(1, Math.round(v * 2) / 2)) : null;
+      if (raw && (!Number.isFinite(v) || v < 1 || v > 10 || !Number.isInteger(v * 2))) throw invalid(`Nota de ${r.who}: debe ser del 1 al 10 en medios puntos.`);
+      const choice = s(f, `ratingChoice:${i}`);
+      if (r.needsRatingReview && choice && choice !== "manual") {
+        const selected = r.ratingOptions?.find(o => String(o.messageId) === choice);
+        if (!selected) throw invalid(`Evidencia de nota no válida para ${r.who}.`);
+        r.rating = selected.rating;
+        r.ratingRaw = selected.raw;
+        r.ratingMessageId = selected.messageId;
+        r.needsRatingReview = false;
+      } else if (r.needsRatingReview && choice !== "manual") {
+        r.rating = null;
+      } else {
+        r.rating = raw ? v : null;
+        r.ratingMessageId = null;
+        r.needsRatingReview = false;
+      }
       r.include = f.get(`include:${i}`) === "on";
+      r.top = s(f, `top:${i}`).split("|").map((x) => x.trim()).filter(Boolean).slice(0, 20);
     });
     if (s(f, "skip") === "1") c.status = "skipped";
+    if (s(f, "restore") === "1") { c.status = "pending"; c.note = undefined; }
   }));
   redirect(back.replace(/#.*/, "") + `?m=${encodeURIComponent("Cambios guardados.")}#${key}`);
 }
-export async function importApproveAction(slug: string, key: string) {
+export async function importApproveAction(slug: string, key: string, f: FormData) {
   const { user, ctx } = await requireGroup(slug);
   const back = `/g/${slug}/import`;
   const { approveCycle } = await import("@/lib/domain/importer");
   const { findAlbum } = await import("@/lib/music/deezer");
+  const { findOriginalCover } = await import("@/lib/music/covers");
   let note = "";
   await guarded(back, async () => {
-    note = await approveCycle(await getDb(), user.id, ctx.groupId, key, { findAlbum, palette: paletteFromUrl });
+    note = await approveCycle(await getDb(), user.id, ctx.groupId, key,
+      { findAlbum, fallbackAlbum: findOriginalCover, palette: paletteFromUrl },
+      { addMissing: f.get("addMissing") === "on", replaceImported: f.get("replaceImported") === "on" });
   });
+  await kickOido();
   redirect(withMsg(back, "m", `Importado: ${note}`) + `#${key}`);
 }
 export async function importDiscardAction(slug: string) {
@@ -537,6 +654,27 @@ export async function importDiscardAction(slug: string) {
   await guarded(`/g/${slug}/import`, async () => discardDraft(await getDb(), user.id, ctx.groupId));
   redirect(`/g/${slug}/import`);
 }
+/** Aportar una fuente PUBLICA al dossier sin reescribir los datos historicos del club. */
+export async function addAlbumSourceAction(slug: string, albumId: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/album/${albumId}?tab=historia`;
+  const { addSourceLink } = await import("@/lib/ai/research");
+  await guarded(back, async () => addSourceLink(await getDb(), user.id, ctx.groupId, albumId, s(f, "sourceUrl")));
+  revalidatePath(`/g/${slug}/album/${albumId}`);
+  await kickOido();
+  redirect(withMsg(back, "m", "Fuente incorporada. Oído vuelve a investigar en segundo plano."));
+}
+
+export async function refreshAlbumResearchAction(slug: string, albumId: string) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/album/${albumId}?tab=historia`;
+  const { refreshResearch } = await import("@/lib/ai/research");
+  await guarded(back, async () => refreshResearch(await getDb(), user.id, ctx.groupId, albumId));
+  revalidatePath(`/g/${slug}/album/${albumId}`);
+  await kickOido();
+  redirect(withMsg(back, "m", "Oído busca nuevas fuentes en segundo plano. Tus reseñas y puntuaciones no cambian."));
+}
+
 export async function albumStoryResetAction(slug: string, albumId: string) {
   const { user } = await requireGroup(slug);
   const back = `/g/${slug}/album/${albumId}`;
@@ -557,4 +695,20 @@ export async function waMessageAction(slug: string, cycleId: string) {
   const { waMessage } = await import("@/lib/ai/oido");
   await guarded(back, async () => waMessage(await getDb(), user.id, cycleId));
   redirect(back + "#wa");
+}
+
+/** Corregir evidencia omitida antes o después de importar, con auditoría. */
+export async function importLinkEvidenceAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/import`;
+  const messageId = Number(s(f, 'messageId'));
+  const target = s(f, 'target');
+  const splitAt = target.lastIndexOf('|');
+  const cycleKey = splitAt < 0 ? '' : target.slice(0, splitAt);
+  const reviewIndex = Number(splitAt < 0 ? NaN : target.slice(splitAt + 1));
+  if (!Number.isSafeInteger(messageId) || !Number.isSafeInteger(reviewIndex)) redirect(withMsg(back, 'e', 'Identificador inválido.'));
+  const { linkUnresolvedRating } = await import('@/lib/domain/importer');
+  await guarded(back, async () => linkUnresolvedRating(await getDb(), user.id, ctx.groupId, messageId, cycleKey, reviewIndex));
+  revalidatePath(back);
+  redirect(withMsg(back, 'm', 'Evidencia vinculada y cambio auditado.'));
 }

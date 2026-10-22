@@ -62,6 +62,28 @@ describe("autenticación", () => {
     await expect(redeemResetCode(db, { username: "otro", code, newPassword: "nueva-contraseña-3" })).rejects.toThrow(/caducado|no válido/);
   });
 
+  it("limita a 15 integrantes activos incluso con aprobaciones sucesivas", async () => {
+    const db = await createMemoryDb();
+    const owner = await register(db, { username: "due", displayName: "Dueño", password: "contraseña-1" });
+    const g = await createGroup(db, owner, "Club máximo");
+    const code = (await currentInvite(db, owner, g.id))!;
+    const ids: string[] = [];
+    for (let i = 1; i <= 15; i++) {
+      const rows = await db.query<{ id: string }>(
+        `INSERT INTO users (username, display_name, password_hash) VALUES ($1,$2,'test-hash') RETURNING id`,
+        [`miembro${i}`, `Miembro ${i}`],
+      );
+      ids.push(rows[0].id);
+      await requestJoin(db, rows[0].id, code);
+      if (i <= 14) await decideJoin(db, owner, g.id, rows[0].id, true);
+    }
+    const active = await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM memberships WHERE group_id=$1 AND status='active'`, [g.id]);
+    expect(Number(active[0].count)).toBe(15);
+    await expect(decideJoin(db, owner, g.id, ids[14], true)).rejects.toThrow(/límite provisional de 15/);
+    const after = await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM memberships WHERE group_id=$1 AND status='active'`, [g.id]);
+    expect(Number(after[0].count)).toBe(15);
+  });
+
   it("registro abierto no da acceso a grupos; ingreso requiere aprobación", async () => {
     const db = await createMemoryDb();
     const owner = await register(db, { username: "due", displayName: "D", password: "contraseña-1" });

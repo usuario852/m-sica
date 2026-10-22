@@ -63,7 +63,6 @@ ok("miembro no propietario no ve el panel del propietario", (await dani.locator(
 
 // 3) Dani y Caro entregan; Ana ve el panel y revela
 await dani.goto(`${BASE}/g/${slug}/review`);
-await dani.check("#listened");
 await dani.fill("#body", "Reseña de Dani, directa y sincera sobre el disco.");
 await dani.locator("#rating-range").fill("6.5");
 await dani.click('button[value="submit"]');
@@ -71,17 +70,16 @@ await dani.waitForURL(/m=/);
 const caroCtx = await newCtx(390, 844);
 const caro = await login(caroCtx, "demo_caro");
 await caro.goto(`${BASE}/g/${slug}/review`);
-await caro.check("#listened");
 await caro.fill("#body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
 await caro.locator("#rating-range").fill("8");
 await caro.click('button[value="submit"]');
 await caro.waitForURL(/m=/);
 await ana.goto(`${BASE}/g/${slug}`);
-ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las cuatro perspectivas")').count()) === 1);
+ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las perspectivas")').count()) === 1);
 await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
 await caro.goto(`${BASE}/g/${slug}`);
 ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
-await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las cuatro perspectivas")')]);
+await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las perspectivas")')]);
 await ana.waitForTimeout(800);
 await ana.screenshot({ path: "shots/m-fp-0-open.png" });
 const names = [];
@@ -91,7 +89,7 @@ for (let i = 1; i <= 16; i++) {
   if ([1, 2, 5, 6, 7, 8, 9].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
 }
 const finalText = await ana.locator(".wr").innerText();
-ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar al grupo de WhatsApp/.test(finalText) && /Media/.test(finalText));
+ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar a(l grupo de)? WhatsApp/.test(finalText) && /Media/.test(finalText));
 await ana.keyboard.press("ArrowLeft");
 await ana.waitForTimeout(600);
 ok("retroceso manual funciona", (await ana.locator(".wr-scene").innerText()).length > 0);
@@ -158,8 +156,31 @@ ok("la nota de la persona sale sobre su color", !!colors, JSON.stringify(colors)
 
 // 7) Elegir álbum (Dani es quien elige en el ciclo siguiente)
 const pickCtx = await newCtx(360, 800);
-const pick = await login(pickCtx, "demo_dani");
+// Dani no vio la revelación: al entrar se abre SOLA; si la interrumpe, se reanuda; al terminarla deja de aparecer.
+const pick = await pickCtx.newPage();
+const seenLog = [];
+pick.on("response", async (r) => { if (r.url().includes("/api/reveal/seen")) seenLog.push(`${r.status()} ${r.request().postData()} ${await r.text().catch(() => "")}`); });
+await pick.goto(BASE + "/login");
+await pick.fill("#username", "demo_dani");
+await pick.fill("#password", PW);
+await pick.click("button[type=submit]");
+await pick.waitForURL(/\/reveal\//, { timeout: 20000 }).catch(() => {});
+ok("la revelación pendiente se abre sola al entrar", /\/reveal\//.test(pick.url()), pick.url());
+const sceneNo = async () => Number(((await pick.locator("text=/Escena \\d+ de \\d+/").first().textContent().catch(() => "")) ?? "").match(/Escena (\d+)/)?.[1] ?? 0);
+for (let i = 0; i < 2; i++) { await pick.keyboard.press("ArrowRight"); await pick.waitForTimeout(500); }
+const reached = await sceneNo();
+await pick.waitForTimeout(800);
+await pick.goto(`${BASE}/g/${slug}`); // interrumpe
+await pick.waitForURL(/\/reveal\//, { timeout: 20000 }).catch(() => {});
+await pick.waitForTimeout(600);
+const resumed = await sceneNo();
+ok("progreso de la revelación aceptado por el servidor (sin 403 de origen)", seenLog.length > 0 && seenLog.every((x) => x.startsWith("200")), seenLog.map((x) => x.slice(0, 3)).join(","));
+ok("si se interrumpe, se reanuda donde quedó", /\/reveal\//.test(pick.url()) && resumed >= reached && reached > 1, `llegó a ${reached}, reanuda en ${resumed}`);
+for (let i = 0; i < 40; i++) { await pick.keyboard.press("ArrowRight"); await pick.waitForTimeout(120); }
+await pick.waitForTimeout(1200);
 await pick.goto(`${BASE}/g/${slug}/pick`);
+await pick.waitForTimeout(1500);
+ok("completada, ya no se vuelve a abrir sola", /\/pick/.test(pick.url()), pick.url());
 await pick.waitForTimeout(300);
 await pick.screenshot({ path: "shots/m360-pick.png" });
 ok("360x800 elegir álbum sin scroll horizontal", await pick.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
@@ -168,7 +189,7 @@ ok("elegir álbum: objetivos táctiles >= 44 px", tinyPick.length === 0, tinyPic
 await pick.locator("summary:has-text('Escribirlo a mano')").click();
 await pick.fill("#title", "Álbum de prueba");
 await pick.fill("#artist", "Artista de prueba (ficticio)");
-await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("form[aria-label='Datos del álbum a mano'] button:has-text('Proponer para el sábado')")]);
+await Promise.all([pick.waitForURL(/\/g\/[^/]+(\?|$)/), pick.click("form[aria-label='Datos del álbum a mano'] button:has-text('Proponer este álbum')")]);
 ok("confirmar álbum manualmente vuelve al inicio con el álbum elegido", (await pick.content()).includes("Álbum de prueba"));
 
 await browser.close();

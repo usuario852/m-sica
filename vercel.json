@@ -1,4 +1,7 @@
 {
   "regions": ["gru1"],
-  "crons": [{ "path": "/api/cron/remind", "schedule": "0 17 * * *" }]
+  "crons": [
+    { "path": "/api/cron/remind", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/oido", "schedule": "0 9 * * *" }
+  ]
 }

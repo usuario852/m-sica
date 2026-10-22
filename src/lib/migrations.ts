@@ -304,4 +304,155 @@ CREATE TABLE IF NOT EXISTS push_sent (
   PRIMARY KEY (cycle_id, user_id, kind)
 )`,
   },
+  {
+    id: "007_reveal_views",
+    sql: `
+CREATE TABLE IF NOT EXISTS reveal_views (
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  first_opened_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (cycle_id, user_id)
+)`,
+  },
+  {
+    id: "008_import_review_changes",
+    sql: `
+CREATE TABLE IF NOT EXISTS import_review_changes (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  imported_by uuid NOT NULL REFERENCES users(id),
+  old_record jsonb NOT NULL,
+  new_record jsonb NOT NULL,
+  changed_at timestamptz NOT NULL DEFAULT now()
+)`,
+  },
+  {
+    id: "009_reveal_visual_snapshot",
+    sql: `
+ALTER TABLE reveal_events ADD COLUMN IF NOT EXISTS cover_url text;
+-- split
+ALTER TABLE reveal_events ADD COLUMN IF NOT EXISTS cover_palette jsonb;
+-- split
+UPDATE reveal_events e SET cover_url=a.cover_url, cover_palette=a.palette
+  FROM cycles c JOIN albums a ON a.id=c.album_id WHERE e.cycle_id=c.id`,
+  },
+  {
+    id: "010_departure_archive",
+    sql: `ALTER TABLE memberships ADD COLUMN IF NOT EXISTS left_at timestamptz;
+-- split
+UPDATE memberships SET left_at=now() WHERE status='left' AND left_at IS NULL`,
+  },
+  {
+    id: "011_membership_periods",
+    sql: `CREATE TABLE IF NOT EXISTS membership_periods (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at timestamptz NOT NULL,
+  left_at timestamptz,
+  CHECK (left_at IS NULL OR left_at >= joined_at)
+);
+-- split
+CREATE INDEX IF NOT EXISTS membership_periods_access_idx ON membership_periods(group_id,user_id,joined_at,left_at);
+-- split
+CREATE UNIQUE INDEX IF NOT EXISTS membership_periods_one_open_idx ON membership_periods(group_id,user_id) WHERE left_at IS NULL;
+-- split
+INSERT INTO membership_periods(group_id,user_id,joined_at,left_at)
+ SELECT group_id,user_id,COALESCE(joined_at,created_at),
+   CASE WHEN status='active' THEN NULL ELSE COALESCE(left_at,now()) END
+ FROM memberships WHERE status IN ('active','left')
+ AND NOT EXISTS (SELECT 1 FROM membership_periods p WHERE p.group_id=memberships.group_id AND p.user_id=memberships.user_id)`
+  },  {
+    id: "012_import_evidence_history",
+    sql: `CREATE TABLE IF NOT EXISTS import_evidence_history (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  corrected_by uuid NOT NULL REFERENCES users(id),
+  source_message_id bigint NOT NULL,
+  source_author text NOT NULL,
+  source_at timestamptz,
+  source_text text NOT NULL,
+  previous_rating numeric(3,1) NOT NULL,
+  corrected_rating numeric(3,1) NOT NULL,
+  corrected_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (corrected_rating BETWEEN 1 AND 10 AND corrected_rating * 2 = trunc(corrected_rating * 2))
+);
+-- split
+CREATE INDEX IF NOT EXISTS import_evidence_history_cycle_idx ON import_evidence_history(group_id,cycle_id,corrected_at)`,
+  },
+  {
+    id: "013_ai_work_queue",
+    sql: `CREATE TABLE IF NOT EXISTS ai_work_queue (
+  id bigserial PRIMARY KEY,
+  job_key text NOT NULL UNIQUE,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  album_id uuid NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+  actor_id uuid NOT NULL REFERENCES users(id),
+  kind text NOT NULL CHECK (kind IN ('album_research','album_story')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','done','failed')),
+  attempts int NOT NULL DEFAULT 0,
+  available_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+-- split
+CREATE INDEX IF NOT EXISTS ai_work_queue_ready_idx ON ai_work_queue(status,available_at,locked_until)`
+  },
+  {
+    // Lease con token: un worker cuyo lease expiró ya no puede completar ni reprogramar el trabajo de otro.
+    // rerun_requested: un evento (corrección, edición, importación) llegó mientras el trabajo corría.
+    id: "014_ai_queue_leases",
+    sql: `ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS lease_id uuid;
+-- split
+ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS rerun_requested boolean NOT NULL DEFAULT false;
+-- split
+ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+-- split
+CREATE INDEX IF NOT EXISTS ai_work_queue_errors_idx ON ai_work_queue(updated_at) WHERE last_error IS NOT NULL`,
+  },
+  {
+    // Corrección histórica de una nota mal importada: el texto original nunca cambia; queda auditoría completa.
+    id: "015_rating_corrections",
+    sql: `CREATE TABLE IF NOT EXISTS rating_corrections (
+  id bigserial PRIMARY KEY,
+  group_id uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  cycle_id uuid NOT NULL REFERENCES cycles(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  corrected_by uuid NOT NULL REFERENCES users(id),
+  source text NOT NULL CHECK (source IN ('owner','whatsapp_evidence','reimport')),
+  previous_rating numeric(3,1) NOT NULL,
+  corrected_rating numeric(3,1) NOT NULL,
+  reason text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (corrected_rating BETWEEN 1 AND 10 AND corrected_rating * 2 = trunc(corrected_rating * 2)),
+  CHECK (previous_rating <> corrected_rating),
+  CHECK (length(reason) BETWEEN 8 AND 500)
+);
+-- split
+CREATE INDEX IF NOT EXISTS rating_corrections_cycle_idx ON rating_corrections(cycle_id, created_at)`,
+  },
+  {
+    // La revelación pendiente se considera VISTA al llegar al final, no al abrirla; se guarda la escena para reanudar.
+    // Las filas previas (marcadas al abrir) se dan por completadas para no volver a mostrar revelaciones antiguas.
+    id: "016_reveal_progress",
+    sql: `ALTER TABLE reveal_views ADD COLUMN IF NOT EXISTS last_scene int NOT NULL DEFAULT 0;
+-- split
+ALTER TABLE reveal_views ADD COLUMN IF NOT EXISTS completed_at timestamptz;
+-- split
+UPDATE reveal_views SET completed_at=first_opened_at WHERE completed_at IS NULL`,
+  },
+  {
+    // La suscripción push pertenece a la SESIÓN que la creó: cerrar sesión la elimina (cambio de cuenta en el mismo móvil).
+    id: "017_push_session",
+    sql: `ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS session_id text REFERENCES sessions(id) ON DELETE CASCADE;
+-- split
+CREATE INDEX IF NOT EXISTS push_subs_session_idx ON push_subs(session_id)`,
+  },
+
 ];

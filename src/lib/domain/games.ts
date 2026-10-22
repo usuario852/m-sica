@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { requireMember } from "./groups";
 
@@ -11,9 +12,9 @@ export async function revealedRows(db: Db, userId: string, groupId: string): Pro
   await requireMember(db, userId, groupId);
   const r = await db.query<any>(
     `SELECT c.id AS cycle_id, a.title, a.artist, a.cover_url, c.revealed_at, u.id AS user_id, u.display_name, u.avatar_color, r.rating, r.body, r.quote
-       FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC`,
-    [groupId],
+       FROM cycles c JOIN albums a ON a.id=c.album_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
+      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC`,
+    [groupId, userId],
   );
   return r.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, artist: x.artist, cover: x.cover_url ?? null, revealedAt: new Date(x.revealed_at), userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating), body: x.body, quote: x.quote }));
 }
@@ -125,7 +126,7 @@ export function whoWrote(rows: Row[], n = 6, seed = Date.now()): WhoQ[] {
   let x = Math.abs(seed) % 2147483647;
   if (x === 0) x = 1;
   const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
-  const pool = rows.map((r) => ({ r, s: firstSentence(r) })).filter((p) => p.s.length >= 20);
+  const pool = rows.map((r) => ({ r, s: firstSentence(r) })).filter((p) => p.s.length >= 20 && p.r.body.includes(p.s) && !names.some((name) => p.s.toLocaleLowerCase().includes(name.toLocaleLowerCase())));
   const out: WhoQ[] = [];
   const used = new Set<number>();
   const max = Math.min(n, pool.length);
@@ -152,4 +153,25 @@ export function hiloAlbums(rows: Row[]) {
   const by = new Map<string, Row[]>();
   for (const r of rows) (by.get(r.cycleId) ?? by.set(r.cycleId, []).get(r.cycleId)!).push(r);
   return [...by.values()].map((l) => ({ title: l[0].title, artist: l[0].artist, cover: l[0].cover, mean: Math.round((l.reduce((a, r) => a + r.rating, 0) / l.length) * 10) / 10 }));
+}
+
+/** Coincidencias entre dos personas, calculadas exclusivamente sobre ciclos revelados. */
+export interface PairAffinity { aId: string; bId: string; a: string; b: string; shared: number; meanGap: number; agreement: number }
+export function pairAffinities(rows: Row[], minimumShared = 2): PairAffinity[] {
+  const people = new Map<string, { name: string; byCycle: Map<string, number> }>();
+  for (const r of rows) {
+    if (!Number.isFinite(r.rating) || r.rating < 1 || r.rating > 10) continue;
+    if (!people.has(r.userId)) people.set(r.userId, { name: r.name, byCycle: new Map() });
+    people.get(r.userId)!.byCycle.set(r.cycleId, r.rating);
+  }
+  const ids = [...people.keys()];
+  const out: PairAffinity[] = [];
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = people.get(ids[i])!, b = people.get(ids[j])!;
+    const gaps = [...a.byCycle].filter(([id]) => b.byCycle.has(id)).map(([id, v]) => Math.abs(v - b.byCycle.get(id)!));
+    if (gaps.length < minimumShared) continue;
+    const meanGap = Math.round(mean(gaps) * 100) / 100;
+    out.push({ aId: ids[i], bId: ids[j], a: a.name, b: b.name, shared: gaps.length, meanGap, agreement: Math.round(100 * (1 - meanGap / 9)) });
+  }
+  return out.sort((a, b) => a.meanGap - b.meanGap || b.shared - a.shared);
 }

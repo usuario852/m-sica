@@ -76,6 +76,7 @@ export default async function Archive({ params, searchParams }: { params: Promis
             </div>
           )}
         </div>
+        <Link href={`/g/${slug}/perfiles`} className="btn ghost" style={{ alignSelf: "flex-start" }}>Explorar perfiles musicales ↗</Link>
         {all.length > 0 && (
           <>
             <nav className="seg" aria-label="Cómo ver el archivo">

@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
@@ -19,9 +20,7 @@ import ScreenTint from "@/components/ScreenTint";
 import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
 import { countryName } from "@/lib/countries";
-import { getStory, STORY_VERSION, aiInBackground, albumStory } from "@/lib/ai/oido";
-import AutoRefresh from "@/components/AutoRefresh";
-import { aiEnabled } from "@/lib/ai/budget";
+import { getStory } from "@/lib/ai/oido";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
 import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction, predictAction } from "@/app/actions";
@@ -57,7 +56,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const mine = listening ? await getMyReview(db, user.id, cycle.id) : null;
   const ready = listening && isOwner ? await readiness(db, cycle.id) : null;
   const exceptions = listening && isOwner ? await db.query<any>(`SELECT e.user_id, u.display_name, e.reason FROM cycle_exceptions e JOIN users u ON u.id=e.user_id WHERE e.cycle_id=$1`, [cycle.id]) : [];
-  const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
+  const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   // Avisos: el líder ve todos; los demás solo lo esencial (hay álbum, se reveló, cambió la hora, te aceptaron).
   const notes = await db.query<any>(
     `SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL AND ($3::boolean OR kind IN ('album_chosen','revealed','deadline_changed','join_approved')) ORDER BY created_at DESC LIMIT 5`,
@@ -65,9 +64,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   );
   const members = await listMembers(db, ctx.groupId);
   const story = album ? await getStory(db, album.id) : null;
-  const ai = aiEnabled();
-  // La ficha se arma sola en segundo plano en cuanto hay disco (o se actualiza si es de una versión anterior).
-  if (album && ai && !album.is_fixture && (!story || story.v !== STORY_VERSION)) after(() => aiInBackground(db, ctx.groupId, `story:${album.id}`, () => albumStory(db, user.id, album.id, { force: !!story })));
+  // Oido NO investiga ni redacta opiniones externas durante la escucha.
+  // La ficha editorial se inicia desde la pagina del album SOLO tras la revelacion.
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   let previewUrl: string | null = null;
@@ -179,18 +177,20 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                 </div>
               )}
               <div className="home-desc rise d3">
-                {story && (story.resumen || story.entradilla) ? (
+                {listening ? (
+                  <p>Este disco se escucha sin ver puntuaciones externas ni reseñas de críticos. Descubre su sonido, explora los créditos y forma tu propia opinión. Oído reserva el debate y las comparaciones para después del Wrapped.</p>
+                ) : story && (story.resumen || story.entradilla) ? (
                   <>
                     <p>{story.resumen || story.entradilla}</p>
-                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con {story.fuentes.map((f) => (f.title.includes("Discogs") ? "Discogs" : f.title.includes("Wikidata") ? "Wikidata" : "Wikipedia")).filter((x, i, arr) => arr.indexOf(x) === i).join(", ").replace(/, ([^,]*)$/, " y $1")}</span>
+                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con fuentes enlazadas en la ficha</span>
                   </>
                 ) : (
-                  <p className="small">{ai ? <><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído está escribiendo la descripción del disco. Aparece aquí sola en un minuto.<AutoRefresh /></> : "Aquí va la descripción del disco cuando Oído esté conectado."}</p>
+                  <p className="small">La investigación editorial de Oído se prepara tras la revelación. Abre la ficha para ver los avances y las fuentes disponibles.</p>
                 )}
               </div>
               <nav className="home-links rise d4" aria-label="Del disco">
                 <Link href={`/g/${slug}/album/${album.id}`}><span>Lista de canciones</span><span className="hl-r">{trackCount ? `${trackCount} temas` : ""}<Arrow /></span></Link>
-                <Link href={`/g/${slug}/album/${album.id}?tab=historia`}><span>La ficha completa</span><span className="hl-r"><Arrow /></span></Link>
+                <Link href={`/g/${slug}/album/${album.id}?tab=historia`}><span>{listening ? "En el estudio · sin spoilers" : "La ficha completa"}</span><span className="hl-r"><Arrow /></span></Link>
               </nav>
             </>
           ) : (
@@ -499,7 +499,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
               {ready.ready ? (
                 <>
                   <p>Están todas. Al revelar, el grupo ve las notas y reseñas y no hay vuelta atrás.</p>
-                  <form action={revealAction.bind(null, slug, cycle.id)}><PendingButton className="btn big" pendingText="Revelando las cuatro perspectivas..." style={{ width: "100%" }}>Revelar las cuatro perspectivas</PendingButton></form>
+                  <form action={revealAction.bind(null, slug, cycle.id)}><PendingButton className="btn big" pendingText="Revelando..." style={{ width: "100%" }}>Revelar las perspectivas</PendingButton></form>
                 </>
               ) : (
                 <>
@@ -507,7 +507,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
                   {progress?.missing?.filter((m) => ready.missing.includes(m.userId)).map((m) => (
                     <form key={m.userId} action={exceptionAction.bind(null, slug, cycle.id, m.userId)} className="row">
                       <strong>{m.name}</strong>
-                      <span className="small">{m.listened ? "ya escuchó" : "aún no escucha"}</span>
+                      <span className="small">reseña pendiente</span>
                       <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} style={{ flex: "1 1 200px" }} required minLength={3} />
                       <PendingButton className="btn ghost small" pendingText="Registrando...">Revelar sin su reseña</PendingButton>
                     </form>

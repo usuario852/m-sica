@@ -1,5 +1,7 @@
 import "server-only";
 import type { Db } from "../db";
+import { invalid, notFound } from "./errors";
+import { requireMember } from "./groups";
 
 export interface PredictionBet {
   userId: string;
@@ -15,17 +17,28 @@ export async function getPredictions(db: Db, cycleId: string): Promise<Predictio
   return Array.isArray(val?.bets) ? val.bets : [];
 }
 
+/**
+ * Quiniela: solo integrantes activos del club del ciclo, solo ANTES de revelar (después se sabría la media),
+ * nota de 1 a 10. Serializada por ciclo para que dos apuestas simultáneas no se pisen.
+ */
 export async function savePrediction(db: Db, userId: string, cycleId: string, guess: number): Promise<void> {
-  const g = Math.min(10, Math.max(1, Math.round(guess * 10) / 10));
-  const current = await getPredictions(db, cycleId);
-  const updated = current.filter((b) => b.userId !== userId);
-  updated.push({ userId, guess: g, at: new Date().toISOString() });
-  await db.query(
-    `INSERT INTO app_kv (key, value, created_at)
-     VALUES ($1, $2, now())
-     ON CONFLICT (key) DO UPDATE SET value=$2, created_at=now()`,
-    [KEY(cycleId), JSON.stringify({ bets: updated })],
-  );
+  if (!Number.isFinite(guess) || guess < 1 || guess > 10) throw invalid("El pronóstico va del 1 al 10.");
+  const g = Math.round(guess * 10) / 10;
+  await db.tx(async (t) => {
+    const [c] = await t.query<{ group_id: string; status: string }>(`SELECT group_id, status FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
+    if (!c) throw notFound("Ese ciclo no existe.");
+    await requireMember(t, userId, c.group_id);
+    if (c.status === "revealed") throw invalid("La quiniela se cierra al revelar.");
+    const current = await getPredictions(t, cycleId);
+    const updated = current.filter((b) => b.userId !== userId);
+    updated.push({ userId, guess: g, at: new Date().toISOString() });
+    await t.query(
+      `INSERT INTO app_kv (key, value, created_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE SET value=$2, created_at=now()`,
+      [KEY(cycleId), JSON.stringify({ bets: updated })],
+    );
+  });
 }
 
 export async function getPredictionResults(db: Db, cycleId: string, mean: number): Promise<{

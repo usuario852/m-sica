@@ -40,10 +40,35 @@ export async function paletteFromBuffer(buf: Buffer): Promise<string[]> {
 export async function paletteFromUrl(url: string): Promise<string[] | null> {
   if (!isFetchableCover(url)) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000), redirect: "follow", headers: { "User-Agent": process.env.MB_USER_AGENT ?? "musica/0.1" } });
-    if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > 6_000_000) return null;
+    // Seguir manualmente solo redirecciones hacia dominios públicos de portadas autorizados.
+    // Un redirect HTTP sin validar podría eludir la lista y alcanzar servicios internos.
+    let target = url;
+    let res: Response | null = null;
+    for (let n = 0; n < 4; n++) {
+      if (!isFetchableCover(target)) return null;
+      res = await fetch(target, { signal: AbortSignal.timeout(6000), redirect: "manual", headers: { "User-Agent": process.env.MB_USER_AGENT ?? "musica/0.1" } });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) return null;
+        target = new URL(loc, target).toString();
+        continue;
+      }
+      break;
+    }
+    if (!res?.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return null;
+    if (Number(res.headers.get("content-length") ?? 0) > 6_000_000) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body?.getReader();
+    if (!reader) return null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 6_000_000) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+    const buf = Buffer.concat(chunks.map((c) => Buffer.from(c)), size);
     const p = await paletteFromBuffer(buf);
     return p.length ? p : null;
   } catch {

@@ -40,7 +40,9 @@ export default function WrappedReveal({
   autoplay,
   exitHref,
   groupName,
+  slug,
   aiSummary,
+  resumeAt = 0,
   predictionWinner,
 }: {
   payload: RevealPayload;
@@ -48,11 +50,14 @@ export default function WrappedReveal({
   autoplay: boolean;
   exitHref: string;
   groupName: string;
+  slug: string;
   aiSummary?: React.ReactNode;
+  resumeAt?: number;
   predictionWinner?: { name: string; color: string; guess: number; diff: number } | null;
 }) {
   const [order, setOrder] = useState<Order>("arrival");
-  const [idx, setIdx] = useState(0);
+  // Si la persona la interrumpió antes, se reanuda en la escena donde quedó.
+  const [idx, setIdx] = useState(Math.max(0, resumeAt));
   const [playing, setPlaying] = useState(false);
   const [withNames, setWithNames] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -156,6 +161,16 @@ export default function WrappedReveal({
 
   const last = scenes.length - 1;
   const scene = scenes[Math.min(idx, last)];
+  // Progreso en el servidor: la revelación solo cuenta como VISTA al llegar al final (no al abrirla),
+  // así la pendiente vuelve a abrirse y se reanuda si se interrumpió. Solo se informa al avanzar.
+  const reported = useRef(-1);
+  useEffect(() => {
+    const at = Math.min(idx, last);
+    if (at <= reported.current) return;
+    reported.current = at;
+    fetch("/api/reveal/seen", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug, cycleId: payload.cycleId, scene: at, completed: at >= last }), keepalive: true }).catch(() => {});
+  }, [idx, last, slug, payload.cycleId]);
   const go = useCallback((k: number) => setIdx(Math.max(0, Math.min(last, k))), [last]);
   const manual = useCallback((k: number) => { setPlaying(false); sfx.click(); buzz(6); go(k); }, [go]);
   const start = () => { setPlaying(true); sfx.click(); buzz(6); go(1); };

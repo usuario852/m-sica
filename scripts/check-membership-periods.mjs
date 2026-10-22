@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read = p => readFileSync(p,'utf8');
+const migration=read('src/lib/migrations.ts');
+const groups=read('src/lib/domain/groups.ts');
+const reveal=read('src/lib/domain/reveal.ts');
+const archive=read('src/lib/domain/archive.ts');
+const formerList=read('src/app/history/[slug]/page.tsx');
+const formerDetail=read('src/app/history/[slug]/[cycleId]/page.tsx');
+const activeDetail=read('src/app/g/[slug]/archive/[cycleId]/page.tsx');
+const wrapped=read('src/app/g/[slug]/reveal/[cycleId]/page.tsx');
+assert.match(migration,/011_membership_periods/);
+assert.match(migration,/membership_periods_one_open_idx/);
+assert.match(groups,/INSERT INTO membership_periods\(group_id,user_id,joined_at\)/);
+assert.match(groups,/UPDATE membership_periods SET left_at=now\(\)/);
+// Regla única de visibilidad (src/lib/domain/visibility.ts); su comportamiento lo prueba tests/visibility.test.ts.
+const visibility=read('src/lib/domain/visibility.ts');
+assert.match(visibility,/membership_periods/);
+assert.match(visibility,/min\(p0\.joined_at\)/);
+for(const source of [reveal,archive,formerList,formerDetail]) assert.match(source,/visibleCycleSql\(/);
+for(const source of [activeDetail,wrapped]) assert.match(source,/canReadRevealedCycle/);
+console.log('PASS membership period SQL wiring: 12 assertions');

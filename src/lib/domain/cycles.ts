@@ -1,3 +1,4 @@
+import { requestAlbumResearch } from "../ai/workQueue";
 import type { Db } from "../db";
 import { boundaryAtLeast, nextSaturday22Lima } from "../time";
 import { classifyYtmUrl, cleanAltLink } from "../ytm";
@@ -222,6 +223,11 @@ export async function updateAlbum(db: Db, userId: string, albumId: string, patch
     [albumId, v.title, v.artist, v.ytmUrl, v.ytmKind, merged.coverUrl ?? null, JSON.stringify(v.alt), patch.releaseDate ?? null, patch.label ?? null, patch.country ?? null, patch.context ?? null, patch.edition ?? null, merged.palette ? JSON.stringify(merged.palette) : null],
   );
   await audit(db, a[0].group_id, userId, "album_updated", { album: albumId });
+  // Evento para Oído: si cambia la identidad del disco, la investigación anterior ya no vale.
+  if (v.title !== a[0].title || v.artist !== a[0].artist) {
+    await db.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`, [a[0].group_id, [`research1:${albumId}`, `story5:${albumId}`, `fail:webresearch:${albumId}`, `fail:story:${albumId}`]]);
+    await requestAlbumResearch(db, a[0].group_id, albumId, userId);
+  }
 }
 
 /** Inserta un álbum ya revelado (archivo/historial). Usado por fixtures e importaciones aprobadas. */

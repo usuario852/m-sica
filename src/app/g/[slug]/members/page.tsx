@@ -1,3 +1,4 @@
+import { visibleCycleSql } from "@/lib/domain/visibility";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
@@ -22,14 +23,14 @@ export default async function Members({ params, searchParams }: { params: Promis
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
   const members = await listMembers(db, ctx.groupId);
-  const statsMap = await getGroupMemberStatsAndBadges(db, ctx.groupId);
+  const statsMap = await getGroupMemberStatsAndBadges(db, ctx.groupId, user.id);
   const takenMap = Object.fromEntries(await takenColors(db, user.id));
   const owner = ctx.role === "owner";
   const pending = owner ? await pendingRequests(db, user.id, ctx.groupId) : [];
   const invite = owner ? await currentInvite(db, user.id, ctx.groupId) : null;
   const cyc = (await db.query<any>(`SELECT id, ordinal, picker_id, status FROM cycles WHERE group_id=$1 AND status<>'revealed'`, [ctx.groupId]))[0];
   const nextIdx = members.findIndex((m) => m.user_id === cyc?.picker_id);
-  const lastC = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed' ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId]))[0];
+  const lastC = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   const lastR = lastC ? new Map((await db.query<any>(`SELECT user_id, rating FROM reviews WHERE cycle_id=$1 AND submitted_at IS NOT NULL`, [lastC.id])).map((r: any) => [r.user_id, Number(r.rating)])) : new Map<string, number>();
   const fmt = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const n = members.length;
@@ -295,22 +296,18 @@ export default async function Members({ params, searchParams }: { params: Promis
           <section className="stack-s" style={{ marginTop: 24, padding: "18px 20px", border: "1px solid rgba(239, 68, 68, 0.35)", borderRadius: 14, background: "rgba(239, 68, 68, 0.04)" }}>
             <h2 style={{ fontSize: "1.2rem", fontWeight: 700, color: "#f87171", margin: 0 }}>Zona de administración del grupo</h2>
             <p className="muted small" style={{ margin: "4px 0 10px 0" }}>Opciones exclusivas del propietario para reiniciar el club y reimportar o eliminar el grupo definitivamente.</p>
-            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-              <form action={resetGroupHistoryAction.bind(null, slug)}>
-                <ConfirmButton
-                  className="btn ghost danger small"
-                  confirmMessage="¿Seguro que deseas borrar el historial de álbumes para importar en limpio? Esta acción eliminará los discos y notas previas."
-                >
-                  Borrar historial musical para reimportar en limpio
-                </ConfirmButton>
+            <p className="small muted">No se puede restaurar un grupo eliminado desde esta pantalla. Descarga primero el JSON de respaldo; la restauración todavía no está implementada.</p>
+            <p className="small">Para habilitar estas acciones escribe exactamente <strong>{ctx.name}</strong> en cada confirmación.</p>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+              <form action={resetGroupHistoryAction.bind(null, slug)} className="stack-s">
+                <label htmlFor="confirm-reset">Confirmar nombre del grupo (reinicio)</label>
+                <input id="confirm-reset" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+                <ConfirmButton className="btn ghost danger small" confirmMessage="Se borrarán los discos, reseñas y notas del grupo. ¿Descargaste el respaldo?">Borrar historial musical</ConfirmButton>
               </form>
-              <form action={deleteGroupAction.bind(null, slug)}>
-                <ConfirmButton
-                  className="btn danger small"
-                  confirmMessage="¿Estás completamente seguro de eliminar este grupo? Se perderán todas las semanas, miembros y reseñas."
-                >
-                  Eliminar este grupo definitivamente
-                </ConfirmButton>
+              <form action={deleteGroupAction.bind(null, slug)} className="stack-s">
+                <label htmlFor="confirm-delete">Confirmar nombre del grupo (eliminación)</label>
+                <input id="confirm-delete" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+                <ConfirmButton className="btn danger small" confirmMessage="Se eliminará el grupo con todas sus semanas, miembros y reseñas. ¿Seguro?">Eliminar grupo definitivamente</ConfirmButton>
               </form>
             </div>
           </section>
