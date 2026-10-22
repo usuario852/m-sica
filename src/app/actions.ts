@@ -12,6 +12,20 @@ import { clearSession, clientIp, homeFor, requireGroup, requireUser, setSessionC
 import { paletteFromUrl } from "@/lib/palette";
 import { artistCountry } from "@/lib/music/musicbrainz";
 
+/**
+ * Oído procesa los EVENTOS (revelación, importación, fuentes, edición) sin esperar a un cron:
+ * después de responder, drena la cola persistente con tiempo acotado. El cron es solo respaldo.
+ */
+async function kickOido() {
+  try {
+    const { after } = await import("next/server");
+    after(async () => {
+      const { drainAiJobs } = await import("@/lib/ai/workRunner");
+      await drainAiJobs(await getDb(), { maxJobs: 2, budgetMs: 55_000 });
+    });
+  } catch { /* fuera de un request (tests/scripts): la cola queda para el cron */ }
+}
+
 type Back = string;
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -329,6 +343,7 @@ export async function revealAction(slug: string, cycleId: string) {
       });
     }
   } catch { /* la escena se arma al abrir la revelación */ }
+  await kickOido();
   redirect(`/g/${slug}/reveal/${cycleId}`);
 }
 
@@ -555,6 +570,7 @@ export async function importApproveAction(slug: string, key: string, f: FormData
       { findAlbum, fallbackAlbum: findOriginalCover, palette: paletteFromUrl },
       { addMissing: f.get("addMissing") === "on", replaceImported: f.get("replaceImported") === "on" });
   });
+  await kickOido();
   redirect(withMsg(back, "m", `Importado: ${note}`) + `#${key}`);
 }
 export async function importDiscardAction(slug: string) {
@@ -570,7 +586,8 @@ export async function addAlbumSourceAction(slug: string, albumId: string, f: For
   const { addSourceLink } = await import("@/lib/ai/research");
   await guarded(back, async () => addSourceLink(await getDb(), user.id, ctx.groupId, albumId, s(f, "sourceUrl")));
   revalidatePath(`/g/${slug}/album/${albumId}`);
-  redirect(withMsg(back, "m", "Fuente incorporada. Oido investigara de nuevo al abrir la ficha."));
+  await kickOido();
+  redirect(withMsg(back, "m", "Fuente incorporada. Oído vuelve a investigar en segundo plano."));
 }
 
 export async function refreshAlbumResearchAction(slug: string, albumId: string) {
@@ -579,7 +596,8 @@ export async function refreshAlbumResearchAction(slug: string, albumId: string) 
   const { refreshResearch } = await import("@/lib/ai/research");
   await guarded(back, async () => refreshResearch(await getDb(), user.id, ctx.groupId, albumId));
   revalidatePath(`/g/${slug}/album/${albumId}`);
-  redirect(withMsg(back, "m", "Oido buscara nuevas fuentes. Tus reseñas y puntuaciones no cambian."));
+  await kickOido();
+  redirect(withMsg(back, "m", "Oído busca nuevas fuentes en segundo plano. Tus reseñas y puntuaciones no cambian."));
 }
 
 export async function albumStoryResetAction(slug: string, albumId: string) {

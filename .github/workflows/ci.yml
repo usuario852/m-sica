@@ -36,8 +36,12 @@ jobs:
         run: npx next typegen
       - name: Typecheck
         run: npm run typecheck
-      - name: Run unit tests
+      - name: Run unit tests (PGlite)
         run: npm test
+      - name: Run full suite against real PostgreSQL 16 (migraciones concurrentes incluidas)
+        run: npm run test:pg
+        env:
+          PG_TEST_URL: postgres://ci:ci@127.0.0.1:5432/postgres
       - name: Run local WhatsApp parser regression test
         run: npm run test:import-local
       - name: Run durable Oido queue regression

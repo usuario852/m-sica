@@ -5,6 +5,7 @@ import { audit, listMembers, requireOwner } from "./groups";
 import { normKey } from "./cycles";
 import { parseChat, musicOnly, albumLinks, type WaMsg } from "../import/whatsapp";
 import { callOpenAI } from "../ai/oido";
+import { requestAlbumResearch } from "../ai/workQueue";
 import { findRating, nearbyRating } from "../import/ratings";
 import { cycleWindows, windowLines } from "../import/cycleWindows";
 import { originalEvidence, ratingOptions, type OriginalMessage, type RatingOption } from "../import/reviewEvidence";
@@ -345,6 +346,7 @@ export async function approveCycle(db: Db, ownerId: string, groupId: string, key
         added++;
       } else untouched++;
     }
+    if (!c.isOpen) await requestAlbumResearch(t, groupId, (await t.query<{ album_id: string }>(`SELECT album_id FROM cycles WHERE id=$1`, [cycleId]))[0].album_id, ownerId);
     // Archivo histórico ordenado, sin alterar la fecha o el estado de revelaciones existentes.
     await t.query(`UPDATE cycles SET ordinal=ordinal+100000 WHERE group_id=$1`, [groupId]);
     await t.query(`UPDATE cycles c SET ordinal=r.rn FROM (SELECT id,row_number() OVER (ORDER BY starts_at,created_at) AS rn FROM cycles WHERE group_id=$1) r WHERE c.id=r.id`, [groupId]);

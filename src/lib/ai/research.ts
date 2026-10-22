@@ -1,3 +1,4 @@
+import { requestAlbumResearch } from "./workQueue";
 import { visibleCycleSql } from "../domain/visibility";
 import "server-only";
 import type { Db } from "../db";
@@ -143,6 +144,7 @@ export async function addSourceLink(db: Db, userId: string, groupId: string, alb
   await db.tx(async (t) => {
     await t.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT(key) DO UPDATE SET payload=$3, created_at=now()`, [LINKS_KEY(albumId), groupId, JSON.stringify({ urls: [...current, url] })]);
     await t.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[]) AND group_id=$2`, [[RESEARCH_KEY(albumId), `story5:${albumId}`, `fail:story:${albumId}`, `fail:webresearch:${albumId}`], groupId]);
+    await requestAlbumResearch(t, groupId, albumId, userId);
   });
 }
 
@@ -153,6 +155,7 @@ export async function refreshResearch(db: Db, userId: string, groupId: string, a
   if (!album.length) throw invalid("Album inexistente en tu grupo.");
   await db.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`,
     [groupId, [RESEARCH_KEY(albumId), `story5:${albumId}`, `fail:webresearch:${albumId}`, `fail:story:${albumId}`]]);
+  await requestAlbumResearch(db, groupId, albumId, userId);
 }
 
 /** Obtiene evidencias de medios, sellos, Bandcamp y entrevistas, incluso si no existe Wikipedia. */

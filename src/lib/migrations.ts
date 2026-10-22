@@ -404,5 +404,17 @@ CREATE INDEX IF NOT EXISTS import_evidence_history_cycle_idx ON import_evidence_
 -- split
 CREATE INDEX IF NOT EXISTS ai_work_queue_ready_idx ON ai_work_queue(status,available_at,locked_until)`
   },
+  {
+    // Lease con token: un worker cuyo lease expiró ya no puede completar ni reprogramar el trabajo de otro.
+    // rerun_requested: un evento (corrección, edición, importación) llegó mientras el trabajo corría.
+    id: "014_ai_queue_leases",
+    sql: `ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS lease_id uuid;
+-- split
+ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS rerun_requested boolean NOT NULL DEFAULT false;
+-- split
+ALTER TABLE ai_work_queue ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+-- split
+CREATE INDEX IF NOT EXISTS ai_work_queue_errors_idx ON ai_work_queue(updated_at) WHERE last_error IS NOT NULL`,
+  },
 
 ];

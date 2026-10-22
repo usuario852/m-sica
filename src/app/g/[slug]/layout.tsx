@@ -8,11 +8,27 @@ import PullToRefresh from "@/components/PullToRefresh";
 import LiquidNav from "@/components/LiquidNav";
 import PendingRevealGate from "@/components/PendingRevealGate";
 import { getDb } from "@/lib/db";
+import { after } from "next/server";
 
 export default async function GroupLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
+  // Respaldo sin cron: si hay trabajo de Oído vencido, se procesa UNO tras responder (deduplicado por lease).
+  after(async () => {
+    try {
+      const due = await db.query(`SELECT 1 FROM ai_work_queue WHERE group_id=$1 AND ((status='pending' AND available_at<=now()) OR (status='running' AND locked_until<now())) LIMIT 1`, [ctx.groupId]);
+      if (due.length) {
+        const { processOneAiJob } = await import("@/lib/ai/workRunner");
+        await processOneAiJob(db);
+      }
+    } catch { /* nunca rompe la navegación */ }
+    try {
+      // Recordatorio de 24 h sin depender del cron (idempotente por reclamación en push_sent).
+      const { remindMissing } = await import("@/lib/push");
+      await remindMissing(db, new Date(), { groupId: ctx.groupId });
+    } catch { /* sin VAPID o sin suscripciones: no pasa nada */ }
+  });
   // Solo una revelación REAL activada por el propietario (no los ciclos históricos importados).
   const [pending] = await db.query<{ id: string }>(`
     SELECT c.id FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id
