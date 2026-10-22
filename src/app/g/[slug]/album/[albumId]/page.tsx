@@ -20,7 +20,6 @@ import FichaTabs from "@/components/FichaTabs";
 import ConnectionAtlas from "@/components/ConnectionAtlas";
 import ResearchShelf from "@/components/ResearchShelf";
 import CoverMorph from "@/components/CoverMorph";
-import { ServiceIcon } from "@/components/StreamingDock";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getResearch, getSourceLinks, researchAlbum } from "@/lib/ai/research";
@@ -29,7 +28,6 @@ import AutoRefresh from "@/components/AutoRefresh";
 import { normKey } from "@/lib/domain/cycles";
 import { after } from "next/server";
 import { findAlbum, getAlbum } from "@/lib/music/deezer";
-import ShareAlbum from "@/components/ShareAlbum";
 
 export const metadata = { title: "Ficha del álbum" };
 export const maxDuration = 90;
@@ -96,11 +94,6 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const kicker = ["La ficha", ...(a.genres ?? []).slice(0, 1)].join(" · ");
   let n = 0;
   const num = () => String(++n).padStart(2, "0");
-  const storyWords = story
-    ? [story.entradilla, story.queEs, story.comoSeCreo, story.contexto, story.influencia, story.recepcion].filter(Boolean).join(" ").split(/\s+/).filter(Boolean).length
-    : 0;
-  const readMin = Math.max(1, Math.ceil(storyWords / 160));
-
   return (
     <div className="ground ground-page grain" style={screenVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
       <ScreenTint color={screenColor(a.palette, pk?.avatar_color ?? "#3A5BFF")} />
@@ -124,112 +117,23 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             <h1 className="lp-title">{a.title}</h1>
             <span>{selfTitled ? "Disco homónimo" : a.artist}{year ? ` · ${year}` : ""}{a.label ? ` · ${a.label}` : ""}</span>
             {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
-            {facts.length > 0 && (
-              <dl className="ficha-mini" style={{ marginTop: 8 }} aria-label="Ficha técnica del disco">
-                {facts.map((f) => (
-                  <div key={f.k}>
-                    <dt>{f.k}</dt>
-                    <dd>{f.v}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
           </span>
         </header>
         <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", revealed ? "La historia" : "En el estudio"]} panes={[
           <div key="t">
 <div className="stack" style={{ gap: 18 }}>
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          {a.ytm_url && (
-            <a className="btn big streaming-btn" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 10, flex: "1 1 220px" }}>
-              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-              Escuchar en YouTube Music
-            </a>
-          )}
-          {(a.alt_links ?? []).map((l: any) => (
-            <a key={l.url} className="btn ghost big streaming-btn" href={l.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "1 1 160px" }}>
-              <ServiceIcon label={l.label || ""} url={l.url} size={20} />
-              {l.label || "Escuchar"}
-            </a>
-          ))}
+        <div className="row">
+          {a.ytm_url && <a className="btn big" href={a.ytm_url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 220px" }}><img src="/ytm-icon.png" alt="" width={24} height={24} style={{ borderRadius: "50%" }} />Escuchar en YouTube Music</a>}
+          {(a.alt_links ?? []).map((l: any) => <a key={l.url} className="btn ghost big" href={l.url} target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 160px" }}>{l.label}</a>)}
         </div>
-        {cyc?.status === "listening" && (
-          <Link
-            href={`/g/${slug}/review`}
-            className="btn big"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              background: "linear-gradient(135deg, #3A5BFF 0%, #10b981 100%)",
-              color: "#fff",
-              fontWeight: 800,
-              fontSize: "1.02rem",
-              borderRadius: 14,
-              boxShadow: "0 4px 16px rgba(58, 91, 255, 0.25)",
-              textDecoration: "none",
-            }}
-          >
-            <span aria-hidden="true">✍️</span> Calificar y opinar sobre este disco
-          </Link>
-        )}
-        {cyc?.status === "revealed" && (
-          <Link
-            href={`/g/${slug}/archive/${cyc.id}`}
-            className="btn ghost big"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              fontWeight: 700,
-              borderRadius: 14,
-              textDecoration: "none",
-            }}
-          >
-            <span aria-hidden="true">🏆</span> Ver cómo lo calificó el Club y las notas
-          </Link>
-        )}
-
-        <ShareAlbum
-          slug={slug}
-          albumId={a.id}
-          albumTitle={a.title}
-          albumArtist={a.artist}
-        />
-
         {a.ytm_url && a.ytm_kind !== "album" && <p className="small">Ojo: este enlace está marcado como «{a.ytm_kind}», no como el álbum confirmado.</p>}
         {revealed && a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
-        {tracks.length > 0 ? (
+        {tracks.length > 0 && (
           <section className="stack-s mag-sec" aria-labelledby="h-tracks">
             <div className="lp-side"><span>{tracks.length} temas{minutes > 1 ? ` · ${Math.round(minutes)} min` : ""}</span><span>{dz ? "Toca para 30 s" : "Sin muestras"}</span></div>
             <TrackPlayer tracks={tracks} />
           </section>
-        ) : (
-          <div
-            className="card"
-            style={{
-              padding: "16px 20px",
-              borderRadius: 16,
-              background: "rgba(255, 255, 255, 0.04)",
-              border: "1px solid rgba(255, 255, 255, 0.1)",
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-            }}
-          >
-            <span style={{ fontSize: "1.5rem" }} aria-hidden="true">🎵</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
-                Lista de canciones no disponible en la ficha
-              </p>
-              <p className="small muted" style={{ margin: "2px 0 0" }}>
-                Escucha el álbum completo con los enlaces directos de arriba.
-              </p>
-            </div>
-          </div>
         )}
 
         {story && story.creditos.length > 0 && (
@@ -252,7 +156,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                 <label htmlFor="cov-url" className="small" style={{ fontWeight: 600 }}>Enlace de la imagen (URL directa)</label>
                 <div className="row" style={{ gap: 8 }}>
                   <input id="cov-url" name="coverUrl" type="url" placeholder="https://ejemplo.com/portada.jpg" defaultValue={a.cover_url ?? ""} required style={{ flex: 1 }} />
-                  <PendingButton className="btn small" pendingText="Guardando...">Guardar portada</PendingButton>
+                  <button className="btn small" type="submit">Guardar portada</button>
                 </div>
                 <p className="small muted" style={{ margin: 0 }}>Pega el link directo a una imagen (JPG, PNG o WebP). La paleta de colores de la pantalla se adaptará automáticamente.</p>
               </form>
@@ -269,7 +173,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                   <div style={{ flex: "3 1 240px" }}><label className="sr" htmlFor={`altUrl${i + 1}`}>URL</label><input id={`altUrl${i + 1}`} name={`altUrl${i + 1}`} type="url" defaultValue={a.alt_links?.[i]?.url ?? ""} /></div>
                 </div>
               ))}
-              <PendingButton className="btn ghost" pendingText="Guardando...">Guardar enlaces</PendingButton>
+              <button className="btn ghost" type="submit">Guardar enlaces</button>
             </form>
             </details>
           </>
@@ -317,15 +221,8 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         )}
 
         <header className="mag-headline rise d1">
-          <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <p className="mag-kicker" style={{ margin: 0 }}>{kicker}</p>
-            {story && storyWords > 0 && (
-              <span className="small muted" style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.06)", padding: "2px 8px", borderRadius: 12, fontSize: "0.78rem" }}>
-                ⏱️ ~{readMin} min de lectura
-              </span>
-            )}
-          </div>
-          <h1 className="mag-title" style={{ marginTop: 6 }}>{story?.titular && story.titular !== a.title ? story.titular : a.title}</h1>
+          <p className="mag-kicker">{kicker}</p>
+          <h1 className="mag-title">{story?.titular && story.titular !== a.title ? story.titular : a.title}</h1>
           {story?.entradilla && <p className="mag-dek">{story.entradilla}</p>}
         </header>
 

@@ -1,4 +1,3 @@
-import CoverImg from "./CoverImg";
 import type { CSSProperties, ReactNode } from "react";
 import { deriveTheme } from "@/lib/color";
 
@@ -45,7 +44,7 @@ export function Cover({ url, title, className = "cover", priority }: { url: stri
     );
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <CoverImg url={url} title={title} className={className} priority={priority} />;
+  return <img src={url} alt={`Portada de ${title}`} className={className} referrerPolicy="no-referrer" decoding="async" fetchPriority={priority ? "high" : "auto"} />;
 }
 
 const ICONS: Record<string, ReactNode> = {
