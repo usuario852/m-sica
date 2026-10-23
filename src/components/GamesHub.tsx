@@ -36,7 +36,7 @@ export default function GamesHub({ who, guess, hilo, trivia }: { who: WhoQ[]; gu
     { k: "who" as const, t: "¿Quién escribió esto?", d: "Una frase real; adivina de quién es.", n: who.length ? `${who.length} frases` : "Falta material", ok: who.length > 0 },
     { k: "guess" as const, t: "Adivina la nota", d: "¿Cuánto le puso cada uno a ese disco? Acércate con la regla.", n: guess.length ? `${Math.min(5, guess.length)} rondas` : "Falta material", ok: guess.length > 0 },
     { k: "hilo" as const, t: "¿Más alto o más bajo?", d: "Dos discos del archivo: ¿cuál sacó mejor media?", n: hilo.length >= 3 ? "Hasta que falles" : "Hacen falta 3 discos", ok: hilo.length >= 3 },
-    { k: "trivia" as const, t: "Trivia del disco", d: "Seis preguntas con datos reales del disco de la semana.", n: "Con Oído", ok: true },
+    { k: "trivia" as const, t: "Trivia del disco", d: "Seis preguntas con datos reales del disco de la semana.", n: "Con El Rajao", ok: true },
   ];
   if (game) {
     const c = COLORS[game];

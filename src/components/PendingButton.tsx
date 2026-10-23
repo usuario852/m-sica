@@ -1,7 +1,7 @@
 "use client";
 import { useFormStatus } from "react-dom";
 
-/** Botón de formulario que muestra que Oído está pensando mientras espera al servidor. */
+/** Botón de formulario que muestra que El Rajao está pensando mientras espera al servidor. */
 export default function PendingButton({ children, pendingText, className = "btn big", ariaLabel }: { children: React.ReactNode; pendingText: string; className?: string; ariaLabel?: string }) {
   const { pending } = useFormStatus();
   return (

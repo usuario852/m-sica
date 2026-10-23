@@ -6,14 +6,14 @@ export default function ReviewReadingPanel({ slug, cycleId, data, enabled }: { s
   return (
     <section id="entre-lineas" className="stack" aria-labelledby="entre-lineas-title" style={{ marginTop: 16 }}>
       <div className="stack-s">
-        <p className="small muted" style={{ fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>Oído · El club después del Wrapped</p>
+        <p className="small muted" style={{ fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>El Rajao · El club después del Wrapped</p>
         <h2 className="display-m" id="entre-lineas-title" style={{ fontSize: "clamp(1.8rem,6vw,2.9rem)" }}>Entre líneas</h2>
-        <p className="small">Lo que realmente argumentó cada integrante. Las interpretaciones son de Oído; las citas son fragmentos literales de las reseñas originales. Nada de esto modifica las notas ni el promedio histórico.</p>
+        <p className="small">Lo que realmente argumentó cada integrante. Las interpretaciones son del Rajao; las citas son fragmentos literales de las reseñas originales. Nada de esto modifica las notas ni el promedio histórico.</p>
       </div>
       {!data ? (
         <div className="panel stack-s" style={{ borderRadius: 24 }}>
           <h3 style={{ fontSize: "1.2rem" }}>El disco ya se reveló. Ahora, a leerlo juntos.</h3>
-          <p className="small">Oído puede encontrar ideas centrales, elogios, reservas y puntos de encuentro sin juzgar cómo escribe cada persona.</p>
+          <p className="small">El Rajao puede encontrar ideas centrales, elogios, reservas y puntos de encuentro sin juzgar cómo escribe cada persona.</p>
           {enabled ? (
             <form action={generateReviewReadingAction.bind(null, slug, cycleId)}>
               <button type="submit" className="btn big">Analizar nuestras reseñas</button>
@@ -25,7 +25,7 @@ export default function ReviewReadingPanel({ slug, cycleId, data, enabled }: { s
       ) : (
         <>
           <p className="small muted">{data.participants} {data.participants === 1 ? "reseña original analizada" : "reseñas originales analizadas"}. {data.scope === "por_secciones" ? "En este club numeroso, las coincidencias se compararon por secciones; no son conclusiones universales del grupo." : "Sin incluir reseñas llegadas después de la revelación."}</p>
-          {data.partialExcerpts > 0 && <p className="small muted">En {data.partialExcerpts} reseña(s) extensa(s), Oído trabajó con extractos del inicio y el final; puedes leer los textos completos más abajo. No se presenta como un análisis exhaustivo de cada palabra.</p>}
+          {data.partialExcerpts > 0 && <p className="small muted">En {data.partialExcerpts} reseña(s) extensa(s), El Rajao trabajó con extractos del inicio y el final; puedes leer los textos completos más abajo. No se presenta como un análisis exhaustivo de cada palabra.</p>}
           <div className="review-grid">
             {data.portraits.map((p) => (
               <article className="review-block stack-s" key={p.userId} style={personVars(p.color)}>

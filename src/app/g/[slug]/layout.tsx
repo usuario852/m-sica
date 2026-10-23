@@ -15,7 +15,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
   const { slug } = await params;
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
-  // Respaldo sin cron: si hay trabajo de Oído vencido, se procesa UNO tras responder (deduplicado por lease).
+  // Respaldo sin cron: si hay trabajo del Rajao vencido, se procesa UNO tras responder (deduplicado por lease).
   after(async () => {
     try {
       const due = await db.query(`SELECT 1 FROM ai_work_queue WHERE group_id=$1 AND ((status='pending' AND available_at<=now()) OR (status='running' AND locked_until<now())) LIMIT 1`, [ctx.groupId]);

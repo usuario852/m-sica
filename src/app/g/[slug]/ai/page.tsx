@@ -21,7 +21,7 @@ import { clubYear } from "@/lib/domain/clubYear";
 import AnnualWrapped from "@/components/AnnualWrapped";
 import { listMembers } from "@/lib/domain/groups";
 
-export const metadata = { title: "Oído" };
+export const metadata = { title: "El Rajao" };
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export default async function AiPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -54,7 +54,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
   const who = tab === "play" ? whoWrote(rows, 6) : [];
   const triviaAlbum = tab === "play" ? (await db.query<any>(`SELECT a.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 ORDER BY c.ordinal DESC LIMIT 1`, [ctx.groupId]))[0] : null;
   const trivia = triviaAlbum ? await getTrivia(db, triviaAlbum.id) : null;
-  // Oído trabaja solo: lo que falta se arma en segundo plano y la pantalla se actualiza cuando aparece.
+  // El Rajao trabaja solo: lo que falta se arma en segundo plano y la pantalla se actualiza cuando aparece.
   const bg = (key: string, fn: () => Promise<unknown>) => after(() => aiInBackground(db, ctx.groupId, key, fn));
   if (on && triviaAlbum && !trivia) bg(`trivia:${triviaAlbum.id}`, () => albumTrivia(db, user.id, triviaAlbum.id));
   if (on && tab === "sum" && cur && !summary) bg(`sum:${cur.id}`, () => summarize(db, user.id, cur.id));
@@ -71,21 +71,21 @@ export default async function AiPage({ params, searchParams }: { params: Promise
       <main className="main stack" style={{ maxWidth: 720 }}>
         <TopBar slug={slug} me={{ name: user.displayName, color: user.avatarColor }} />
         <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", marginTop: 6 }}>
-          <h1 className="display-m">Oído</h1>
+          <h1 className="display-m">El Rajao</h1>
           <span className="small muted" style={{ paddingBottom: 6 }}>La IA del club</span>
         </div>
-        <nav className="seg" aria-label="Qué hace Oído">
+        <nav className="seg" aria-label="Qué hace El Rajao">
           {tabs.map(([k, l]) => <Link key={k} href={`?tab=${k}`} aria-current={tab === k ? "page" : undefined} className="seg-link">{l}</Link>)}
         </nav>
         <Flash e={q.e} m={q.m} />
-        {!on && <p className="panel flat">Oído todavía no está conectado. Falta poner la clave de OpenAI en Vercel, en la variable OPENAI_API_KEY. Lo demás funciona igual.</p>}
+        {!on && <p className="panel flat">El Rajao todavía no está conectado. Falta poner la clave de OpenAI en Vercel, en la variable OPENAI_API_KEY. Lo demás funciona igual.</p>}
 
         {tab === "play" && (
           <div className="stack" style={{ gap: 30 }}>
             <GamesHub who={who} guess={guessQs(rows)} hilo={hiloAlbums(rows)} trivia={triviaAlbum ? (
               <div id="trivia" className="stack">
                 <h2 className="section-h" style={{ marginTop: 0 }}>Trivia de {triviaAlbum.title}</h2>
-                {trivia ? <Trivia qs={trivia} album={triviaAlbum.title} /> : on ? <Waiting text="Oído está armando seis preguntas con datos reales del disco." /> : null}
+                {trivia ? <Trivia qs={trivia} album={triviaAlbum.title} /> : on ? <Waiting text="El Rajao está armando seis preguntas con datos reales del disco." /> : null}
               </div>
             ) : <p>Cuando haya un disco esta semana, aquí aparece su trivia.</p>} />
 
@@ -168,7 +168,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
         )}
 
         {tab === "sum" && (!cur ? (
-          <p className="muted" style={{ fontSize: "1.1rem" }}>Cuando se revele el primer álbum, aquí Oído resume lo que dijeron.</p>
+          <p className="muted" style={{ fontSize: "1.1rem" }}>Cuando se revele el primer álbum, aquí El Rajao resume lo que dijeron.</p>
         ) : (
           <section className="stack">
             {revealed.length > 1 && (
@@ -193,14 +193,14 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                 )}
                 <p className="small muted">Resumen escrito por IA a partir de las reseñas reveladas. Las citas se comprueban palabra por palabra contra cada reseña; si no coinciden, no salen.</p>
               </>
-            ) : on ? <Waiting text="Oído está leyendo las reseñas." /> : null}
+            ) : on ? <Waiting text="El Rajao está leyendo las reseñas." /> : null}
           </section>
         ))}
 
         {tab === "chat" && (
           <section className="stack">
             <div className="chat" aria-live="polite">
-              {chat.length === 0 && <p className="muted">Pregunta lo que quieras de música: del archivo del club, de un artista, de un género o de lo que salió esta semana. Si hace falta, Oído busca en internet y dice de dónde lo sacó.</p>}
+              {chat.length === 0 && <p className="muted">Pregunta lo que quieras de música: del archivo del club, de un artista, de un género o de lo que salió esta semana. Si hace falta, El Rajao busca en internet y dice de dónde lo sacó.</p>}
               {chat.map((m, i) => (
                 <div key={i} className={`bubble ${m.role}`}>
                   {m.text}
@@ -219,7 +219,7 @@ export default async function AiPage({ params, searchParams }: { params: Promise
                   ))}
                 </div>
                 <form action={oidoAskAction.bind(null, slug)} className="ask">
-                  <label htmlFor="ask-q" className="sr">Pregúntale a Oído</label>
+                  <label htmlFor="ask-q" className="sr">Pregúntale al Rajao</label>
                   <input id="ask-q" name="q" type="text" maxLength={300} placeholder="Pregunta lo que quieras de música" required minLength={3} />
                   <PendingButton className="btn round" pendingText="" ariaLabel="Enviar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></PendingButton>
                 </form>
@@ -242,12 +242,12 @@ export default async function AiPage({ params, searchParams }: { params: Promise
               </div>
             ))}
             {recs && recs.recs.length === 0 && <p>Esta vez no encontré ideas que pudiera comprobar.</p>}
-            {!recs && on && <Waiting text="Oído está buscando ideas y comprobándolas en Deezer." />}
-            {on && recs && <form action={oidoRecsAction.bind(null, slug)}><PendingButton className="btn ghost" pendingText="Oído está pensando">Otras ideas</PendingButton></form>}
+            {!recs && on && <Waiting text="El Rajao está buscando ideas y comprobándolas en Deezer." />}
+            {on && recs && <form action={oidoRecsAction.bind(null, slug)}><PendingButton className="btn ghost" pendingText="El Rajao está pensando">Otras ideas</PendingButton></form>}
           </section>
         )}
 
-        {tab === "chat" && <p className="small muted num" style={{ marginTop: 10 }}>Este mes: USD {u.spent.toFixed(2)} de {u.budget.toFixed(2)}. Si se llega al tope, Oído se apaga hasta el 1.</p>}
+        {tab === "chat" && <p className="small muted num" style={{ marginTop: 10 }}>Este mes: USD {u.spent.toFixed(2)} de {u.budget.toFixed(2)}. Si se llega al tope, El Rajao se apaga hasta el 1.</p>}
       </main>
     </div>
   );

@@ -18,7 +18,7 @@ export default async function Profiles({ params }: { params: Promise<{ slug: str
         <TopBar slug={slug} me={{ name: user.displayName, color: user.avatarColor }} />
         <Link href={`/g/${slug}/archive`} className="link-more">← Archivo</Link>
         <header className={s.heading}>
-          <p className={s.eyebrow}>Oído · Historia del club</p>
+          <p className={s.eyebrow}>El Rajao · Historia del club</p>
           <h1 className="display-m">Perfiles musicales</h1>
           <p>Los discos van dejando huella. Aquí puedes recorrer lo que cada integrante escribió y cómo fueron cambiando sus opiniones, sin reescribir ninguna reseña.</p>
         </header>
@@ -31,7 +31,7 @@ export default async function Profiles({ params }: { params: Promise<{ slug: str
             </Link>
           ))}
         </div>
-        <p className="small muted">Solo aparecen integrantes activos de este club. La lectura de Oído se genera por decisión del usuario y nunca usa opiniones aún secretas.</p>
+        <p className="small muted">Solo aparecen integrantes activos de este club. La lectura del Rajao se genera por decisión del usuario y nunca usa opiniones aún secretas.</p>
       </main>
     </div>
   );

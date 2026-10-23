@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 
-/** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por Oído. */
+/** Editor de reseña con "frase destacada": libre, con opción de selección o generación automática por el Rajao. */
 export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defaultBody: string; defaultQuote: string; slug?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState(defaultBody);
@@ -52,7 +52,7 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
         <textarea id="body" name="body" ref={ref} value={body} onChange={(e) => setBody(e.target.value)} maxLength={8000} placeholder="Con una frase basta. Nadie la lee hasta la revelación." />
         <div className="row" style={{ justifyContent: "space-between", marginTop: 6 }}>
           <p className="hint num" style={{ margin: 0 }}>{body.trim() ? body.trim().split(/\s+/).length : 0} palabras</p>
-          {slug && <button type="button" className="btn ghost small" onClick={polish} disabled={busy || body.trim().length < 15} aria-busy={busy}>{busy ? "Ordenando…" : "Ordenar mis ideas con Oído"}</button>}
+          {slug && <button type="button" className="btn ghost small" onClick={polish} disabled={busy || body.trim().length < 15} aria-busy={busy}>{busy ? "Ordenando…" : "Ordenar mis ideas con El Rajao"}</button>}
         </div>
         {err && <p className="hint" role="alert">{err}</p>}
         {sug && (
@@ -80,7 +80,7 @@ export default function QuotePicker({ defaultBody, defaultQuote, slug }: { defau
         </div>
         {quoteErr && <p className="hint" role="alert" style={{ color: "var(--danger)" }}>{quoteErr}</p>}
         <p className="hint" style={{ marginTop: 6 }}>
-          Una frase corta que resuma lo que piensas. Sale destacada junto a tu nombre en la revelación. Si la dejas vacía, Oído tomará una frase representativa de tu reseña.
+          Una frase corta que resuma lo que piensas. Sale destacada junto a tu nombre en la revelación. Si la dejas vacía, El Rajao tomará una frase representativa de tu reseña.
         </p>
       </div>
     </div>

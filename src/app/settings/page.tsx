@@ -6,10 +6,15 @@ import { colorAction, logoutAction, passwordAction, prefsAction } from "../actio
 import ColorPicker from "@/components/ColorPicker";
 import { getDb } from "@/lib/db";
 import { takenColors } from "@/lib/domain/auth";
-import { Flash } from "@/components/ui";
 import { homeFor, requireUser } from "@/lib/session";
+import { schemeVars } from "@/lib/scheme";
+import Living from "@/components/rx/Living";
+import Boil from "@/components/rx/Boil";
+import { RajaoDefs } from "@/components/rx/Rajao";
+import { FacePicker, MotionPicker } from "@/components/rx/Prefs";
+import { Ic } from "@/components/rx/Ic";
 
-export const metadata = { title: "Ajustes" };
+export const metadata = { title: "Perfil y ajustes" };
 
 export default async function Settings({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const q = await searchParams;
@@ -17,58 +22,62 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const home = await homeFor(user);
   const taken = Object.fromEntries(await takenColors(await getDb(), user.id));
   return (
-    <main className="main">
-      <Link href={home} className="link-more" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
-      </Link>
-      <div className="stack" style={{ maxWidth: 560 }}>
-        <h1 className="display-m">Ajustes</h1>
-        <InstallApp />
-        <SoundToggle />
-        <PushToggle />
-        <Link className="btn ghost" href={`/onboarding?m=${encodeURIComponent("Elige un grupo, crea uno nuevo o únete con un código.")}`}>Mis grupos: crear otro o unirme</Link>
-        <Flash e={q.e} m={q.m} />
-        <form action={colorAction} className="stack">
-          <div>
-            <h2>Tu color</h2>
-            <p className="muted">Te sigue por toda la app. Si alguien de tu grupo ya lo tiene, sale bloqueado.</p>
-          </div>
+    <div className="rx" style={schemeVars(null, user.avatarColor)}>
+      <Living palette={null} fallback={user.avatarColor} />
+      <div className="rx-grain" aria-hidden="true" />
+      <RajaoDefs /><Boil />
+      <main className="rx-main push rx-form">
+        <div className="topbar"><Link className="back press" href={home}><Ic.back />Volver</Link><span className="rpill">solo tú</span></div>
+        {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
+        <div className="pf-head">
+          <FacePicker userId={user.id} color={user.avatarColor} />
+          <h1 className="ttlA disp" style={{ marginTop: 8 }}>{user.displayName}</h1>
+          <p className="sub">Tu Rajao te representa en el club. La cara se guarda en este teléfono.</p>
+        </div>
+
+        <h2 className="h2 disp">Tu color</h2>
+        <p className="sub">Te sigue por toda la app. Si alguien del club ya lo tiene, sale bloqueado.</p>
+        <form action={colorAction} className="glass" style={{ padding: 14 }}>
           <ColorPicker current={user.avatarColor} name={user.displayName} taken={taken} />
         </form>
-        <form action={prefsAction} className="card stack">
-          <h2>Preferencias</h2>
-          <div>
+
+        <h2 className="h2 disp">Ajustes</h2>
+        <form action={prefsAction} className="set glass">
+          <div className="setrow col">
             <label htmlFor="displayName">Nombre visible</label>
             <input id="displayName" name="displayName" type="text" maxLength={40} defaultValue={user.displayName} />
           </div>
-          <div>
+          <div className="setrow col">
             <label htmlFor="theme">Tema</label>
             <select id="theme" name="theme" defaultValue={user.theme}>
-              <option value="system">Según el dispositivo</option>
+              <option value="system">Como el teléfono</option>
               <option value="light">Claro</option>
               <option value="dark">Oscuro</option>
             </select>
           </div>
-          <div className="row">
-            <input id="autoplay" name="autoplay" type="checkbox" defaultChecked={user.autoplayReveal} style={{ width: 22, height: 22 }} />
-            <label htmlFor="autoplay" style={{ margin: 0 }}>Que la revelación avance sola</label>
+          <div className="setrow">
+            <label htmlFor="autoplay" style={{ margin: 0, color: "var(--ink)", fontSize: 15 }}>Que la revelación avance sola</label>
+            <input id="autoplay" name="autoplay" type="checkbox" defaultChecked={user.autoplayReveal} style={{ width: 24, height: 24, minHeight: 24 }} />
           </div>
-          <button className="btn" type="submit">Guardar</button>
+          <div className="setrow"><span /><button className="btn2 press" type="submit" style={{ background: "var(--ink)", color: "var(--base)" }}>Guardar</button></div>
         </form>
-        <form action={passwordAction} className="card stack">
-          <h2>Cambiar contraseña</h2>
-          <div>
-            <label htmlFor="current">Contraseña actual</label>
-            <input id="current" name="current" type="password" autoComplete="current-password" required />
-          </div>
-          <div>
-            <label htmlFor="next">Contraseña nueva</label>
-            <input id="next" name="next" type="password" minLength={8} autoComplete="new-password" required />
-          </div>
-          <button className="btn ghost" type="submit">Cambiar</button>
+
+        <div className="set glass" style={{ marginTop: 12 }}>
+          <div className="setrow col"><span>Movimiento del fondo</span><MotionPicker /></div>
+          <div className="setrow col"><SoundToggle /></div>
+          <div className="setrow col"><PushToggle /></div>
+          <div className="setrow col"><InstallApp /></div>
+          <Link className="setrow" href={`/onboarding?m=${encodeURIComponent("Elige un club, crea uno nuevo o únete con un código.")}`}><span>Mis clubes: crear otro o unirme</span><Ic.chev /></Link>
+        </div>
+
+        <h2 className="h2 disp">Contraseña</h2>
+        <form action={passwordAction} className="set glass">
+          <div className="setrow col"><label htmlFor="current">Contraseña actual</label><input id="current" name="current" type="password" autoComplete="current-password" required /></div>
+          <div className="setrow col"><label htmlFor="next">Contraseña nueva</label><input id="next" name="next" type="password" minLength={8} autoComplete="new-password" required /></div>
+          <div className="setrow"><span /><button className="btn2 press" type="submit">Cambiar</button></div>
         </form>
-        <form action={logoutAction}><button className="btn ghost" type="submit">Cerrar sesión</button></form>
-      </div>
-    </main>
+        <form action={logoutAction} style={{ marginTop: 24 }}><button className="lnk" type="submit" style={{ color: "#c62828" }}>Cerrar sesión</button></form>
+      </main>
+    </div>
   );
 }

@@ -68,11 +68,11 @@ export default async function Profile({ params, searchParams }: {
               </div>
             </section>
             <section className="stack-s" id="evolucion-oido" aria-labelledby="oido-h">
-              <p className={s.eyebrow}>Oído · Lectura longitudinal</p>
+              <p className={s.eyebrow}>El Rajao · Lectura longitudinal</p>
               <h2 id="oido-h" className={s.sectionTitle}>Lo que se repite. Lo que cambia.</h2>
               {!reading ? (
                 <div className="panel stack-s">
-                  <p>Oído puede comparar argumentos de distintas semanas con citas exactas, sin inventar una evolución a partir de las notas.</p>
+                  <p>El Rajao puede comparar argumentos de distintas semanas con citas exactas, sin inventar una evolución a partir de las notas.</p>
                   {entries.length < 2 ? <p className="small muted">Se necesitan al menos dos reseñas reveladas.</p>
                     : aiEnabled() ? (
                     <form action={generateTrajectoryAction.bind(null, slug, memberId)}><button className="btn big" type="submit">Leer su evolución</button></form>
@@ -81,7 +81,7 @@ export default async function Profile({ params, searchParams }: {
               ) : (
                 <>
                   <p className="small muted">Basado en {reading.analyzed} de {reading.total} reseñas originales (hasta las 16 más recientes). {reading.truncated > 0 ? `Se resumieron fragmentos de ${reading.truncated} textos largos.` : ""} Son interpretaciones, no rasgos permanentes.</p>
-                  {reading.observations.length === 0 ? <p className="panel">Oído no encontró suficiente evidencia textual para afirmar una evolución. Eso también es un resultado válido.</p> : (
+                  {reading.observations.length === 0 ? <p className="panel">El Rajao no encontró suficiente evidencia textual para afirmar una evolución. Eso también es un resultado válido.</p> : (
                     <div className={s.observations}>
                       {reading.observations.map((o, i) => (
                         <article className={s.observation} key={i}>

@@ -35,7 +35,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
             <ol className="stack-s" style={{ paddingLeft: 20, margin: 0, fontSize: "1.05rem" }}>
               <li>En WhatsApp, abre el grupo, toca su nombre y elige <strong>Exportar chat</strong> (puede ser sin archivos).</li>
               <li>Guarda el zip y súbelo aquí.</li>
-              <li>Oído lee solo los mensajes de música y arma las semanas. Tú revisas y apruebas cada disco.</li>
+              <li>El Rajao lee solo los mensajes de música y arma las semanas. Tú revisas y apruebas cada disco.</li>
             </ol>
             <p className="small">La lectura inicial ocurre en tu dispositivo. Seleccionarás qué mensajes musicales enviar y confirmarás que el grupo autoriza este procesamiento. Los demás mensajes no se suben en este flujo. Las notas se normalizan a medios puntos.</p>
             {aiEnabled() ? <ImportUpload slug={slug} /> : <p className="panel flat">Falta la clave de OpenAI en Vercel para leer el chat.</p>}
@@ -60,11 +60,11 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
             </section>
 
             <p style={{ fontWeight: 600 }}>{draft.cycles.length} semanas encontradas. Revisa cada una y aprueba.</p>
-            {draft.diagnostics && <p className="small muted" role="status">Cobertura de Oído: {draft.diagnostics.analyzedMessages} de {draft.diagnostics.totalMessages} mensajes enviados; {draft.diagnostics.linkCount} enlaces de álbum; {draft.diagnostics.linkedRatings} referencias de nota citadas frente a {draft.diagnostics.possibleRatings} mensajes con posible nota en el chat completo. {draft.diagnostics.truncatedMessages > 0 ? `${draft.diagnostics.truncatedMessages} mensajes largos fueron recortados para el análisis.` : ""} Si faltan notas, revisa los mensajes originales antes de aprobar: Oído puede omitirlos.</p>}
+            {draft.diagnostics && <p className="small muted" role="status">Cobertura del Rajao: {draft.diagnostics.analyzedMessages} de {draft.diagnostics.totalMessages} mensajes enviados; {draft.diagnostics.linkCount} enlaces de álbum; {draft.diagnostics.linkedRatings} referencias de nota citadas frente a {draft.diagnostics.possibleRatings} mensajes con posible nota en el chat completo. {draft.diagnostics.truncatedMessages > 0 ? `${draft.diagnostics.truncatedMessages} mensajes largos fueron recortados para el análisis.` : ""} Si faltan notas, revisa los mensajes originales antes de aprobar: El Rajao puede omitirlos.</p>}
             {((draft.unresolvedEvidence?.length ?? 0) > 0 || (draft.unresolvedRemaining ?? 0) > 0) && (
               <section className="panel stack" aria-labelledby="unresolved-h">
                 <h2 id="unresolved-h">Mensajes pendientes de vincular</h2>
-                <p className="small">Oído encontró mensajes seleccionados que podrían contener notas o dudas, pero no los vinculó con seguridad a una reseña. No se importarán automáticamente. Revisa la evidencia y corrige la semana correspondiente antes de aprobarla.</p>
+                <p className="small">El Rajao encontró mensajes seleccionados que podrían contener notas o dudas, pero no los vinculó con seguridad a una reseña. No se importarán automáticamente. Revisa la evidencia y corrige la semana correspondiente antes de aprobarla.</p>
                 <details>
                   <summary>Ver evidencias pendientes ({(draft.unresolvedEvidence?.length ?? 0) + (draft.unresolvedRemaining ?? 0)})</summary>
                   {(draft.unresolvedEvidence ?? []).map((m) => (
@@ -125,7 +125,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                         {r.text.length > 8000 && <p className="small" role="alert">Reseña de {r.text.length} caracteres: se conserva íntegra en el borrador, pero no se importará hasta disponer de soporte para textos largos.</p>}
                         {r.needsRatingReview && (r.ratingOptions?.length ?? 0) > 1 && <div className="stack-s" style={{ marginTop: 10 }}>
                           <label htmlFor={`choice-${c.key}-${i}`}>Nota ambigua: elige el mensaje original o deja pendiente</label>
-                          {r.suggestedRatingMessageId != null && <p className="small">Sugerencia de Oído: {r.ratingOptions?.find(o => o.messageId === r.suggestedRatingMessageId)?.rating}/10 (mensaje #{r.suggestedRatingMessageId}). {r.suggestionReason} No se aplicará sin tu confirmación.</p>}
+                          {r.suggestedRatingMessageId != null && <p className="small">Sugerencia del Rajao: {r.ratingOptions?.find(o => o.messageId === r.suggestedRatingMessageId)?.rating}/10 (mensaje #{r.suggestedRatingMessageId}). {r.suggestionReason} No se aplicará sin tu confirmación.</p>}
                           <select id={`choice-${c.key}-${i}`} name={`ratingChoice:${i}`} defaultValue="">
                             <option value="">Pendiente: no asignar nota</option>
                             {r.ratingOptions?.map(o => <option key={o.messageId} value={o.messageId}>{o.rating}/10 · {o.at} · mensaje #{o.messageId}{o.messageId === r.suggestedRatingMessageId ? " · sugerida" : ""}</option>)}
@@ -146,7 +146,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                           <div style={{ marginTop: 8 }}>
                             {r.ratingRaw && r.rating !== null && String(r.rating) !== r.ratingRaw.replace(",", ".") && <p className="small">En el chat puso {r.ratingRaw}; queda en {f1(r.rating)}.</p>}
                             {r.top.length > 0 && <p className="small"><strong>Top:</strong> {r.top.map((t, k) => `${k + 1}. ${t}`).join("  ")}</p>}
-                            <label htmlFor={`text-${c.key}-${i}`}>Texto original de la reseña (inmutable; resumen de Oído separado)</label>
+                            <label htmlFor={`text-${c.key}-${i}`}>Texto original de la reseña (inmutable; resumen del Rajao separado)</label>
                             <textarea id={`text-${c.key}-${i}`} defaultValue={r.text} readOnly maxLength={8000} rows={6} style={{ width: "100%" }} />
                             <label htmlFor={`top-${c.key}-${i}`}>Top de canciones (separa con |)</label>
                             <input id={`top-${c.key}-${i}`} name={`top:${i}`} type="text" defaultValue={r.top.join(" | ")} />

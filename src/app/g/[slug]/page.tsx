@@ -55,7 +55,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const meDone = who.find((w) => w.id === user.id)?.done ?? false;
   const line = !progress ? "" : doneN === who.length ? "Entregaron todos. Ya se puede revelar."
     : meDone ? `Ya entregaste.${doneOthers.length ? ` ${join(doneOthers)} también.` : ""}${missingOthers.length ? ` Falta${missingOthers.length > 1 ? "n" : ""} ${join(missingOthers)}.` : ""}`
-    : `${doneOthers.length ? `${join(doneOthers)} ya entregó${doneOthers.length > 1 ? "ron" : ""}. ` : "Nadie entregó todavía. "}Faltas tú${missingOthers.length ? ` y ${join(missingOthers)}` : ""}.`;
+    : `${doneOthers.length ? `${join(doneOthers)} ya ${doneOthers.length > 1 ? "entregaron" : "entregó"}. ` : "Nadie entregó todavía. "}Faltas tú${missingOthers.length ? ` y ${join(missingOthers)}` : ""}.`;
 
   const tl: any[] = Array.isArray(album?.tracklist) ? album.tracklist : [];
   const year = album?.release_date?.slice(0, 4) ?? null;

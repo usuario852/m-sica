@@ -95,7 +95,7 @@ export default function ImportUpload({ slug }: { slug: string }) {
     try {
       const res = await fetch("/api/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, text }) });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Oído no pudo interpretar el chat.");
+      if (!res.ok) throw new Error(json.error || "El Rajao no pudo interpretar el chat.");
       setState("idle"); setSource(null);
       router.refresh();
     } catch (e: unknown) { setState("error"); setMsg(e instanceof Error ? e.message : "No se completó la importación."); }
@@ -143,10 +143,10 @@ export default function ImportUpload({ slug }: { slug: string }) {
       </details>
       <label className="row" style={{ gap: 10, alignItems: "flex-start" }}>
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: 22, height: 22, flex: "none" }} />
-        <span>Confirmo que los participantes están informados y aceptan que Oído procese los mensajes seleccionados para reconstruir la historia musical.</span>
+        <span>Confirmo que los participantes están informados y aceptan que El Rajao procese los mensajes seleccionados para reconstruir la historia musical.</span>
       </label>
       <div className="row" style={{ gap: 9 }}>
-        <button className="btn big" type="button" onClick={send} disabled={!consent || !selected.size || state === "sending"}>{state === "sending" ? "Oído está reconstruyendo el chat…" : `Analizar ${selected.size} mensajes seleccionados`}</button>
+        <button className="btn big" type="button" onClick={send} disabled={!consent || !selected.size || state === "sending"}>{state === "sending" ? "El Rajao está reconstruyendo el chat…" : `Analizar ${selected.size} mensajes seleccionados`}</button>
         <button className="btn ghost" type="button" onClick={() => { setSource(null); setMsg(""); setSelected(new Set()); }} disabled={state === "sending"}>Cambiar archivo</button>
       </div>
     </section>}

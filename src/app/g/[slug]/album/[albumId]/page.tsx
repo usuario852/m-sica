@@ -13,7 +13,8 @@ import { Ic } from "@/components/rx/Ic";
 import { albumStoryResetAction, addAlbumSourceAction, refreshAlbumResearchAction, updateAlbumLinkAction, updateAlbumCoverAction } from "@/app/actions";
 import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
-import TrackPlayer, { type PlayTrack } from "@/components/TrackPlayer";
+import type { PlayTrack } from "@/components/TrackPlayer";
+import Songs from "@/components/rx/Songs";
 import PendingButton from "@/components/PendingButton";
 import CoverAlternatives from "@/components/CoverAlternatives";
 import UploadAlbumCover from "@/components/UploadAlbumCover";
@@ -132,9 +133,9 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {revealed && a.context && <blockquote className="mag-why"><span>Por qué lo trajo {pk?.display_name ?? "quien lo eligió"}</span>{a.context}</blockquote>}
 
         {tracks.length > 0 && (
-          <section className="stack-s mag-sec" aria-labelledby="h-tracks">
-            <div className="lp-side"><span>{tracks.length} temas{minutes > 1 ? ` · ${Math.round(minutes)} min` : ""}</span><span>{dz ? "Toca para 30 s" : "Sin muestras"}</span></div>
-            <TrackPlayer tracks={tracks} />
+          <section aria-label="Canciones">
+            <p className="h3" style={{ marginTop: 6 }}>{tracks.length} temas{minutes > 1 ? ` · ${Math.round(minutes)} min` : ""}</p>
+            <Songs tracks={tracks} title={a.title} artist={a.artist} cover={a.cover_url} cycleId={cyc?.status === "listening" ? cyc.id : null} topMax={Math.min(5, Math.max(1, Math.floor(tracks.length / 3)))} />
           </section>
         )}
 
@@ -238,16 +239,16 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           {!story ? (
             ai ? (
               storyFail ? (
-                <div className="mag-empty stack-s"><p className="mag-kicker">La historia del disco</p><p className="mag-empty-t">{storyFail}</p><p className="small">Oído lo vuelve a intentar solo en un rato.</p></div>
+                <div className="mag-empty stack-s"><p className="mag-kicker">La historia del disco</p><p className="mag-empty-t">{storyFail}</p><p className="small">El Rajao lo vuelve a intentar solo en un rato.</p></div>
               ) : (
                 <div className="mag-empty stack-s" aria-live="polite">
                   <p className="mag-kicker">La historia del disco</p>
-                  <p className="mag-empty-t"><span className="dots3" aria-hidden="true"><i /><i /><i /></span>Oído está reuniendo fuentes y redactando su historia, también con sellos y prensa independiente.</p>
+                  <p className="mag-empty-t"><span className="dots3" aria-hidden="true"><i /><i /><i /></span>El Rajao está reuniendo fuentes y redactando su historia, también con sellos y prensa independiente.</p>
                   <p className="small">Primero investiga; después escribe la ficha. Aparecerá aquí automáticamente.</p>
                   <AutoRefresh />
                 </div>
               )
-            ) : <p className="mag-empty">Cuando Oído esté conectado, aquí aparece la historia del disco con fotos y fuentes.</p>
+            ) : <p className="mag-empty">Cuando El Rajao esté conectado, aquí aparece la historia del disco con fotos y fuentes.</p>
           ) : (
             <>
               {story.queEs && <div className="mag-sec"><h2 className="mag-h"><span>{num()}</span>Qué es</h2><p className="mag-lead">{story.queEs}</p></div>}
@@ -295,7 +296,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                 </div>
               )}
               <footer className="mag-sources">
-                <p>Investigacion de Oido con enlaces rastreables: {story.fuentes.length ? story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>) : "No se localizaron referencias suficientes"}. Las fotografias conservan sus creditos. Contrasta las afirmaciones importantes con las fuentes originales.</p>
+                <p>Investigacion del Rajao con enlaces rastreables: {story.fuentes.length ? story.fuentes.map((f, i) => <span key={f.url + i}>{i > 0 && ", "}<a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></span>) : "No se localizaron referencias suficientes"}. Las fotografias conservan sus creditos. Contrasta las afirmaciones importantes con las fuentes originales.</p>
                 <form action={albumStoryResetAction.bind(null, slug, a.id)}><PendingButton pendingText="Rehaciendo" className="btn ghost small">Rehacer la ficha</PendingButton></form>
               </footer>
             </>
@@ -323,16 +324,16 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           <div>
             <p className="mag-kicker">El archivo abierto</p>
             <h2 className="mag-h" id="research-title">Investigacion y critica musical</h2>
-            <p className="mag-note">Oido busca tambien en sellos, Bandcamp, medios independientes, entrevistas y otros idiomas. Las reseñas externas solo aparecen despues del Wrapped. No inventamos puntuaciones cuando no hay fuentes.</p>
+            <p className="mag-note">El Rajao busca tambien en sellos, Bandcamp, medios independientes, entrevistas y otros idiomas. Las reseñas externas solo aparecen despues del Wrapped. No inventamos puntuaciones cuando no hay fuentes.</p>
           </div>
           {research?.status === "limitado" && <p className="mag-note">Investigacion limitada: solo hay unas pocas afirmaciones con enlaces rastreables. Conviene comprobarlas y aportar fuentes adicionales.</p>}
           {(research?.findings ?? story?.investigacion ?? []).length > 0 ? (
             <ResearchShelf findings={research?.findings ?? story?.investigacion ?? []} />
-          ) : <p className="small muted">Aun no hay hallazgos con fuentes rastreables. Si se trata de un disco poco conocido, puedes orientar a Oido con enlaces del artista, sello o prensa local.</p>}
+          ) : <p className="small muted">Aun no hay hallazgos con fuentes rastreables. Si se trata de un disco poco conocido, puedes orientar al Rajao con enlaces del artista, sello o prensa local.</p>}
           {research?.disputes?.length ? (
             <section className="stack-s" aria-label="Versiones en disputa">
               <h3 className="mag-h">Versiones en disputa</h3>
-              <p className="mag-note">Oído detectó afirmaciones diferentes en las fuentes. Son comparaciones propuestas, no verificaciones independientes del contenido.</p>
+              <p className="mag-note">El Rajao detectó afirmaciones diferentes en las fuentes. Son comparaciones propuestas, no verificaciones independientes del contenido.</p>
               {research.disputes.map((d, i) => <details className="panel flat" key={`${d.topic}-${i}`}>
                 <summary style={{ cursor: "pointer", fontWeight: 700 }}>{d.topic} · Comparar versiones</summary>
                 <div className="stack-s" style={{ marginTop: 12 }}>
@@ -346,7 +347,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           ) : null}
           {ctx.role === "owner" && (
             <details className="panel flat" open={!research?.findings?.length}>
-              <summary style={{ cursor: "pointer", fontWeight: 700 }}>Aportar un enlace para que Oido investigue</summary>
+              <summary style={{ cursor: "pointer", fontWeight: 700 }}>Aportar un enlace para que El Rajao investigue</summary>
               <p className="small muted">Bandcamp, web del sello, entrevista, Pitchfork, Genius, blog o revista. Solo enlaces publicos HTTPS. Al guardar se reconstruye la ficha, sin tocar reseñas ni promedios.</p>
               <form className="stack-s" action={addAlbumSourceAction.bind(null, slug, a.id)}>
                 <label htmlFor="researchLink">Enlace a la fuente</label>

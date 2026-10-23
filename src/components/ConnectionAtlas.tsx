@@ -13,7 +13,7 @@ const TYPE: Record<ConnectionKind, { title: string; side: "before" | "after" }> 
   afinidad: { title: "Comparación de la crítica", side: "before" },
 };
 
-/** No pide APIs al navegar: reutiliza relaciones acompañadas de la fuente recuperada por Oído. */
+/** No pide APIs al navegar: reutiliza relaciones acompañadas de la fuente recuperada por el Rajao. */
 export default function ConnectionAtlas({ artist, album, connections }: Props) {
   const [selectedKey, setSelectedKey] = useState(0);
   const safe = connections.slice(0, 10);
@@ -37,9 +37,9 @@ export default function ConnectionAtlas({ artist, album, connections }: Props) {
   );
   return (
     <section className={`mag-sec ${styles.atlas}`} aria-labelledby="atlas-title">
-      <p className="mag-kicker">El mapa de Oído</p>
+      <p className="mag-kicker">El mapa del Rajao</p>
       <h2 className="mag-h" id="atlas-title">Conexiones musicales</h2>
-      <p className={styles.intro}>Una puerta a otros sonidos. Toca un nombre para descubrir qué relación encontró Oído y de dónde sale.</p>
+      <p className={styles.intro}>Una puerta a otros sonidos. Toca un nombre para descubrir qué relación encontró El Rajao y de dónde sale.</p>
       <div className={styles.graph}>
         <div className={styles.side} aria-label="Influencias y comparaciones musicales">
           <span className={styles.sideTitle}>Hacia sus raíces</span>
@@ -63,7 +63,7 @@ export default function ConnectionAtlas({ artist, album, connections }: Props) {
           Ver fuente: {selected.sourceTitle} <span aria-hidden="true">↗</span>
         </a>
       </div>
-      <p className="mag-note">Son conexiones propuestas por Oído a partir de enlaces encontrados, no hechos comprobados de manera independiente. Una similitud musical no se presenta como influencia reconocida. Contrasta las afirmaciones importantes con la fuente.</p>
+      <p className="mag-note">Son conexiones propuestas por el Rajao a partir de enlaces encontrados, no hechos comprobados de manera independiente. Una similitud musical no se presenta como influencia reconocida. Contrasta las afirmaciones importantes con la fuente.</p>
     </section>
   );
 }

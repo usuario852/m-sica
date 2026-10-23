@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-/** Mientras Oído escribe algo en segundo plano, la pantalla se actualiza sola hasta que aparece (o se rinde a los ~3 min). */
+/** Mientras El Rajao escribe algo en segundo plano, la pantalla se actualiza sola hasta que aparece (o se rinde a los ~3 min). */
 export default function AutoRefresh({ every = 6000, max = 30 }: { every?: number; max?: number }) {
   const router = useRouter();
   useEffect(() => {

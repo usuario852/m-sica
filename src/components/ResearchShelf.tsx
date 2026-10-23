@@ -42,7 +42,7 @@ export default function ResearchShelf({ findings }: { findings: ResearchFinding[
           </li>
         ))}
       </ol>
-      <p className="mag-note">Oído enlazó estos datos a páginas encontradas en su búsqueda. La presencia de un enlace no constituye una comprobación independiente de cada frase.</p>
+      <p className="mag-note">El Rajao enlazó estos datos a páginas encontradas en su búsqueda. La presencia de un enlace no constituye una comprobación independiente de cada frase.</p>
     </div>
   );
 }

@@ -37,6 +37,14 @@ export default function ReviewForm({ action, slug, cycleId, tracks, initial, sub
   const hintRef = useRef<HTMLDivElement>(null);
   const talked = useRef(false);
 
+  // temas apartados desde «Escuchar deslizando»
+  useEffect(() => {
+    try {
+      const k = `musica-topadd-${cycleId}`; const add: string[] = JSON.parse(localStorage.getItem(k) ?? "[]");
+      if (add.length) { setTop((cur) => { const out = [...cur]; for (const t of add) { const i = tracks.findIndex((x) => x.title === t); if (i >= 0 && !out.includes(i) && out.length < max) out.push(i); } return out; }); localStorage.removeItem(k); }
+    } catch {}
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // regla
   useEffect(() => { const t = tape.current; if (t) t.scrollLeft = STEP * VALUES.indexOf(initial.rating ?? 5.5); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => {
