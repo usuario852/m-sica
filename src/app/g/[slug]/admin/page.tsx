@@ -12,6 +12,7 @@ import { MeButton } from "@/components/rx/Bits";
 import { Ic } from "@/components/rx/Ic";
 import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { lastMoods } from "@/lib/ai/moods";
+import PrepareRajao from "@/components/rx/PrepareRajao";
 import {
   decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction,
   revokeExceptionAction, rotateInviteAction, setCyclePickerAction, setTargetAction, transferOwnerAction,
@@ -171,6 +172,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
         <Link className="setrow" href={`/g/${slug}/import`}><span>Traer historial de WhatsApp</span><Ic.chev /></Link>
         <a className="setrow" href={`/g/${slug}/export?format=csv`}><span>Respaldo en Excel / CSV</span><Ic.chev /></a>
         <a className="setrow" href={`/g/${slug}/export?format=json`}><span>Respaldo en JSON</span><Ic.chev /></a>
+        {usage && <PrepareRajao slug={slug} />}
         <div className="setrow"><span>Gasto del Rajao este mes</span><span className="muted num">{usage ? `USD ${usage.spent.toFixed(2)} de ${usage.budget.toFixed(2)}` : "sin conectar"}</span></div>
       </div>
 
