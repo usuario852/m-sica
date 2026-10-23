@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { MIGRATIONS } from "./migrations";
 
@@ -115,7 +115,8 @@ export async function createMemoryDb(): Promise<Db> {
     await migrate(db);
     return db;
   }
-  const pg = new PGlite();
+  const { PGlite: PGliteCtor } = await import("@electric-sql/pglite");
+  const pg = new PGliteCtor();
   const db = fromPglite(pg);
   await migrate(db);
   return db;
@@ -133,7 +134,9 @@ export function getDb(): Promise<Db> {
         if (process.env.NODE_ENV === "production") throw new Error("DATABASE_URL es obligatoria en producción; PGlite es solo para desarrollo y tests.");
         const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
         fs.mkdirSync(dir, { recursive: true });
-        db = fromPglite(new PGlite(dir));
+        // Import dinámico: PGlite (~27 MB) no entra en las funciones de producción (ver next.config.ts).
+        const { PGlite: PGliteCtor } = await import("@electric-sql/pglite");
+        db = fromPglite(new PGliteCtor(dir));
       }
       await migrate(db);
       return db;
