@@ -77,6 +77,11 @@ export async function getAlbum(id: number | string): Promise<DzAlbum> {
 export async function findAlbum(title: string, artist: string): Promise<DzAlbum | null> {
   const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
   const hits = await searchAlbums(`${artist} ${title}`);
-  const h = hits.find((x) => n(x.artist) === n(artist) && n(x.title) === n(title)) ?? hits.find((x) => n(x.artist) === n(artist) && (n(x.title).includes(n(title)) || n(title).includes(n(x.title))));
+  let h = hits.find((x) => n(x.artist) === n(artist) && n(x.title) === n(title)) ?? hits.find((x) => n(x.artist) === n(artist) && (n(x.title).includes(n(title)) || n(title).includes(n(x.title))));
+  if (!h) {
+    // Segundo intento: solo por título, aceptando al artista si coincide en parte (p. ej. «Beach House» vs «Beach House & …»).
+    const more = await searchAlbums(title).catch(() => [] as DzHit[]);
+    h = more.find((x) => n(x.title) === n(title) && (n(x.artist).includes(n(artist)) || n(artist).includes(n(x.artist))));
+  }
   return h ? getAlbum(h.id) : null;
 }

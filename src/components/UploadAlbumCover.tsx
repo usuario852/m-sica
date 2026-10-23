@@ -20,7 +20,7 @@ export default function UploadAlbumCover({ slug, albumId }: { slug: string; albu
       const response = await fetch("/api/music/cover-upload", { method: "POST", body: data });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "No se pudo subir la portada.");
-      setFeedback("Portada actualizada y guardada en Supabase. Los Wrapped históricos se conservan.");
+      setFeedback("Portada actualizada y guardada en Supabase. Las rajadas pasadas se conservan.");
       router.refresh();
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Error al subir la portada.");

@@ -320,7 +320,7 @@ export async function revealAction(slug: string, cycleId: string) {
         const members = await activeMemberIds(db, revealed.groupId);
         await Promise.allSettled(members.map((uid) => sendTo(db, uid, {
           title: "La revelacion ya esta aqui",
-          body: "Tu grupo acaba de revelar el album. Abre Música para vivir el Wrapped.",
+          body: "Tu grupo acaba de revelar el album. Abre Música para ver la rajada.",
           url: `/g/${slug}/reveal/${cycleId}`,
           tag: `reveal-${cycleId}`,
         })));
@@ -477,7 +477,7 @@ export async function correctImportedRatingAction(slug: string, cycleId: string,
   revalidatePath(back);
   revalidatePath(`/g/${slug}/archive`);
   revalidatePath(`/g/${slug}/stats`);
-  redirect(withMsg(back, "m", `Nota corregida de ${r.previous} a ${r.rating}. Media, rankings y Wrapped ya usan la nota corregida.`));
+  redirect(withMsg(back, "m", `Nota corregida de ${r.previous} a ${r.rating}. Promedio, rankings y rajada ya usan la nota corregida.`));
 }
 
 export async function assignOrphanReviewAction(slug: string, cycleId: string, f: FormData) {

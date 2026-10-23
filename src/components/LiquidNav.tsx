@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { buzz, sfx } from "@/lib/sfx";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { buzz, tick } from "@/lib/sfx";
 import { NavIcon } from "@/components/rx/Rajao";
 
 type Item = { href: string; label: string; icon: "semana" | "archivo" | "club" | "admin" };
@@ -12,137 +12,101 @@ const BASE_ITEMS: Item[] = [
   { href: "/members", label: "Club", icon: "club" },
 ];
 const ADMIN: Item = { href: "/admin", label: "Admin", icon: "admin" };
+const W = 72; // ancho de cada botón: todos iguales, así nada salta al cambiar de sección
+const PAD = 6;
 
 /**
- * Barra de vidrio líquido (como iOS 26): se toca para ir, o se deja el dedo y se arrastra; la burbuja sigue al dedo
- * y al soltar entra a esa sección. Al bajar la página se encoge a un círculo; al subir o tocarla vuelve.
+ * Barra de vidrio líquido (como iOS 26). La lupa de cristal sigue al dedo 1:1 mientras arrastras,
+ * se agranda al tocar y, al soltar, cae con un resorte sobre la sección más cercana y entra.
+ * Movida por física (no por transiciones CSS), así no se traba ni salta.
  */
 export default function LiquidNav({ slug, owner = false }: { slug: string; owner?: boolean }) {
   const ITEMS = owner ? [...BASE_ITEMS, ADMIN] : BASE_ITEMS;
   const path = usePathname();
+  const search = useSearchParams();
   const router = useRouter();
   const base = `/g/${slug}`;
-  const activeIdx = ITEMS.findIndex((it) => (it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) || path.startsWith(`${base}/ai`) : it.href === "/members" ? path.startsWith(`${base}/members`) || path.startsWith(`${base}/perfiles`) || path.startsWith(`${base}/stats`) : path.startsWith(base + it.href)));
-  const nav = useRef<HTMLElement>(null);
+  const fromArchive = !!search.get("from");
+  const activeIdx = ITEMS.findIndex((it) => {
+    if (it.href === "") return path === base || (!fromArchive && (path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/ai`)));
+    if (it.href === "/archive") return path.startsWith(`${base}/archive`) || path.startsWith(`${base}/reveal`) || (fromArchive && path.startsWith(`${base}/album`));
+    if (it.href === "/members") return path.startsWith(`${base}/members`) || path.startsWith(`${base}/perfiles`) || path.startsWith(`${base}/stats`);
+    return path.startsWith(base + it.href);
+  });
+  const hidden = /\/(review|pick)(\/|$)/.test(path);
+
+  const [current, setCurrent] = useState(activeIdx);
+  const [pressed, setPressed] = useState(false);
   const lens = useRef<HTMLSpanElement>(null);
-  const links = useRef<(HTMLAnchorElement | null)[]>([]);
-  const drag = useRef<{ x0: number; moved: boolean; under: number } | null>(null);
-  const cancelClick = useRef(false);
-  const [dragging, setDragging] = useState(false);
-  const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
-  const currentIdx = optimisticIdx !== null ? optimisticIdx : activeIdx;
-  const [under, setUnder] = useState(activeIdx);
-  const [mini, setMini] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const phys = useRef({ x: PAD + Math.max(0, activeIdx) * W, v: 0, target: PAD + Math.max(0, activeIdx) * W, s: 1, sv: 0, sTarget: 1, raf: 0 });
+  const drag = useRef<{ x0: number; startX: number; moved: boolean; idx: number; id: number } | null>(null);
+  const lastUnder = useRef(activeIdx);
 
-  const place = useCallback((i: number, x?: number) => {
-    const el = lens.current;
-    if (i < 0 || i >= ITEMS.length) {
-      if (el) el.style.opacity = "0";
-      return;
-    }
-    const l = links.current[i];
-    if (!l || !el) return;
-    const width = l.offsetWidth;
-    if (width <= 0) {
-      requestAnimationFrame(() => place(i, x));
-      return;
-    }
-    el.style.opacity = "1";
-    el.style.width = width + "px";
-    el.style.transform = `translateX(${x ?? l.offsetLeft}px)`;
-  }, []);
-
-  useEffect(() => {
-    setDragging(false);
-    setUnder(activeIdx);
-    if (activeIdx >= 0) {
-      requestAnimationFrame(() => place(activeIdx));
-      setTimeout(() => place(activeIdx), 380);
-    } else if (lens.current) {
-      lens.current.style.opacity = "0";
-    }
-  }, [activeIdx, place, path]);
-
-  useEffect(() => {
-    const onR = () => { if (activeIdx >= 0) place(activeIdx); };
-    window.addEventListener("resize", onR);
-    return () => window.removeEventListener("resize", onR);
-  }, [activeIdx, place]);
-
-  // Se encoge al bajar, vuelve al subir.
-  useEffect(() => {
-    let last = window.scrollY;
-    const onS = () => {
-      const y = window.scrollY, down = y > last + 4, up = y < last - 4;
-      if (y < 60 || up) setMini(false); else if (down && y > 140) setMini(true);
-      last = y;
+  // Motor de resorte: posición y escala de la lupa.
+  const run = () => {
+    const p = phys.current;
+    if (p.raf) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(0.032, (now - last) / 1000); last = now;
+      const k = drag.current?.moved ? 900 : 520, c = drag.current?.moved ? 60 : 34;
+      p.v += (-(p.x - p.target) * k - p.v * c) * dt; p.x += p.v * dt;
+      p.sv += (-(p.s - p.sTarget) * 420 - p.sv * 22) * dt; p.s += p.sv * dt;
+      const stretch = Math.min(0.18, Math.abs(p.v) / 4000);
+      if (lens.current) lens.current.style.transform = `translate3d(${p.x}px,0,0) scale(${p.s + stretch}, ${p.s - stretch * 0.6})`;
+      if (Math.abs(p.x - p.target) < 0.3 && Math.abs(p.v) < 2 && Math.abs(p.s - p.sTarget) < 0.002 && Math.abs(p.sv) < 0.01 && !drag.current) {
+        p.x = p.target; p.s = p.sTarget;
+        if (lens.current) lens.current.style.transform = `translate3d(${p.x}px,0,0) scale(${p.s})`;
+        p.raf = 0; return;
+      }
+      p.raf = requestAnimationFrame(step);
     };
-    window.addEventListener("scroll", onS, { passive: true });
-    return () => window.removeEventListener("scroll", onS);
-  }, []);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("musica-nav-mini", { detail: mini }));
-    document.documentElement.toggleAttribute("data-nav-mini", mini);
-    if (activeIdx >= 0) { setTimeout(() => place(activeIdx), 60); setTimeout(() => place(activeIdx), 420); }
-  }, [mini, activeIdx, place]);
-  useEffect(() => {
-    setOptimisticIdx(null);
-    setMini(false);
-    setDragging(false);
-    drag.current = null;
-  }, [path]);
+    p.raf = requestAnimationFrame(step);
+  };
+  const goTo = (i: number) => { phys.current.target = PAD + i * W; run(); };
+
+  useEffect(() => { setCurrent(activeIdx); lastUnder.current = activeIdx; if (activeIdx >= 0) goTo(activeIdx); }, [activeIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const p = phys.current; if (lens.current) lens.current.style.transform = `translate3d(${p.x}px,0,0) scale(1)`; return () => cancelAnimationFrame(p.raf); }, []);
 
   const idxAt = (clientX: number) => {
-    const n = nav.current;
-    if (!n) return { x: 0, i: 0 };
-    const r = n.getBoundingClientRect();
-    let i = 0, bd = Infinity;
-    links.current.forEach((l, j) => { if (!l) return; const c = r.left + l.offsetLeft + l.offsetWidth / 2; const d = Math.abs(clientX - c); if (d < bd) { bd = d; i = j; } });
-    const l = links.current[i];
-    const first = links.current[0], last = links.current[ITEMS.length - 1];
-    const w = l?.offsetWidth ?? 0;
-    const x = Math.max(first?.offsetLeft ?? 0, Math.min((last?.offsetLeft ?? 0) + (last?.offsetWidth ?? 0) - w, clientX - r.left - w / 2));
-    return { x, i };
+    const r = nav.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(ITEMS.length - 1, Math.floor((clientX - r.left - PAD) / W)));
   };
   const onDown = (e: React.PointerEvent) => {
-    if (mini) return;
-    drag.current = { x0: e.clientX, moved: false, under: Math.max(0, activeIdx) };
+    if (e.button && e.button !== 0) return;
+    const i = idxAt(e.clientX);
+    drag.current = { x0: e.clientX, startX: phys.current.x, moved: false, idx: i, id: e.pointerId };
+    setPressed(true); phys.current.sTarget = 1.18; run();
   };
   const onMove = (e: React.PointerEvent) => {
-    const d = drag.current; if (!d) return;
-    if (!d.moved && Math.abs(e.clientX - d.x0) < 8) return;
-    if (!d.moved) { d.moved = true; setDragging(true); try { nav.current?.setPointerCapture(e.pointerId); } catch {} }
-    const { x, i } = idxAt(e.clientX);
-    place(i, x);
-    if (i !== d.under) { d.under = i; setUnder(i); sfx.click(); buzz(4); }
+    const d = drag.current; if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x0;
+    if (!d.moved && Math.abs(dx) < 6) return;
+    if (!d.moved) { d.moved = true; try { nav.current?.setPointerCapture(e.pointerId); } catch {} }
+    const max = PAD + (ITEMS.length - 1) * W;
+    // sigue al dedo, con un poco de goma en los bordes
+    let x = d.startX + dx; if (x < PAD) x = PAD - Math.sqrt(PAD - x) * 2; if (x > max) x = max + Math.sqrt(x - max) * 2;
+    phys.current.target = x; run();
+    const i = idxAt(e.clientX);
+    if (i !== lastUnder.current) { lastUnder.current = i; setCurrent(i); tick(1700, 0.012, 0.03); buzz(4); }
   };
-  const onUp = () => {
-    const d = drag.current; drag.current = null;
-    setDragging(false);
-    if (!d || !d.moved) return;
-    cancelClick.current = true; setTimeout(() => (cancelClick.current = false), 50);
-    if (d.under >= 0 && d.under < ITEMS.length) {
-      setOptimisticIdx(d.under);
-      place(d.under);
-      buzz(8);
-      if (d.under !== activeIdx) router.push(base + ITEMS[d.under].href);
-    }
+  const finish = (e: React.PointerEvent, cancel = false) => {
+    const d = drag.current; if (!d || d.id !== e.pointerId) return;
+    drag.current = null; setPressed(false); phys.current.sTarget = 1;
+    const i = cancel ? activeIdx : d.moved ? idxAt(e.clientX) : d.idx;
+    if (i < 0) { run(); return; }
+    setCurrent(i); goTo(i); buzz(8); tick(1200, 0.02, 0.04);
+    if (!cancel && i !== activeIdx) { window.dispatchEvent(new Event("rx-nav-start")); router.push(base + ITEMS[i].href); }
   };
 
   return (
-    <nav ref={nav} className={`rx-nav ${dragging ? "drag" : ""} ${mini ? "mini" : ""} ${/\/(review|pick)(\/|$)/.test(path) ? "hide" : ""}`} aria-label="Principal"
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-      onClickCapture={(e) => { if (mini) { e.preventDefault(); setMini(false); return; } if (cancelClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
-      <span ref={lens} className="rx-ind" aria-hidden="true" />
+    <nav ref={nav} className={`rx-nav ${pressed ? "pressed" : ""} ${hidden ? "hide" : ""}`} aria-label="Principal" style={{ width: ITEMS.length * W + PAD * 2 }}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={(e) => finish(e)} onPointerCancel={(e) => finish(e, true)}>
+      <span ref={lens} className="rx-ind" aria-hidden="true" style={{ width: W, opacity: activeIdx < 0 && !pressed ? 0 : 1 }} />
       {ITEMS.map((it, i) => (
-        <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === currentIdx ? "page" : undefined} className={`${dragging && i === under ? "under" : ""}`}
-          onClick={() => {
-            setDragging(false);
-            setOptimisticIdx(i);
-            setUnder(i);
-            place(i);
-            sfx.click();
-          }}>
+        <Link key={it.href} href={base + it.href} aria-current={i === activeIdx ? "page" : undefined} className={i === current ? "on" : ""} draggable={false}
+          onClick={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(base + it.href); } }}>
           <NavIcon name={it.icon} /><span>{it.label}</span>
         </Link>
       ))}

@@ -31,14 +31,24 @@ export default function Songs({ tracks, title, artist, cover, cycleId, topMax }:
     }
     return audio.current;
   };
+  const playing = useRef<number | null>(null);
   const play = (t: SongT, onEnd?: () => void) => {
     if (!t.preview) return;
     const a = ensure();
+    if (playing.current === t.n && !a.paused) { a.onended = () => { setCur(null); setPct(0); playing.current = null; onEnd?.(); }; return; }
+    playing.current = t.n;
     a.onended = () => { setCur(null); setPct(0); onEnd?.(); };
     a.src = t.preview; setPct(0); tick(800 + t.n * 30, 0.04); buzz(5);
-    a.play().then(() => setCur(t.n)).catch(() => setCur(null));
+    a.play().then(() => setCur(t.n)).catch(() => { setCur(null); playing.current = null; });
   };
-  const toggle = (t: SongT) => { if (cur === t.n) { audio.current?.pause(); setCur(null); } else play(t); };
+  const openAt = (t: SongT) => {
+    if (!playable.length) { toast("Sin muestras", "Este disco no tiene muestras de 30 s disponibles."); return; }
+    let i = playable.findIndex((x) => x.n === t.n);
+    if (i < 0) i = Math.max(0, playable.findIndex((x) => x.n > t.n));
+    setFeed(i); play(playable[i]); // se toca dentro del gesto: así iPhone deja sonar el resto
+    buzz(6);
+  };
+  const toggle = (t: SongT) => { if (cur === t.n) { audio.current?.pause(); setCur(null); playing.current = null; } else play(t); };
   const addTop = (t: string) => {
     if (!cycleId) return;
     let next = added.includes(t) ? added.filter((x) => x !== t) : [...added, t];
@@ -50,23 +60,20 @@ export default function Songs({ tracks, title, artist, cover, cycleId, topMax }:
 
   return (
     <>
-      {playable.length > 0 && (
-        <button className="feedbtn press" type="button" onClick={() => setFeed(0)}>
-          <Ic.play /><span><b>Escuchar deslizando</b><small>Un tema tras otro, como en TikTok</small></span>
-        </button>
-      )}
       <ol className="trks">
         {tracks.map((t) => (
           <li key={t.n} className={cur === t.n ? "playing" : ""}>
-            <span className="n num">{t.n}</span>
-            <span>{t.title}<small className="muted" style={{ display: "block", fontSize: 12 }}>{mmss(t.lengthMs)}</small></span>
+            <button type="button" className="song-open" onClick={() => openAt(t)} aria-label={`Abrir ${t.title} para escuchar deslizando`}>
+              <span className="n num">{t.n}</span>
+              <span className="st-t">{t.title}<small>{mmss(t.lengthMs)}{!t.preview ? " · sin muestra" : ""}</small></span>
+            </button>
             <button type="button" className={`playc press ${t.preview ? "" : "off"}`} disabled={!t.preview} onClick={() => toggle(t)} aria-label={cur === t.n ? `Pausar ${t.title}` : `Escuchar 30 s de ${t.title}`}>{cur === t.n ? <Ic.pause /> : <Ic.play />}</button>
           </li>
         ))}
       </ol>
       {feed !== null && createPortal(
         <Feed list={playable} start={feed} title={title} artist={artist} cover={cover} pct={pct} cur={cur} play={play}
-          added={added} canAdd={!!cycleId} addTop={addTop} close={() => { audio.current?.pause(); setCur(null); setFeed(null); }} />,
+          added={added} canAdd={!!cycleId} addTop={addTop} close={() => { audio.current?.pause(); setCur(null); playing.current = null; setFeed(null); }} />,
         document.querySelector(".rx") ?? document.body,
       )}
     </>

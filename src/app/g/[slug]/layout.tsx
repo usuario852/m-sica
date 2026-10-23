@@ -5,9 +5,11 @@ import LiquidNav from "@/components/LiquidNav";
 import PendingRevealGate from "@/components/PendingRevealGate";
 import { getDb } from "@/lib/db";
 import { after } from "next/server";
+import { Suspense } from "react";
 import Living from "@/components/rx/Living";
 import Boil from "@/components/rx/Boil";
 import { Toaster } from "@/components/rx/Bits";
+import NavProgress from "@/components/rx/NavProgress";
 import { RajaoDefs } from "@/components/rx/Rajao";
 import { schemeVars } from "@/lib/scheme";
 
@@ -49,9 +51,10 @@ export default async function GroupLayout({ children, params }: { children: Reac
       <RajaoDefs />
       <Boil />
       <Toaster />
+      <Suspense fallback={null}><NavProgress /></Suspense>
       <PendingRevealGate slug={slug} cycleId={pending?.id ?? null} />
       <div className="rx-page">{children}</div>
-      <LiquidNav slug={slug} owner={ctx.role === "owner"} />
+      <Suspense fallback={null}><LiquidNav slug={slug} owner={ctx.role === "owner"} /></Suspense>
       <PullToRefresh />
     </div>
   );

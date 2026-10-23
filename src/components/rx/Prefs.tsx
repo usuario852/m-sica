@@ -5,6 +5,7 @@ import { myFace, setMyFace } from "./Bits";
 import { getMotion, type Motion } from "./Living";
 import { buzz, tick } from "@/lib/sfx";
 import { talk } from "./Boil";
+import { CARRIERS, CarrierArt, getCarrier, setCarrier, type CarrierKind } from "./Carrier";
 
 /** Elegir la cara de tu Rajao (se guarda en este teléfono). */
 export function FacePicker({ userId, color }: { userId: string; color: string }) {
@@ -32,6 +33,21 @@ export function MotionPicker() {
   return (
     <div className="optg" role="radiogroup" aria-label="Movimiento del fondo">
       {([["suave", "Suave"], ["normal", "Normal"], ["fiesta", "Fiesta"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={m === k} aria-pressed={m === k} onClick={() => set(k)}>{l}</button>)}
+    </div>
+  );
+}
+
+/** Elegir el objeto que sale de la funda en Semana. */
+export function CarrierPicker({ color }: { color: string }) {
+  const [k, setK] = useState<CarrierKind>("vinilo");
+  useEffect(() => setK(getCarrier()), []);
+  return (
+    <div className="carriers" role="radiogroup" aria-label="Qué sale de la funda">
+      {CARRIERS.map(([v, l]) => (
+        <button key={v} type="button" role="radio" aria-checked={k === v} className="press" onClick={() => { setK(v); setCarrier(v); tick(1000, 0.04); buzz(6); }}>
+          <span className="cv-prev"><CarrierArt kind={v} label={color} spin={k === v} /></span>{l}
+        </button>
+      ))}
     </div>
   );
 }

@@ -165,7 +165,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
                     <legend style={{ padding: "0 5px", fontWeight: 700 }}>Qué hacer con las reseñas existentes</legend>
                     <label className="row" style={{ gap: 8, alignItems: "center" }}><input type="checkbox" name="addMissing" defaultChecked style={{ width: 22, height: 22 }} />Añadir reseñas que aún no existen</label>
                     <label className="row" style={{ gap: 8, alignItems: "center" }}><input type="checkbox" name="replaceImported" style={{ width: 22, height: 22 }} />Actualizar reseñas reconstruidas de WhatsApp (con copia de la versión anterior)</label>
-                    <p className="small muted">Nunca sustituye una reseña escrita en Música ni reabre un Wrapped. Cada ciclo se aprueba por separado; si no quieres nuevos álbumes, no los apruebes.</p>
+                    <p className="small muted">Nunca sustituye una reseña escrita en Música ni reabre una rajada. Cada ciclo se aprueba por separado; si no quieres nuevos álbumes, no los apruebes.</p>
                   </fieldset>
                   <PendingButton className="btn big" pendingText="Importando">
                     {c.status === "imported" ? "Volver a importar según mis opciones" : c.isOpen ? "Aprobar como semana en curso" : "Aprobar esta semana"}

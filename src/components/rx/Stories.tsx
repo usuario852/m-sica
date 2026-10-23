@@ -33,7 +33,7 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
     const S: Scene[] = [];
     S.push({ key: "intro", pal: a.palette, fb: payload.picker?.color, dur: 5200, body: <>
       <div className="beam" />
-      <span className="sc-k in1">Se abrió la revelación</span>
+      <span className="sc-k in1">Se abrió la rajada</span>
       <div className="easel"><RxCover url={a.coverUrl} title={a.title} /></div>
       <FitTitle text={a.title} max={56} className="sc-h disp in2" />
       <p className="sc-p in3">{a.artist}{year ? ` · ${year}` : ""}.{payload.picker ? ` La eligió ${payload.picker.name}.` : ""}</p>
@@ -208,7 +208,7 @@ function Final({ payload, ps, mean, exitHref, again, kick }: { payload: RevealPa
   const [avg, setAvg] = useState<string>("?");
   const [cx, setCx] = useState(60);
   const x0 = useRef(0); const lastStep = useRef(0);
-  const R = [92, 80, 68, 56, 44, 32];
+  const R = [95, 86, 77, 68, 59, 50];
   const maxX = () => Math.max(140, (fs.current?.clientWidth ?? 360) - 240);
   const fin = () => {
     setDone(true); setCx(((fs.current?.clientWidth ?? 360) - 224) / 2 - 8); buzz([12, 60, 30]); chord(); kick();

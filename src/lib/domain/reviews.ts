@@ -219,7 +219,7 @@ export async function reassignReview(db: Db, ownerId: string, cycleId: string, f
     if (c[0].status === "revealed") throw invalid("La historia revelada es inmutable.");
     const { requireOwner } = await import("./groups");
     await requireOwner(t, ownerId, c[0].group_id);
-    if ((await t.query(`SELECT 1 FROM reveal_events WHERE cycle_id=$1`, [cycleId]))[0]) throw invalid("No se pueden reasignar reseñas de un Wrapped ya revelado; su historia es inmutable.");
+    if ((await t.query(`SELECT 1 FROM reveal_events WHERE cycle_id=$1`, [cycleId]))[0]) throw invalid("No se pueden reasignar reseñas de una rajada ya revelada; su historia es inmutable.");
     const toMember = await t.query(`SELECT 1 FROM memberships WHERE group_id=$1 AND user_id=$2 AND status='active'`, [c[0].group_id, toUserId]);
     if (!toMember[0]) throw notFound("El destinatario no es un miembro activo del grupo.");
     const existing = await t.query(`SELECT 1 FROM reviews WHERE cycle_id=$1 AND user_id=$2`, [cycleId, toUserId]);

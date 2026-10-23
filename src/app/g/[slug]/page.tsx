@@ -98,13 +98,13 @@ export default async function Home({ params, searchParams }: { params: Promise<{
 
       {progress && (
         <div className="ppl">
-          <div className="cnt"><b className="disp num">{doneN}<span>/{who.length}</span></b><small>entregaron</small></div>
           <div className="pplr">
             <div className="dts" role="list" aria-label="Quién entregó">
               {who.map((w) => <span key={w.id} role="listitem" className={`dt ${w.done ? "done" : ""}`} title={`${w.name}${w.done ? ", entregó" : ", falta"}`}>{w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}</span>)}
             </div>
             <p>{line}</p>
           </div>
+          <div className="cnt"><b className="disp num">{doneN}<span>/{who.length}</span></b><small>entregaron</small></div>
         </div>
       )}
       {pastTarget && listening && <p className="sub">Ya pasó la hora. Se revela cuando entreguen todos y {isOwner ? "tú lo autorices en Admin" : "el admin lo autorice"}.</p>}
@@ -128,7 +128,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
       {last && (
         <Link className="lastrev glass press" href={`/g/${slug}/reveal/${last.id}`}>
           <RxCover url={last.cover_url} title={last.title} className="sm" />
-          <div><b>Última revelación: {last.title}</b><span>{last.avg != null ? `${fmtScore(Number(last.avg))} · ` : ""}volver a ver las historias</span></div>
+          <div><b>Última rajada: {last.title}</b><span>{last.avg != null ? `${fmtScore(Number(last.avg))} · ` : ""}volver a ver las historias</span></div>
           <Ic.chev />
         </Link>
       )}

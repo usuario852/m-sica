@@ -67,21 +67,22 @@ export default async function Admin({ params, searchParams }: { params: Promise<
         <div className="setrow"><span>Disco</span>{album ? <Link className="lnk" href={`/g/${slug}/album/${album.id}`}>{album.title} <Ic.chev /></Link> : <span className="muted">Sin elegir todavía</span>}</div>
         <div className="setrow col">
           <span>Quién elige esta semana</span>
-          <form action={setCyclePickerAction.bind(null, slug, cycle.id)} style={{ display: "flex", gap: 8 }}>
-            <select name="pickerId" defaultValue={cycle.picker_id} style={{ flex: 1 }} aria-label="Quién elige">
+          <form action={setCyclePickerAction.bind(null, slug, cycle.id)} className="fld">
+            <select name="pickerId" defaultValue={cycle.picker_id} aria-label="Quién elige">
               {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
             </select>
-            <button className="btn2 press" type="submit">Cambiar</button>
+            <button className="act press" type="submit">Cambiar quién elige</button>
           </form>
         </div>
         <div className="setrow col">
           <span>Cierre (hora de Lima)</span>
-          <form action={setTargetAction.bind(null, slug, cycle.id)} style={{ display: "grid", gap: 8 }}>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input name="date" type="date" required defaultValue={lima(cycle.target_at).slice(0, 10)} aria-label="Día" style={{ flex: 1 }} />
-              <input name="time" type="time" required defaultValue={lima(cycle.target_at).slice(11, 16)} aria-label="Hora" style={{ width: 120 }} />
-              <button className="btn2 press" type="submit">Guardar</button>
+          <form action={setTargetAction.bind(null, slug, cycle.id)} className="fld">
+            <div className="two">
+              <input name="date" type="date" required defaultValue={lima(cycle.target_at).slice(0, 10)} aria-label="Día" />
+              <input name="time" type="time" required defaultValue={lima(cycle.target_at).slice(11, 16)} aria-label="Hora" />
             </div>
+            <button className="act press" type="submit">Guardar cierre</button>
+            <span className="muted" style={{ fontSize: 13 }}>O de un toque:</span>
             <div className="rchips">
               <button type="submit" name="preset" value="tonight" formNoValidate>Hoy 22:00</button>
               <button type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 22:00</button>
@@ -96,17 +97,19 @@ export default async function Admin({ params, searchParams }: { params: Promise<
             {ready.ready ? (
               <form action={revealAction.bind(null, slug, cycle.id)} style={{ display: "grid", gap: 8 }}>
                 <p className="muted" style={{ margin: 0 }}>Están todas. Al revelar, el club ve notas y reseñas, y no hay vuelta atrás.</p>
-                <button className="danger press" type="submit">Revelar ahora</button>
+                <button className="act danger press" type="submit">Revelar ahora</button>
               </form>
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
                 <p className="muted" style={{ margin: 0 }}>Faltan {ready.missing.length}. Si alguien no llega, puedes revelar sin su reseña. Queda registrado y el club recibe un aviso.</p>
                 {progress?.missing?.filter((m) => ready.missing.includes(m.userId)).map((m) => (
-                  <form key={m.userId} action={exceptionAction.bind(null, slug, cycle.id, m.userId)} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    <b style={{ minWidth: 70 }}>{m.name}</b>
-                    <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} required minLength={3} style={{ flex: "1 1 140px" }} />
-                    <button className="btn2 press" type="submit">Sin su reseña</button>
-                  </form>
+                  <details key={m.userId} className="exc">
+                    <summary><b>{m.name}</b><span>falta su reseña · revelar sin ella</span></summary>
+                    <form action={exceptionAction.bind(null, slug, cycle.id, m.userId)} className="fld">
+                      <input type="text" name="reason" placeholder="Por qué (lo ve el club)" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} required minLength={3} />
+                      <button className="act press" type="submit">Revelar sin la reseña de {m.name}</button>
+                    </form>
+                  </details>
                 ))}
               </div>
             )}
@@ -134,9 +137,16 @@ export default async function Admin({ params, searchParams }: { params: Promise<
               <div className="rchips">
                 <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><button disabled={i === 0}>Adelantar</button></form>
                 <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><button disabled={i === n - 1}>Atrasar</button></form>
-                {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><button>Código para recuperar cuenta</button></form>}
-                {m.user_id !== user.id && <form action={transferOwnerAction.bind(null, slug, m.user_id)}><button>Hacerlo admin</button></form>}
               </div>
+              {m.user_id !== user.id && (
+                <details className="exc">
+                  <summary><span>Más opciones para {m.display_name}</span></summary>
+                  <div className="fld" style={{ marginTop: 8 }}>
+                    <form action={issueResetAction.bind(null, slug, m.user_id)}><button className="act press" type="submit">Código para recuperar su cuenta</button></form>
+                    <form action={transferOwnerAction.bind(null, slug, m.user_id)}><button className="act danger press" type="submit">Hacerlo admin (dejas de serlo)</button></form>
+                  </div>
+                </details>
+              )}
             </div>
           );
         })}

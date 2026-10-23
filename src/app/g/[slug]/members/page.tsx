@@ -40,7 +40,6 @@ export default async function Club({ params, searchParams }: { params: Promise<{
     if (lo && p.userId === lo.userId) return "el exigente";
     return p.picked >= Math.max(...stats.perMember.map((x) => x.picked)) && p.picked > 0 ? "el que más trae" : "el del medio";
   };
-  const pairs = [...stats.compat].sort((a, b) => b.score - a.score);
 
   return (
     <main className="rx-main">
@@ -66,26 +65,6 @@ export default async function Club({ params, searchParams }: { params: Promise<{
           );
         })}
       </div>
-
-      {pairs.length > 0 && (
-        <>
-          <h2 className="h2 disp">Quién piensa parecido</h2>
-          <p className="sub">Qué tan cerca suelen estar sus notas, con al menos tres discos en común.</p>
-          <div className="aff">
-            {pairs.slice(0, 6).map((p, i) => {
-              const A = members.find((m) => m.display_name === p.a), B = members.find((m) => m.display_name === p.b);
-              return (
-                <div className="pair" key={`${p.a}-${p.b}`}>
-                  <span className="two"><span className="av" style={{ ["--pc" as string]: A?.avatar_color ?? "#888" }}>{p.a.charAt(0).toUpperCase()}</span><span className="av" style={{ ["--pc" as string]: B?.avatar_color ?? "#888" }}>{p.b.charAt(0).toUpperCase()}</span></span>
-                  <span className="nm">{p.a} y {p.b}</span>
-                  <span className="v disp num">{p.score}%</span>
-                  <span className="tr"><b style={{ width: `${Math.max(6, p.score)}%`, animationDelay: `${0.15 * i}s` }} /></span>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
 
       <Link className="lastrev glass press" href={`/g/${slug}/perfiles`} style={{ marginTop: 22 }}>
         <Rajao face="pensando" label={ctx.role === "owner" ? user.avatarColor : "#E5D79B"} className="sm" />

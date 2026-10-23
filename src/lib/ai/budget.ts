@@ -49,7 +49,7 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const generalModel = env.AI_MODEL || "gpt-4o";
   const chatModel = env.AI_MODEL_CHAT || generalModel;
   return {
-    monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 10),
+    monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 15),
     safety: 0.95,
     dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 0.25),
     priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 2.50),

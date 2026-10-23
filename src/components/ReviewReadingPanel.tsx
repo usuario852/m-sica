@@ -6,7 +6,7 @@ export default function ReviewReadingPanel({ slug, cycleId, data, enabled }: { s
   return (
     <section id="entre-lineas" className="stack" aria-labelledby="entre-lineas-title" style={{ marginTop: 16 }}>
       <div className="stack-s">
-        <p className="small muted" style={{ fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>El Rajao · El club después del Wrapped</p>
+        <p className="small muted" style={{ fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>El Rajao · El club después de la rajada</p>
         <h2 className="display-m" id="entre-lineas-title" style={{ fontSize: "clamp(1.8rem,6vw,2.9rem)" }}>Entre líneas</h2>
         <p className="small">Lo que realmente argumentó cada integrante. Las interpretaciones son del Rajao; las citas son fragmentos literales de las reseñas originales. Nada de esto modifica las notas ni el promedio histórico.</p>
       </div>

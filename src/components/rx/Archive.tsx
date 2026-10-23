@@ -61,7 +61,7 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
     return (
       <Link key={a.id} className={`tile press ${isBest ? "best" : ""}`} href={href(a)} style={{ animationDelay: `${i * 35}ms` }} aria-label={`${a.title}, ${hl ? `nota de ${who(hl).name} ${f1(v)}` : `promedio ${f2(a.avg)}`}, lo eligió ${p.name}`}>
         <RxCover url={a.cover} title={a.title} />
-        <span className="chip"><span className="who" style={{ ["--pc" as string]: p.color }}>{ini(p.name)}</span><b className="disp num">{hl ? f1(v) : f2(v)}</b></span>
+        <span className="ttag"><b className="disp num">{hl ? f1(v) : f2(v)}</b><small>{hl ? `nota de ${who(hl).name}` : `de ${p.name}`}</small></span>
         {isBest && <span className="bestb">{st.group === "mes" ? "mejor del mes" : "mejor de la jornada"}</span>}
       </Link>
     );

@@ -132,7 +132,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
             <ul className="songs">{songs.map(([t, c]) => <li key={t}><span>{t}</span><span className="c" aria-label={`en ${c} de ${rated.length} tops`}>{rated.map((_: any, j: number) => <i key={j} className={j < c ? "on" : ""} />)}</span></li>)}</ul>
           </>
         )}
-        <Link className="rcta press" href={`/g/${slug}/reveal/${cycleId}`} style={{ marginTop: 20 }}>Ver su revelación</Link>
+        <Link className="rcta press" href={`/g/${slug}/reveal/${cycleId}`} style={{ marginTop: 20 }}>Ver su rajada</Link>
 
         <h2 className="h2 disp">Lo que dijo cada uno</h2>
         {full.reviews.map((r: any) => (

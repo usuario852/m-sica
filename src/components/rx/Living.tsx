@@ -46,7 +46,17 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
       const e = 1 - Math.pow(1 - k, 3);
       return { base: lerp(from.base, to.base, e), blobs: to.blobs.map((b, i) => lerp(from!.blobs[i % from!.blobs.length], b, e)) };
     };
-    const set = () => { const next = make(); from = target.current ? cur() : null; target.current = next; k = from ? 0 : 1; };
+    // Pantalla completa: la barra del sistema (iPhone y Android) toma el color de la base, sin franja blanca.
+    const paintChrome = () => {
+      const s = scheme(pal.current, isDark(), fb.current);
+      document.documentElement.style.background = s.base;
+      document.body.style.background = s.base;
+      let m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
+      if (!m) { m = document.createElement("meta"); m.name = "theme-color"; document.head.appendChild(m); }
+      m.content = s.base;
+      document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][media]').forEach((x) => (x.content = s.base));
+    };
+    const set = () => { const next = make(); from = target.current ? cur() : null; target.current = next; k = from ? 0 : 1; paintChrome(); };
     set();
     const draw = (now: number) => {
       const dt = now - last; last = now;

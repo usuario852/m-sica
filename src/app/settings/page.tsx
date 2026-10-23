@@ -11,7 +11,7 @@ import { schemeVars } from "@/lib/scheme";
 import Living from "@/components/rx/Living";
 import Boil from "@/components/rx/Boil";
 import { RajaoDefs } from "@/components/rx/Rajao";
-import { FacePicker, MotionPicker } from "@/components/rx/Prefs";
+import { CarrierPicker, FacePicker, MotionPicker } from "@/components/rx/Prefs";
 import { Ic } from "@/components/rx/Ic";
 
 export const metadata = { title: "Perfil y ajustes" };
@@ -34,6 +34,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <h1 className="ttlA disp" style={{ marginTop: 8 }}>{user.displayName}</h1>
           <p className="sub">Tu Rajao te representa en el club. La cara se guarda en este teléfono.</p>
         </div>
+
+        <h2 className="h2 disp">Qué sale de la funda</h2>
+        <p className="sub">En Semana, al costado de la portada. Solo cambia en tu teléfono.</p>
+        <CarrierPicker color={user.avatarColor} />
 
         <h2 className="h2 disp">Tu color</h2>
         <p className="sub">Te sigue por toda la app. Si alguien del club ya lo tiene, sale bloqueado.</p>
