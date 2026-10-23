@@ -62,7 +62,8 @@ export function Toaster() {
     window.addEventListener("rx-toast", h);
     return () => { window.removeEventListener("rx-toast", h); clearTimeout(id); };
   }, []);
-  return <div className={`toast ${on ? "on" : ""}`} role="status" aria-live="polite">{t && <><b>{t.head}</b>{t.text}</>}</div>;
+  if (!t) return <div className="sr" role="status" aria-live="polite" />;
+  return <div className={`toast ${on ? "on" : ""}`} role="status" aria-live="polite"><b>{t.head}</b>{t.text}</div>;
 }
 
 /** Título grande que se achica hasta que la palabra más larga quepa en el ancho. */

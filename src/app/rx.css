@@ -265,8 +265,10 @@
 .rx .src { font-size: 12px; color: var(--sub); font-weight: 600; margin-top: 10px; }
 
 /* toast */
-.rx .toast { position: fixed; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top)); z-index: 90; background: var(--ink); color: var(--base); border-radius: 16px; padding: 12px 14px; font-size: 14px; line-height: 1.35; transform: translateY(-160%); transition: transform .5s var(--smooth); pointer-events: none; max-width: 536px; margin: 0 auto; }
-.rx .toast.on { transform: none; }
+.rx .toast { position: fixed; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top)); z-index: 90; background: var(--ink); color: var(--base); border-radius: 16px; padding: 12px 14px; font-size: 14px; line-height: 1.35; transform: translateY(calc(-100% - 24px - env(safe-area-inset-top))); opacity: 0; visibility: hidden;
+  transition: transform .5s var(--smooth), opacity .3s, visibility 0s .5s; pointer-events: none; max-width: 536px; margin: 0 auto; }
+/* Escondido de verdad: antes asomaba por debajo de la hora del iPhone y parecía una barra blanca/negra. */
+.rx .toast.on { transform: none; opacity: 1; visibility: visible; transition: transform .5s var(--smooth), opacity .2s, visibility 0s; }
 .rx .toast b { display: block; font-size: 15px; margin-bottom: 2px; }
 
 /* ajustes y admin */
