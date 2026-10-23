@@ -33,14 +33,13 @@ const slug = ana.url().split("/g/")[1].split("/")[0].split("?")[0];
 await ana.screenshot({ path: "shots/m-home-dark.png" });
 ok("inicio móvil sin scroll horizontal", await ana.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 await ana.goto(`${BASE}/g/${slug}/review`);
-await ana.fill("#body", `Mi reseña editada. ${SECRET} Sigo pensando en el estribillo.`);
-await ana.fill("#quote", "");
-await ana.click('button[value="submit"]');
-await ana.waitForURL(/m=/);
+await ana.fill("#rv-body", `Mi reseña editada. ${SECRET} Sigo pensando en el estribillo.`);
+await Promise.all([ana.waitForURL(/sent=1/), ana.click('button[value="submit"]')]);
+ok("al entregar se ve la animación de entrega", (await ana.locator(".deliv").count()) === 1);
 await ana.goto(`${BASE}/g/${slug}/review`);
 await ana.screenshot({ path: "shots/m-review.png", fullPage: true });
 await ana.screenshot({ path: "shots/m-review-view.png" });
-ok("la reseña propia persiste tras recargar", (await ana.inputValue("#body")).includes(SECRET));
+ok("la reseña propia persiste tras recargar", (await ana.inputValue("#rv-body")).includes(SECRET));
 
 // 2) Dani (no entregó): no debe ver la marca secreta en NINGUNA página ni respuesta
 const daniCtx = await newCtx(390, 844);
@@ -63,23 +62,23 @@ ok("miembro no propietario no ve el panel del propietario", (await dani.locator(
 
 // 3) Dani y Caro entregan; Ana ve el panel y revela
 await dani.goto(`${BASE}/g/${slug}/review`);
-await dani.fill("#body", "Reseña de Dani, directa y sincera sobre el disco.");
+await dani.fill("#rv-body", "Reseña de Dani, directa y sincera sobre el disco.");
 await dani.locator("#rating-range").fill("6.5");
-await dani.click('button[value="submit"]');
-await dani.waitForURL(/m=/);
+await Promise.all([dani.waitForURL(/sent=1/), dani.click('button[value="submit"]')]);
 const caroCtx = await newCtx(390, 844);
 const caro = await login(caroCtx, "demo_caro");
 await caro.goto(`${BASE}/g/${slug}/review`);
-await caro.fill("#body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
+await caro.fill("#rv-body", "Caro: producción limpia, letras flojas, pero el cierre vale el disco.");
 await caro.locator("#rating-range").fill("8");
-await caro.click('button[value="submit"]');
-await caro.waitForURL(/m=/);
-await ana.goto(`${BASE}/g/${slug}`);
-ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar las perspectivas")').count()) === 1);
+await Promise.all([caro.waitForURL(/sent=1/), caro.click('button[value="submit"]')]);
+await ana.goto(`${BASE}/g/${slug}/admin`);
+ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar ahora")').count()) === 1);
 await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
 await caro.goto(`${BASE}/g/${slug}`);
 ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
-await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar las perspectivas")')]);
+await caro.goto(`${BASE}/g/${slug}/admin`);
+ok("un miembro no puede entrar a Admin", !caro.url().includes("/admin"));
+await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar ahora")')]);
 await ana.waitForTimeout(800);
 await ana.screenshot({ path: "shots/m-fp-0-open.png" });
 const names = [];
@@ -88,11 +87,13 @@ for (let i = 1; i <= 16; i++) {
   await ana.waitForTimeout(650);
   if ([1, 2, 5, 6, 7, 8, 9].includes(i)) await ana.screenshot({ path: `shots/m-fp-${i}.png` });
 }
-const finalText = await ana.locator(".wr").innerText();
-ok("la revelación llega al cierre con resumen y botón de compartir", /Mandar al grupo de WhatsApp/.test(finalText) && /Media/.test(finalText));
+ok("la revelación llega al final, donde se saca el vinilo para ver el promedio", (await ana.locator(".fin-stage").count()) === 1);
+await ana.locator("button:has-text('Mostrar el promedio')").dispatchEvent("click");
+await ana.waitForTimeout(2200);
+ok("el promedio aparece al sacar el vinilo", /\d\.\d\d/.test(await ana.locator(".fin-v .lab").innerText()));
 await ana.keyboard.press("ArrowLeft");
 await ana.waitForTimeout(600);
-ok("retroceso manual funciona", (await ana.locator(".wr-scene").innerText()).length > 0);
+ok("retroceso manual funciona", (await ana.locator(".st .scene").innerText()).length > 0);
 
 // 4) Tras revelar, el contenido sí está en el detalle
 const after = await newCtx(390, 844).then((c) => login(c, "demo_dani"));
@@ -150,7 +151,7 @@ ok("360x800 revelación sin scroll horizontal", await small.evaluate(() => docum
 for (let i = 1; i <= 3; i++) { await small.keyboard.press("ArrowRight"); await small.waitForTimeout(300); }
 await small.waitForTimeout(1600);
 await small.screenshot({ path: "shots/m360-fp-3.png" });
-const colors = await small.evaluate(() => { const el = document.querySelector(".wr-num"); const w = document.querySelector(".wr-wave"); return el && w ? [getComputedStyle(el).color, getComputedStyle(w).backgroundColor] : null; });
+const colors = await small.evaluate(() => { const el = document.querySelector(".bignum"); const w = document.querySelector(".st"); return el && w ? [getComputedStyle(el).color, getComputedStyle(w).getPropertyValue("--base")] : null; });
 ok("la nota de la persona sale sobre su color", !!colors, JSON.stringify(colors));
 
 

@@ -195,6 +195,7 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
       {!s.final && <div className="tapz" onPointerDown={down} onPointerUp={up} onPointerCancel={() => hold.current && clearTimeout(hold.current)} role="button" aria-label="Tocar a la derecha para avanzar, a la izquierda para volver" />}
       <div className="scene" key={s.key} aria-live="polite">{s.final ? <Final payload={payload} ps={ps} mean={mean} exitHref={exitHref} again={() => go(0)} kick={() => live.current?.kick()} /> : s.body}</div>
       <div className={`paused ${paused ? "on" : ""}`}>en pausa</div>
+      <span className="sr" aria-live="polite">Escena {si + 1} de {scenes.length}</span>
     </div>
   );
 }
