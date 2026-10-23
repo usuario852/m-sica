@@ -19,7 +19,7 @@ export default function PrepareRajao({ slug }: { slug: string }) {
   return (
     <div className="setrow col">
       <span>Preparar el archivo con El Rajao</span>
-      <span className="muted" style={{ fontSize: 13 }}>Caras de cada uno, apodos, resumen del club, quién toca qué, historia de las canciones y fichas con citas. Cuesta menos de USD 1.</span>
+      <span className="muted" style={{ fontSize: 13 }}>Caras, apodos, resúmenes y fichas · menos de USD 1</span>
       <button className="act press" type="button" onClick={run} disabled={state === "busy"}>{state === "busy" ? "Preparando…" : first ? "Preparar todo" : "Seguir preparando"}</button>
       {msg && <span className={state === "err" ? "rflash err" : "muted"} role="status" style={{ fontSize: 13 }}>{msg}</span>}
     </div>

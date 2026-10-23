@@ -30,7 +30,7 @@ export default function Listen({ title, artist, ytm }: { title: string; artist: 
   const up = () => { if (lp.current) clearTimeout(lp.current); };
   const inner = <>
     <Ic.headph />
-    <span><b>Escuchar</b><small>{name ? `en ${name} · mantén para cambiar` : "elige tu app"}</small></span>
+    <span><b>Escuchar</b><small>{name ? `en ${name}` : "elige tu app"}</small></span>
   </>;
   return (
     <>
@@ -49,7 +49,7 @@ export default function Listen({ title, artist, ytm }: { title: string; artist: 
             <div className="grab" />
             <span className="eyebrow">Escuchar</span>
             <h3 className="gh disp">{title}</h3>
-            <p className="muted" style={{ margin: 0 }}>Abre el disco en tu app. La próxima vez abre directo; mantén presionado el botón para cambiarla.</p>
+            <p className="muted" style={{ margin: 0 }}>La próxima vez abre directo.</p>
             <div className="svcs">
               {SVC.map(([k, n, c]) => (
                 <a key={k} className={`svc press ${k === svc ? "on" : ""}`} href={urlFor(k, title, artist, ytm)} target="_blank" rel="noopener noreferrer" onClick={() => choose(k)}>

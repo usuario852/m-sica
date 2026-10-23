@@ -103,7 +103,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
               <div>
                 <label htmlFor="coverUrl">URL de la portada (https)</label>
                 <input id="coverUrl" name="coverUrl" type="url" defaultValue={picked?.coverUrl ?? ""} />
-                <p className="hint">Si queda vacía, se muestra un marcador sin portada. Los colores se derivan de la portada.</p>
+                <p className="hint">Opcional.</p>
               </div>
               <div>
                 <label htmlFor="tracklist">Lista de canciones (una por línea)</label>

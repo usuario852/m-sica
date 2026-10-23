@@ -19,7 +19,7 @@ describe("modelo manual por función de Oído", () => {
     const cfg = aiConfig({ AI_PRICES_JSON: '{"cheap":{"in":0.1,"out":0.4}}', AI_PRICE_INPUT_PER_M: "2", AI_PRICE_OUTPUT_PER_M: "8" } as any);
     expect(costUsd(cfg, 1e6, 1e6, "cheap")).toBeCloseTo(0.5);
     expect(costUsd(cfg, 1e6, 1e6, "otro")).toBeCloseTo(10);
-    expect(aiConfig({ AI_PRICES_JSON: "{no json" } as any).prices).toEqual({});
+    expect(aiConfig({ AI_PRICES_JSON: "{no json" } as any).prices.cheap).toBeUndefined();
   });
   it("el registro de consumo guarda el modelo realmente usado", async () => {
     const { db, ids, g } = await setup(2);

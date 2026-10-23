@@ -14,6 +14,7 @@ import { RajaoDefs } from "@/components/rx/Rajao";
 import { schemeVars } from "@/lib/scheme";
 import RajaoSheet from "@/components/rx/RajaoSheet";
 import LastGroup from "@/components/rx/LastGroup";
+import EdgeBack from "@/components/rx/EdgeBack";
 
 export default async function GroupLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -55,6 +56,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
       <Boil />
       <Toaster />
       <LastGroup slug={slug} />
+      <EdgeBack />
       <Suspense fallback={null}><NavProgress /></Suspense>
       <PendingRevealGate slug={slug} cycleId={pending?.id ?? null} />
       <div className="rx-page">{children}</div>

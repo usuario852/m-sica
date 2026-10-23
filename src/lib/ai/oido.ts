@@ -1,7 +1,7 @@
 import { visibleCycleSql } from "../domain/visibility";
 import "server-only";
 import type { Db } from "../db";
-import { aiConfig, aiEnabled, modelFor, reserve, release, settle } from "./budget";
+import { aiConfig, aiEnabled, isReasoningModel, modelFor, reserve, release, settle } from "./budget";
 import { DomainError, invalid } from "../domain/errors";
 import { requireMember } from "../domain/groups";
 import { getRevealedReviews, getRevealPayload } from "../domain/reveal";
@@ -40,7 +40,8 @@ export async function callOpenAI(
         model: modelToUse,
         messages: [{ role: "system", content: c.system }, { role: "user", content: c.user }],
         response_format: { type: "json_object" },
-        max_completion_tokens: c.maxOut,
+        // Los modelos que razonan gastan tokens pensando: se les da margen y poco esfuerzo para que respondan rápido y barato.
+        ...(isReasoningModel(modelToUse) ? { reasoning_effort: "low", max_completion_tokens: c.maxOut + 1500 } : { max_completion_tokens: c.maxOut }),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -143,7 +144,7 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
     const res = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-      body: JSON.stringify({ model: webModel, instructions: system, input: user, tools: [{ type: "web_search" }], max_output_tokens: 900 }),
+      body: JSON.stringify({ model: webModel, instructions: system, input: user, tools: [{ type: "web_search" }], ...(isReasoningModel(webModel) ? { reasoning: { effort: "low" }, max_output_tokens: 3000 } : { max_output_tokens: 900 }) }),
       signal: AbortSignal.timeout(50_000),
     });
     const j = await res.json().catch(() => null);

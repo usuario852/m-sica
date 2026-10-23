@@ -113,7 +113,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           <div className="cnt"><b className="disp num">{doneN}<span>/{who.length}</span></b><small>entregaron</small></div>
         </div>
       )}
-      {pastTarget && listening && <p className="sub">Ya pasó la hora. Se revela cuando entreguen todos y {isOwner ? "tú lo autorices en Admin" : "el admin lo autorice"}.</p>}
+      {pastTarget && listening && <p className="sub">Ya pasó la hora. {isOwner ? "Revélalo en Admin." : "Falta que el admin lo revele."}</p>}
 
       {cycle.status === "awaiting_album" && isPicker && <Link className="rcta press" href={`/g/${slug}/pick`}>Elegir álbum <Ic.arrow /></Link>}
       {listening && <Link className="rcta press" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver mi reseña" : "Reseñar"} <Ic.arrow /></Link>}
@@ -126,8 +126,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         </div>
       )}
 
-      <RajaoCard label={label} face={clue ? "emocionado" : "pensando"} kicker={clue ? "La pista de hoy · tócame para conversar" : "Habla con El Rajao"}
-        text={clue ?? (listening ? "Dónde se grabó, quién tocó qué, qué escuchar primero. Sin spoilers de notas." : "Pregúntale lo que quieras del club, sus discos o qué escuchar.")} />
+      <RajaoCard label={label} face={clue ? "emocionado" : "pensando"} kicker={clue ? "Pista de hoy" : "El Rajao"}
+        text={clue ?? "Pregúntame lo que sea"} />
 
       {last && (
         <Link className="lastrev glass press" href={`/g/${slug}/reveal/${last.id}`}>

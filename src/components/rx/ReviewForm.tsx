@@ -157,7 +157,7 @@ export default function ReviewForm({ action, slug, cycleId, tracks, initial, sub
       </div>
       <label className="sr" htmlFor="rating-range">Nota del 1 al 10</label>
       <input id="rating-range" className="sr" type="range" min={1} max={10} step={0.5} value={val ?? 5.5} onChange={(e) => setByKey(Number(e.target.value))} />
-      <p className="rhint">De 1 a 10, de medio en medio. No hay nota por defecto.</p>
+      <p className="rhint">Desliza · de 1 a 10</p>
 
       {tracks.length > 0 && (
         <>
@@ -173,7 +173,7 @@ export default function ReviewForm({ action, slug, cycleId, tracks, initial, sub
             ))}
             {top.length < max && <li className="empty">{top.length ? "Toca otro tema para sumarlo" : "Toca temas de abajo para armar tu top"}</li>}
           </ol>
-          <p className="rhint" style={{ textAlign: "left", margin: "4px 0 6px" }}>Toca ▶ para oír 30 s. Toca el tema para sumarlo a tu top.</p>
+          <p className="rhint" style={{ textAlign: "left", margin: "4px 0 6px" }}>Toca un tema para sumarlo</p>
           <ol className="trks pick">
             {tracks.map((t, i) => {
               const k = top.indexOf(i);

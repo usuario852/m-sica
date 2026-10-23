@@ -51,7 +51,7 @@ export default async function Club({ params, searchParams }: { params: Promise<{
     <main className="rx-main">
       <div className="topbar"><span className="eyebrow">{n} integrantes · {stats.albums} discos</span><MeButton userId={user.id} color={user.avatarColor} /></div>
       <h1 className="ttlA disp">Club</h1>
-      <p className="sub">{last ? <>En orden de turno. La cara y la nota son de cómo quedó cada uno con <b>{last.title}</b>, el último disco revelado. Tu apodo lo cambias en tu perfil.</> : "En orden de turno."}</p>
+      <p className="sub">{last ? <>Por turno · con <b>{last.title}</b></> : "Por turno"}</p>
       {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
 
       <div className="mems">

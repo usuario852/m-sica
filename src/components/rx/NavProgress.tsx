@@ -22,7 +22,8 @@ export default function NavProgress() {
       if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
       start();
     };
-    const onSubmit = () => start();
+    // Formularios que no navegan (el chat del Rajao, autoguardados) cancelan el envío: ahí no hay línea de carga.
+    const onSubmit = (e: Event) => { if (!e.defaultPrevented) start(); };
     const onNav = () => start();
     document.addEventListener("click", onClick);
     document.addEventListener("submit", onSubmit);

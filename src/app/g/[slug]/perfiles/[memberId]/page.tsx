@@ -42,7 +42,7 @@ export default async function Profile({ params, searchParams }: {
         <header className={s.heading}>
           <p className={s.eyebrow}>Archivo de gustos · {ctx.name}</p>
           <h1 className="display-m">La historia de {member.name}</h1>
-          <p>Una fotografía de sus opiniones cuando ocurrieron, no un veredicto sobre quién es. Cada puntuación original queda intacta.</p>
+          <p>Sus opiniones, disco a disco.</p>
         </header>
         <div className={s.stats}>
           <div><strong>{entries.length}</strong><span>{entries.length === 1 ? "disco reseñado" : "discos reseñados"}</span></div>
@@ -55,7 +55,7 @@ export default async function Profile({ params, searchParams }: {
           <>
             <section className="stack-s" aria-labelledby="timeline-h">
               <h2 id="timeline-h" className={s.sectionTitle}>Su recorrido</h2>
-              <p className="small muted">Orden cronológico, de izquierda a derecha. Toca cada disco para abrir la reseña completa. La altura representa la puntuación, no el valor artístico del álbum.</p>
+              <p className="small muted">Toca un disco para leer.</p>
               <div className={s.timeline} role="list" aria-label="Notas originales por disco">
                 {entries.map((e) => (
                   <Link key={e.cycleId} role="listitem" href={`/g/${slug}/archive/${e.cycleId}`} className={s.timelineItem} aria-label={`${e.albumTitle} de ${e.artist}, nota ${score(e.rating)} de 10, ciclo ${e.ordinal}`}>
@@ -72,16 +72,16 @@ export default async function Profile({ params, searchParams }: {
               <h2 id="oido-h" className={s.sectionTitle}>Lo que se repite. Lo que cambia.</h2>
               {!reading ? (
                 <div className="panel stack-s">
-                  <p>El Rajao puede comparar argumentos de distintas semanas con citas exactas, sin inventar una evolución a partir de las notas.</p>
+                  <p>Cómo fue cambiando, según El Rajao.</p>
                   {entries.length < 2 ? <p className="small muted">Se necesitan al menos dos reseñas reveladas.</p>
                     : aiEnabled() ? (
                     <form action={generateTrajectoryAction.bind(null, slug, memberId)}><button className="btn big" type="submit">Leer su evolución</button></form>
-                    ) : <p className="small muted">Disponible cuando configures OpenAI. Los discos y las notas ya se pueden consultar sin IA.</p>}
+                    ) : <p className="small muted">El Rajao no está conectado.</p>}
                 </div>
               ) : (
                 <>
                   <p className="small muted">Basado en {reading.analyzed} de {reading.total} reseñas originales (hasta las 16 más recientes). {reading.truncated > 0 ? `Se resumieron fragmentos de ${reading.truncated} textos largos.` : ""} Son interpretaciones, no rasgos permanentes.</p>
-                  {reading.observations.length === 0 ? <p className="panel">El Rajao no encontró suficiente evidencia textual para afirmar una evolución. Eso también es un resultado válido.</p> : (
+                  {reading.observations.length === 0 ? <p className="panel">Todavía no hay un cambio claro.</p> : (
                     <div className={s.observations}>
                       {reading.observations.map((o, i) => (
                         <article className={s.observation} key={i}>
@@ -115,7 +115,7 @@ export default async function Profile({ params, searchParams }: {
             </section>
           </>
         )}
-        <p className="small muted">Las reevaluaciones posteriores y las reseñas tardías no cambian esta cronología histórica. Cada grupo tiene su propia historia.</p>
+        <p className="small muted"></p>
       </main>
     </div>
   );

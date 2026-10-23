@@ -47,7 +47,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
     <main className="rx-main rx-form">
       <div className="topbar"><span className="eyebrow">Solo lo ves tú</span><MeButton userId={user.id} color={user.avatarColor} /></div>
       <h1 className="ttlA disp">Admin</h1>
-      <p className="sub">Todo lo del club se cambia aquí.</p>
+      
       {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
 
       {pending.length > 0 && (
@@ -101,12 +101,12 @@ export default async function Admin({ params, searchParams }: { params: Promise<
             <span>Revelar</span>
             {ready.ready ? (
               <form action={revealAction.bind(null, slug, cycle.id)} style={{ display: "grid", gap: 8 }}>
-                <p className="muted" style={{ margin: 0 }}>Están todas. Al revelar, el club ve notas y reseñas, y no hay vuelta atrás.</p>
+                <p className="muted" style={{ margin: 0 }}>Están todas. No hay vuelta atrás.</p>
                 <button className="act danger press" type="submit">Revelar ahora</button>
               </form>
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
-                <p className="muted" style={{ margin: 0 }}>Faltan {ready.missing.length}. Si alguien no llega, puedes revelar sin su reseña. Queda registrado y el club recibe un aviso.</p>
+                <p className="muted" style={{ margin: 0 }}>Faltan {ready.missing.length}.</p>
                 {progress?.missing?.filter((m) => ready.missing.includes(m.userId)).map((m) => (
                   <details key={m.userId} className="exc">
                     <summary><b>{m.name}</b><span>falta su reseña · revelar sin ella</span></summary>
@@ -129,7 +129,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
       </div>
 
       <h2 className="h2 disp">Integrantes</h2>
-      <p className="sub">En orden de turno. El primero elige esta semana.</p>
+      <p className="sub">Por turno</p>
       <div className="set glass">
         {rotation.map((m, k) => {
           const i = members.findIndex((x) => x.user_id === m.user_id);
@@ -178,7 +178,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
 
       <details className="glass" style={{ marginTop: 28, padding: "14px 16px" }}>
         <summary style={{ fontWeight: 800, cursor: "pointer" }}>Zona peligrosa</summary>
-        <p className="muted">No se puede deshacer. Descarga antes el respaldo en JSON. Para habilitarlo escribe exactamente <b>{ctx.name}</b>.</p>
+        <p className="muted">Sin vuelta atrás. Escribe <b>{ctx.name}</b> para habilitar.</p>
         <form action={resetGroupHistoryAction.bind(null, slug)} style={{ display: "grid", gap: 8, marginTop: 10 }}>
           <label htmlFor="confirm-reset">Borrar el historial musical</label>
           <input id="confirm-reset" name="confirmName" required autoComplete="off" placeholder={ctx.name} />

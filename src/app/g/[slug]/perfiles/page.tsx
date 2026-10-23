@@ -20,7 +20,7 @@ export default async function Profiles({ params }: { params: Promise<{ slug: str
         <header className={s.heading}>
           <p className={s.eyebrow}>El Rajao · Historia del club</p>
           <h1 className="display-m">Perfiles musicales</h1>
-          <p>Los discos van dejando huella. Aquí puedes recorrer lo que cada integrante escribió y cómo fueron cambiando sus opiniones, sin reescribir ninguna reseña.</p>
+          <p>Lo que escribió cada uno.</p>
         </header>
         <div className={s.memberList}>
           {members.map((m, idx) => (
@@ -31,7 +31,7 @@ export default async function Profiles({ params }: { params: Promise<{ slug: str
             </Link>
           ))}
         </div>
-        <p className="small muted">Solo aparecen integrantes activos de este club. La lectura del Rajao se genera por decisión del usuario y nunca usa opiniones aún secretas.</p>
+        <p className="small muted"></p>
       </main>
     </div>
   );

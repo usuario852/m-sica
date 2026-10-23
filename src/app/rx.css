@@ -125,11 +125,14 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .18), 0 16px 34px -14px rgba(0, 0, 0, .5);
   transition: transform .4s var(--smooth), opacity .25s; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .rx-nav.hide { transform: translateY(160%); opacity: 0; pointer-events: none; }
-.rx-nav .rx-ind { position: absolute; left: 0; top: 6px; height: 56px; border-radius: 999px; z-index: 0; will-change: transform; pointer-events: none; transform-origin: center;
-  background: color-mix(in srgb, var(--ink) 13%, transparent);
+.rx-nav .rx-ind { position: absolute; left: 0; top: 6px; width: var(--nav-w, 72px); height: 56px; z-index: 0; pointer-events: none; will-change: transform;
+  transition: transform .44s cubic-bezier(.3, 1.3, .45, 1), opacity .2s; }
+.rx-nav .rx-ind i { position: absolute; inset: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 13%, transparent);
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 -1px 2px rgba(0, 0, 0, .08), 0 4px 12px -6px rgba(0, 0, 0, .35);
-  transition: background-color .2s, box-shadow .2s, opacity .2s; }
-.rx-nav.pressed .rx-ind { background: color-mix(in srgb, var(--ink) 20%, rgba(255, 255, 255, .14)); box-shadow: inset 0 1px 2px rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .3), 0 10px 22px -10px rgba(0, 0, 0, .5); }
+  transition: transform .3s cubic-bezier(.3, 1.5, .5, 1), background-color .2s, box-shadow .2s; }
+.rx-nav.pressed .rx-ind i { transform: scale(1.1, 1.06); background: color-mix(in srgb, var(--ink) 18%, rgba(255, 255, 255, .16));
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, .8), inset 0 0 0 1px rgba(255, 255, 255, .3), 0 10px 22px -10px rgba(0, 0, 0, .5); }
+.rx-nav.dragging .rx-ind i { transform: scale(1.16, 1.08); }
 .rx-nav a { position: relative; z-index: 1; width: var(--nav-w, 72px); flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 56px; border-radius: 999px; color: var(--sub); font-size: 11px; font-weight: 800; letter-spacing: .01em; transition: color .18s; -webkit-user-drag: none; }
 .rx-nav a.on { color: var(--ink); }
 .rx-nav .mi { width: 24px; height: 24px; flex: none; transition: transform .25s var(--spring); }
@@ -672,7 +675,7 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .rj-x { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
 .rx .rj-sheet .scrim { background: rgba(0, 0, 0, .55); }
 .rx .rj-tabs { margin: 12px 0 0; padding: 4px; gap: 4px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.rx .rj-tabs button { flex: 1; min-height: 44px; border-radius: 999px; font-weight: 800; color: var(--sub); background: none; }
+.rx .rj-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 10px; font-size: 15px; min-height: 44px; border-radius: 999px; font-weight: 800; color: var(--sub); background: none; }
 .rx .rj-tabs button[aria-selected="true"] { background: var(--ink); color: var(--base); }
 .rx .rj-list { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 10px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; }
 .rx .rj-hello { margin: 8px 0; font-size: 15px; line-height: 1.45; color: var(--sub); font-weight: 600; }
@@ -780,3 +783,23 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .f-nx small { display: block; margin-top: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx .f-nx b { display: block; font-size: 14px; line-height: 1.25; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rx .f-nx span:last-child { display: block; font-size: 12.5px; color: var(--sub); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Ficha estilo wiki */
+.rx .wl { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; font-weight: 650; }
+.rx .wl:active { background: color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 4px; }
+.rx .sec:target, .rx .f-songs li:target { animation: rxFlash 1.4s ease-out; }
+@keyframes rxFlash { 0% { background: color-mix(in srgb, var(--ink) 14%, transparent); } 100% { background: transparent; } }
+.rx .sec, .rx .f-songs li { scroll-margin-top: calc(64px + env(safe-area-inset-top)); }
+.rx .f-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rx .f-facts li { padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); }
+.rx .f-facts p { margin: 0 0 4px; font-size: 15px; line-height: 1.45; }
+.rx .f-gal { display: grid; grid-auto-flow: column; grid-auto-columns: 78%; gap: 12px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 8px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.rx .f-gal::-webkit-scrollbar { display: none; }
+.rx .f-ph { margin: 0; scroll-snap-align: start; }
+.rx .f-ph img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; background: var(--glass); }
+.rx .f-ph figcaption { font-size: 12.5px; line-height: 1.35; margin-top: 6px; color: var(--sub); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rx .f-ph figcaption small { display: block; font-weight: 500; opacity: .8; }
+.rx .f-art { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; }
+.rx .f-art img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none; }
+.rx .f-art b { font-size: 24px; line-height: 1.05; }
+.rx .f-nx.this .f-nx-cv { outline: 3px solid var(--ink); outline-offset: 2px; }

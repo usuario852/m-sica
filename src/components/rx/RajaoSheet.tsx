@@ -137,7 +137,7 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
           <span className="handle" aria-hidden="true" />
           <div className="rj-head">
             <Rajao face={face} label={label} />
-            <div><b className="disp">El Rajao</b><span>{busy === "ask" ? "pensando…" : busy === "recs" ? "buscando discos…" : "melómano, irónico, sin spoilers"}</span></div>
+            <div><b className="disp">El Rajao</b><span>{busy === "ask" ? "pensando…" : busy === "recs" ? "buscando discos…" : "sin spoilers"}</span></div>
             <button className="rj-x press" onClick={() => setOpen(false)} aria-label="Cerrar"><Ic.x /></button>
           </div>
           <div className="seg2 rj-tabs" role="tablist">
@@ -147,12 +147,12 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
         </div>
 
         {!st ? <div className="rj-wait"><span className="dots3" aria-hidden="true"><i /><i /><i /></span></div>
-          : !st.on ? <div className="rj-list"><p className="rj-hello">Todavía no estoy conectado: falta la clave de OpenAI en el servidor. Apenas la pongan, aquí conversamos.</p></div>
+          : !st.on ? <div className="rj-list"><p className="rj-hello">Todavía no estoy conectado.</p></div>
           : tab === "chat" ? (
             <>
               <div className="rj-list" ref={list} aria-live="polite">
                 {st.chat.length > 0 && <button className="lnk rj-forget" onClick={() => { if (!busy) post({ action: "forget" }); }}>Borrar mi conversación</button>}
-                {st.chat.length === 0 && !pending && <p className="rj-hello">Pregúntame lo que quieras del disco de la semana, del archivo del club o de música en general. De las notas de esta semana no digo nada hasta la rajada.</p>}
+                {st.chat.length === 0 && !pending && <p className="rj-hello">¿Qué quieres saber?</p>}
                 {st.chat.map((m, i) => (
                   <div key={i} className={`rj-msg ${m.role}`}>
                     <p>{m.text}</p>
@@ -187,14 +187,13 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
                 <button aria-pressed={scope === "club"} onClick={() => setScope("club")}>Para el club</button>
                 <button aria-pressed={scope === "mio"} onClick={() => setScope("mio")}>Para ti</button>
               </div>
-              <p className="sub" style={{ margin: "4px 0 10px" }}>{scope === "club" ? "Discos donde los gustos de todos se cruzan. Buenos candidatos para tu próximo turno." : "Solo según tus notas y lo que escribiste, aunque al resto no le encanten."}</p>
-              {recs === null || (busy === "recs" && !recs?.length) ? <div className="rj-wait"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Buscando discos que existan de verdad…</span></div>
-                : recs.length === 0 ? <p className="sub">Esta vez no encontré nada que valiera la pena. Pide otras.</p>
+              {recs === null || (busy === "recs" && !recs?.length) ? <div className="rj-wait"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Buscando…</span></div>
+                : recs.length === 0 ? <p className="sub">Nada esta vez. Pide otras.</p>
                 : recs.map((r) => (
                   <div key={r.deezerId} className="rj-rec glass">
                     {r.cover ? <img src={r.cover} alt="" /> : <i />}
                     <div>
-                      <span className="k">{r.kind === "explorar" ? "Para explorar" : "Va con lo suyo"}{r.year ? ` · ${r.year}` : ""}</span>
+                      <span className="k">{r.kind === "explorar" ? "Para explorar" : "Va con ustedes"}{r.year ? ` · ${r.year}` : ""}</span>
                       <b>{r.title}</b><small>{r.artist}</small>
                       <p>{r.why}</p>
                     </div>

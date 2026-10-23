@@ -4,6 +4,9 @@ import { getDb } from "../db";
 import { aiEnabled } from "../ai/budget";
 import { callOpenAI, aiInBackground } from "../ai/oido";
 import { plain, fixText } from "../text";
+import { albumSources } from "./wikipedia";
+import { artistPhoto, discogsRelease, wikiPhotos } from "./photos";
+import { getResearch } from "../ai/research";
 
 /**
  * Lo que enriquece la ficha técnica, con fuentes reales:
@@ -16,11 +19,15 @@ export interface Credit { role: string; names: string[] }
 export interface TrackCredits { title: string; credits: Credit[] }
 export interface SongStory { title: string; text: string; url: string }
 export interface NextAlbum { title: string; artist: string; image: string | null; url: string; why: "artista" | "parecido" }
-export interface Extras { credits: Credit[]; perTrack: TrackCredits[]; discogsUrl: string | null; songs: SongStory[]; next: NextAlbum[]; createdAt: string }
+export interface Fact { text: string; sourceTitle: string; sourceUrl: string }
+export interface DiscoItem { title: string; year: string | null; cover: string | null; url: string; isThis: boolean }
+export interface ArtistCtx { name: string; photo: string | null; antes: string | null; despues: string | null; disco: DiscoItem[]; wikiUrl: string | null }
+export interface GalleryPhoto { url: string; caption: string; credit: string }
+export interface Extras { credits: Credit[]; perTrack: TrackCredits[]; discogsUrl: string | null; songs: SongStory[]; next: NextAlbum[]; facts?: Fact[]; artist?: ArtistCtx | null; gallery?: GalleryPhoto[]; createdAt: string }
 
 const TTL = 30 * 86_400_000;
 const UA = () => process.env.MB_USER_AGENT ?? "musica/0.1";
-const KEY = (albumId: string) => `extras1:${albumId}`;
+const KEY = (albumId: string) => `extras2:${albumId}`;
 const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
 
 async function cachedJson(key: string, url: string, headers: Record<string, string> = {}): Promise<any> {
@@ -35,8 +42,29 @@ async function cachedJson(key: string, url: string, headers: Record<string, stri
 }
 
 export async function getExtras(db: Db, albumId: string): Promise<Extras | null> {
-  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [KEY(albumId)]);
+  const r = await db.query<any>(`SELECT key, payload FROM ai_outputs WHERE key = ANY($1::text[]) ORDER BY key DESC`, [[KEY(albumId), `extras1:${albumId}`]]);
   return r[0]?.payload ?? null;
+}
+/** true si todavía no está la versión nueva (con artista, curiosidades y galería). */
+export async function extrasStale(db: Db, albumId: string): Promise<boolean> {
+  return !(await db.query(`SELECT 1 FROM ai_outputs WHERE key=$1`, [KEY(albumId)]))[0];
+}
+
+// ---------- el artista: discografía (Deezer) ----------
+async function deezerDisco(artist: string, title: string): Promise<{ disco: DiscoItem[]; photo: string | null }> {
+  const s = await cachedJson(`dzA:s:${n(artist)}`, `https://api.deezer.com/search/artist?q=${encodeURIComponent(artist)}&limit=5`);
+  const a = (s?.data ?? []).find((x: any) => n(x.name) === n(artist)) ?? s?.data?.[0];
+  if (!a?.id) return { disco: [], photo: null };
+  const al = await cachedJson(`dzA:al:${a.id}`, `https://api.deezer.com/artist/${a.id}/albums?limit=60`);
+  const seen = new Set<string>();
+  const disco: DiscoItem[] = (al?.data ?? [])
+    .filter((x: any) => x.record_type === "album" && !/(live|en vivo|deluxe|remaster|greatest|best of|collection|edition)/i.test(x.title))
+    .map((x: any) => ({ title: fixText(x.title), year: String(x.release_date ?? "").slice(0, 4) || null, cover: x.cover_medium ?? null, url: x.link ?? `https://www.deezer.com/album/${x.id}`, isThis: n(x.title) === n(title) }))
+    .filter((x: DiscoItem) => { const k = n(x.title); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((p: DiscoItem, q: DiscoItem) => (p.year ?? "9999").localeCompare(q.year ?? "9999"))
+    .slice(0, 24);
+  const photo = a.picture_xl && !/\/artist\/\//.test(a.picture_xl) ? a.picture_xl : null;
+  return { disco, photo };
 }
 
 // ---------- Discogs ----------
@@ -151,11 +179,50 @@ async function buildExtras(db: Db, userId: string, albumId: string): Promise<voi
   const a = (await db.query<any>(`SELECT id, group_id, title, artist, tracklist FROM albums WHERE id=$1`, [albumId]))[0];
   if (!a) return;
   const tracks: string[] = (Array.isArray(a.tracklist) ? a.tracklist : []).map((t: any) => String(t.title ?? "")).filter(Boolean);
-  const [dg, gn, next] = await Promise.all([
+  const [dg, gn, next, wiki, dz, dgRel, research] = await Promise.all([
     discogs(a.title, a.artist).catch(() => null),
     geniusStories(a.title, a.artist, tracks).catch(() => []),
     lastfmNext(a.title, a.artist).catch(() => []),
+    albumSources(a.title, a.artist).catch(() => []),
+    deezerDisco(a.artist, a.title).catch(() => ({ disco: [], photo: null })),
+    discogsRelease(a.title, a.artist).catch(() => null),
+    getResearch(db, albumId).catch(() => null),
   ]);
+  // Galería: fotos reales de Wikimedia (artículos del disco y del artista), Discogs y Deezer.
+  const gallery: GalleryPhoto[] = [];
+  const seenImg = new Set<string>();
+  const addImg = (url: string | null | undefined, caption: string, credit: string) => { if (url && !seenImg.has(url) && gallery.length < 14) { seenImg.add(url); gallery.push({ url, caption: caption.slice(0, 160), credit }); } };
+  for (const w of wiki) { try { for (const ph of await wikiPhotos(w.lang, w.title, 6)) addImg(ph.url, ph.caption, ph.credit); } catch { /* sin fotos */ } }
+  for (const ph of dgRel?.photos ?? []) if (!/Portada original/.test(ph.caption)) addImg(ph.url, ph.caption, ph.credit);
+  try { const ap = await artistPhoto(a.artist); if (ap) addImg(ap.url, ap.caption, ap.credit); } catch { /* sin foto */ }
+  // Fuentes de texto de todos lados: Wikipedia (es/en, disco y artista), notas de Discogs, Genius y la investigación web.
+  const textSources: { title: string; url: string; text: string }[] = [
+    ...wiki.map((w) => ({ title: `Wikipedia (${w.lang}): ${w.title}`, url: w.url, text: w.text.slice(0, w.kind === "album" ? 9000 : 5000) })),
+    ...(dgRel?.notes ? [{ title: "Discogs: notas del lanzamiento", url: dg?.url ?? "https://www.discogs.com", text: dgRel.notes.slice(0, 2500) }] : []),
+    ...gn.slice(0, 6).map((g) => ({ title: `Genius: ${g.title}`, url: g.url, text: g.about.slice(0, 900) })),
+    ...((research?.findings ?? []).slice(0, 20).map((f) => ({ title: f.sourceTitle, url: f.sourceUrl, text: f.fact }))),
+  ];
+  const artistWiki = wiki.find((w) => w.kind === "artist") ?? null;
+  let facts: Fact[] = [];
+  let antes: string | null = null, despues: string | null = null;
+  if (textSources.length && aiEnabled()) {
+    try {
+      const out = await callOpenAI(db, userId, a.group_id, "facts", {
+        system: `Eres documentalista musical. Con SOLO las fuentes que te doy (cada una con su url), escribe en español: (1) "curiosidades": entre 6 y 12 datos curiosos y concretos sobre el disco, su grabación, sus canciones, su portada o su gente, cada uno de máximo 30 palabras, con la url EXACTA de la fuente de donde sale; (2) "antes": 2 o 3 frases sobre la historia del artista ANTES de este disco; (3) "despues": 2 o 3 frases sobre qué pasó DESPUÉS. Nada de opiniones sobre si el disco es bueno, nada de notas ni críticas, nada inventado: si una fuente no lo dice, no lo pongas. Texto plano. Devuelve JSON {"curiosidades":[{"dato":string,"url":string}],"antes":string,"despues":string}.`,
+        user: JSON.stringify({ disco: a.title, artista: a.artist, fuentes: textSources }),
+        maxOut: 1400,
+      }, 50_000);
+      const byUrl = new Map(textSources.map((t) => [t.url, t.title]));
+      const seenF = new Set<string>();
+      for (const c of Array.isArray(out?.curiosidades) ? out.curiosidades : []) {
+        const url = String(c?.url ?? ""); const text = plain(String(c?.dato ?? "")).slice(0, 260);
+        if (text.length > 15 && byUrl.has(url) && !seenF.has(text)) { seenF.add(text); facts.push({ text, sourceTitle: byUrl.get(url)!, sourceUrl: url }); }
+      }
+      antes = plain(String(out?.antes ?? "")).slice(0, 600) || null;
+      despues = plain(String(out?.despues ?? "")).slice(0, 600) || null;
+    } catch { facts = []; }
+  }
+  const artist: ArtistCtx | null = dz.disco.length || antes || despues ? { name: a.artist, photo: dz.photo, antes, despues, disco: dz.disco, wikiUrl: artistWiki?.url ?? null } : null;
   let songs: SongStory[] = [];
   if (gn.length && aiEnabled()) {
     try {
@@ -171,11 +238,11 @@ async function buildExtras(db: Db, userId: string, albumId: string): Promise<voi
       }
     } catch { songs = []; }
   }
-  const res: Extras = { credits: dg?.credits ?? [], perTrack: dg?.perTrack ?? [], discogsUrl: dg?.url ?? null, songs, next, createdAt: new Date().toISOString() };
-  if (!res.credits.length && !res.perTrack.length && !res.songs.length && !res.next.length) throw new Error("sin datos");
+  const res: Extras = { credits: dg?.credits ?? [], perTrack: dg?.perTrack ?? [], discogsUrl: dg?.url ?? null, songs, next, facts, artist, gallery, createdAt: new Date().toISOString() };
+  if (!res.credits.length && !res.perTrack.length && !res.songs.length && !res.next.length && !facts.length && !artist && !gallery.length) throw new Error("sin datos");
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [KEY(albumId), a.group_id, JSON.stringify(res)]);
 }
 
 export async function extrasInBackground(db: Db, userId: string, groupId: string, albumId: string): Promise<void> {
-  await aiInBackground(db, groupId, KEY(albumId), () => buildExtras(db, userId, albumId), 8);
+  await aiInBackground(db, groupId, KEY(albumId), () => buildExtras(db, userId, albumId), 10);
 }

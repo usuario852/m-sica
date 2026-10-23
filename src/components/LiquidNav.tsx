@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { buzz, tick } from "@/lib/sfx";
 import { NavIcon } from "@/components/rx/Rajao";
 
@@ -15,17 +15,20 @@ const ADMIN: Item = { href: "/admin", label: "Admin", icon: "admin" };
 const PAD = 6;
 
 /**
- * Barra de vidrio (tipo iOS 26). La lente sigue al dedo 1:1 al arrastrar, se agranda al presionar y al soltar
- * cae con un resorte sobre la sección más cercana. Todo lo mueve un solo motor de física que se apaga solo
- * cuando la lente está quieta y se vuelve a encender con cualquier cambio (nunca queda «muerto»).
+ * Barra de vidrio (tipo iOS 26).
+ * - Tocar: la burbuja se desliza con una transición CSS (la anima el navegador, no JavaScript: no se traba).
+ * - Arrastrar: la burbuja va pegada al dedo, sin animación ni re-render de React en cada movimiento;
+ *   al soltar cae en la sección más cercana con un pequeño rebote.
+ * - La posición sale SIEMPRE de la sección real (o de la que acabas de pedir mientras carga): nunca queda a medio camino.
  */
 export default function LiquidNav({ slug, owner = false }: { slug: string; owner?: boolean }) {
   const ITEMS = owner ? [...BASE_ITEMS, ADMIN] : BASE_ITEMS;
   const path = usePathname();
-  const search = useSearchParams();
   const router = useRouter();
   const base = `/g/${slug}`;
-  const fromArchive = !!search.get("from");
+  // Se lee la dirección directamente (sin useSearchParams) para que la barra nunca se desmonte al navegar.
+  const [fromArchive, setFromArchive] = useState(false);
+  useEffect(() => { setFromArchive(new URLSearchParams(location.search).has("from")); }, [path]);
   const activeIdx = ITEMS.findIndex((it) => {
     if (it.href === "") return path === base || (!fromArchive && (path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/songs`)));
     if (it.href === "/archive") return path.startsWith(`${base}/archive`) || path.startsWith(`${base}/reveal`) || (fromArchive && (path.startsWith(`${base}/album`) || path.startsWith(`${base}/songs`)));
@@ -34,115 +37,104 @@ export default function LiquidNav({ slug, owner = false }: { slug: string; owner
   });
   const hidden = /\/(review|pick)(\/|$)/.test(path);
 
-  const [current, setCurrent] = useState(activeIdx); // la sección iluminada (sigue a la lente mientras arrastras)
-  const [pressed, setPressed] = useState(false);
+  const [want, setWant] = useState<number | null>(null); // sección pedida mientras carga
+  const shown = want ?? activeIdx;
   const nav = useRef<HTMLElement>(null);
   const lens = useRef<HTMLSpanElement>(null);
-  const w = useRef(72); // ancho real de cada botón (se mide)
-  const S = useRef({ x: 0, v: 0, target: 0, s: 1, sv: 0, sTarget: 1, raf: 0, dragging: false });
-  const drag = useRef<{ x0: number; y0: number; startX: number; moved: boolean; idx: number; id: number } | null>(null);
-  const lastUnder = useRef(activeIdx);
-  const pending = useRef<number | null>(null); // a dónde vamos mientras carga la pantalla nueva
-  const activeRef = useRef(activeIdx); activeRef.current = activeIdx;
+  const links = useRef<(HTMLAnchorElement | null)[]>([]);
+  const w = useRef(72);
+  const drag = useRef<{ x0: number; y0: number; lens0: number; moved: boolean; idx: number; id: number; under: number } | null>(null);
 
   const xOf = (i: number) => PAD + Math.max(0, i) * w.current;
-  const paint = () => {
-    const p = S.current; const el = lens.current; if (!el) return;
-    const stretch = Math.min(0.16, Math.abs(p.v) / 4200);
-    el.style.width = `${w.current}px`;
-    el.style.transform = `translate3d(${p.x.toFixed(2)}px,0,0) scale(${(p.s + stretch).toFixed(4)},${(p.s - stretch * 0.55).toFixed(4)})`;
+  const place = (x: number, animate: boolean) => {
+    const el = lens.current; if (!el) return;
+    el.style.transition = animate ? "" : "none";
+    el.style.transform = `translate3d(${x}px,0,0)`;
   };
-  const run = useCallback(() => {
-    const p = S.current;
-    if (p.raf) return;
-    let last = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000)); last = now;
-      const k = p.dragging ? 1400 : 560, c = p.dragging ? 75 : 36;
-      p.v += (-(p.x - p.target) * k - p.v * c) * dt; p.x += p.v * dt;
-      p.sv += (-(p.s - p.sTarget) * 480 - p.sv * 26) * dt; p.s += p.sv * dt;
-      const still = Math.abs(p.x - p.target) < 0.25 && Math.abs(p.v) < 3 && Math.abs(p.s - p.sTarget) < 0.002 && Math.abs(p.sv) < 0.02;
-      if (still && !p.dragging) { p.x = p.target; p.v = 0; p.s = p.sTarget; p.sv = 0; paint(); p.raf = 0; return; }
-      paint();
-      p.raf = requestAnimationFrame(step);
-    };
-    p.raf = requestAnimationFrame(step);
-  }, []);
-  const goTo = useCallback((i: number) => { S.current.target = xOf(i); run(); }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
+  const light = (i: number) => links.current.forEach((a, k) => a?.classList.toggle("on", k === i));
 
-  // Medir el ancho de los botones y colocar la lente sin animación al montar / al cambiar de tamaño.
+  // Medir el ancho real de los botones y colocar la burbuja sin animación al montar o al girar el teléfono.
   useLayoutEffect(() => {
     const measure = () => {
-      const a = nav.current?.querySelector("a");
+      const a = links.current[0];
       if (a) w.current = a.getBoundingClientRect().width || 72;
-      const p = S.current; const i = pending.current ?? activeIdx;
-      if (!p.dragging) { p.x = p.target = xOf(i); p.v = 0; paint(); }
+      if (!drag.current) { place(xOf(shown), false); light(shown); }
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => { window.removeEventListener("resize", measure); const p = S.current; cancelAnimationFrame(p.raf); p.raf = 0; };
+    return () => window.removeEventListener("resize", measure);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Llegó la pantalla nueva (o cambió por atrás/adelante del sistema): la lente va a su sitio.
+  // Cambió la pantalla (por la barra, por un enlace o por el botón atrás): la burbuja va a su sitio.
   useEffect(() => {
-    // Si ya pediste otra sección y llega primero una pantalla anterior, la lente se queda donde pediste.
-    if (pending.current !== null && pending.current !== activeIdx) return;
-    pending.current = null;
-    if (S.current.dragging) return;
-    setCurrent(activeIdx); lastUnder.current = activeIdx;
-    if (activeIdx >= 0) goTo(activeIdx);
-  }, [activeIdx, goTo]);
+    if (want !== null && want !== activeIdx) return; // aún cargando lo que pediste
+    if (want !== null) setWant(null);
+    if (!drag.current) { place(xOf(activeIdx), true); light(activeIdx); }
+  }, [activeIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const idxAt = (clientX: number) => {
+  // Si la pantalla pedida no llega (sin red), la burbuja vuelve a la sección real.
+  useEffect(() => {
+    if (want === null) return;
+    const t = setTimeout(() => { setWant(null); place(xOf(activeIdx), true); light(activeIdx); }, 9000);
+    return () => clearTimeout(t);
+  }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const idxAtX = (x: number) => Math.max(0, Math.min(ITEMS.length - 1, Math.round((x - PAD) / w.current)));
+  const idxAtClient = (clientX: number) => {
     const r = nav.current!.getBoundingClientRect();
     return Math.max(0, Math.min(ITEMS.length - 1, Math.floor((clientX - r.left - PAD) / w.current)));
   };
   const go = (i: number) => {
-    if (i === activeIdx) { pending.current = null; return; }
-    pending.current = i;
-    // Si la navegación no llega (sin red), la lente vuelve a la sección real.
-    setTimeout(() => { if (pending.current === i && activeRef.current !== i) { pending.current = null; setCurrent(activeRef.current); goTo(activeRef.current); } }, 10000);
+    place(xOf(i), true); light(i);
+    if (i === activeIdx) { setWant(null); return; }
+    setWant(i);
     window.dispatchEvent(new Event("rx-nav-start"));
     router.push(base + ITEMS[i].href);
   };
+
   const onDown = (e: React.PointerEvent) => {
     if (e.button && e.button !== 0) return;
-    const i = idxAt(e.clientX);
-    drag.current = { x0: e.clientX, y0: e.clientY, startX: S.current.x, moved: false, idx: i, id: e.pointerId };
-    try { nav.current?.setPointerCapture(e.pointerId); } catch {}
-    setPressed(true); S.current.sTarget = 1.14; run();
+    const i = idxAtClient(e.clientX);
+    const cur = new DOMMatrixReadOnly(getComputedStyle(lens.current!).transform).m41 || xOf(shown);
+    drag.current = { x0: e.clientX, y0: e.clientY, lens0: cur, moved: false, idx: i, id: e.pointerId, under: shown };
+    nav.current?.classList.add("pressed");
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current; if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.x0;
-    if (!d.moved && Math.abs(dx) < 5) return;
-    if (!d.moved) { d.moved = true; S.current.dragging = true; d.startX = S.current.x; d.x0 = e.clientX; }
+    if (!d.moved) {
+      if (Math.abs(dx) < 8) return;
+      d.moved = true;
+      try { nav.current?.setPointerCapture(e.pointerId); } catch {}
+      nav.current?.classList.add("dragging");
+    }
     const max = xOf(ITEMS.length - 1);
-    let x = d.startX + (e.clientX - d.x0);
-    if (x < PAD) x = PAD - Math.sqrt(PAD - x) * 2.2;
-    if (x > max) x = max + Math.sqrt(x - max) * 2.2;
-    S.current.target = x; run();
-    const i = Math.max(0, Math.min(ITEMS.length - 1, Math.round((x - PAD) / w.current)));
-    if (i !== lastUnder.current) { lastUnder.current = i; setCurrent(i); tick(1700, 0.012, 0.03); buzz(4); }
+    let x = d.lens0 + dx;
+    if (x < PAD) x = PAD - Math.sqrt(PAD - x) * 2; // goma en los bordes
+    if (x > max) x = max + Math.sqrt(x - max) * 2;
+    place(x, false);
+    const i = idxAtX(x);
+    if (i !== d.under) { d.under = i; light(i); tick(1700, 0.012, 0.03); buzz(4); }
   };
-  const finish = (e: React.PointerEvent, cancel = false) => {
+  const end = (e: React.PointerEvent, cancel = false) => {
     const d = drag.current; if (!d || d.id !== e.pointerId) return;
     drag.current = null;
     try { nav.current?.releasePointerCapture(e.pointerId); } catch {}
-    const p = S.current; p.dragging = false; p.sTarget = 1; setPressed(false);
-    const i = cancel ? activeIdx : d.moved ? Math.max(0, Math.min(ITEMS.length - 1, Math.round((p.target - PAD) / w.current))) : d.idx;
-    if (i < 0) { run(); return; }
-    lastUnder.current = i; setCurrent(i); goTo(i); buzz(8); tick(1200, 0.02, 0.04);
-    if (!cancel) go(i);
+    nav.current?.classList.remove("pressed", "dragging");
+    if (cancel) { place(xOf(shown), true); light(shown); return; }
+    const i = d.moved ? d.under : d.idx;
+    buzz(8); tick(1200, 0.02, 0.04);
+    go(i);
   };
 
   return (
-    <nav ref={nav} className={`rx-nav ${pressed ? "pressed" : ""} ${hidden ? "hide" : ""}`} aria-label="Principal" style={{ width: `calc(${ITEMS.length} * var(--nav-w, 72px) + ${PAD * 2}px)` }}
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={(e) => finish(e)} onPointerCancel={(e) => finish(e, true)} onLostPointerCapture={(e) => { if (drag.current) finish(e); }}>
-      <span ref={lens} className="rx-ind" aria-hidden="true" style={{ opacity: activeIdx < 0 && !pressed && pending.current === null ? 0 : 1 }} />
+    <nav ref={nav} className={`rx-nav ${hidden ? "hide" : ""}`} aria-label="Principal" style={{ width: `calc(${ITEMS.length} * var(--nav-w, 72px) + ${PAD * 2}px)` }}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={(e) => end(e)} onPointerCancel={(e) => end(e, true)}
+      onPointerLeave={(e) => { if (drag.current && !drag.current.moved) end(e, true); }}>
+      <span ref={lens} className="rx-ind" aria-hidden="true" style={{ opacity: shown < 0 ? 0 : 1 }}><i /></span>
       {ITEMS.map((it, i) => (
-        <Link key={it.href} href={base + it.href} aria-current={i === activeIdx ? "page" : undefined} className={i === current ? "on" : ""} draggable={false}
-          onClick={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goTo(i); setCurrent(i); go(i); } }}>
+        <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === activeIdx ? "page" : undefined} className={i === shown ? "on" : ""} draggable={false}
+          onClick={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(i); } }}>
           <NavIcon name={it.icon} /><span>{it.label}</span>
         </Link>
       ))}

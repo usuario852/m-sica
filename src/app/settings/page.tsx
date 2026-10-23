@@ -37,13 +37,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <div className="pf-head">
           <FacePicker userId={user.id} color={user.avatarColor} />
           <h1 className="ttlA disp" style={{ marginTop: 8 }}>{user.displayName}</h1>
-          <p className="sub">Tu Rajao te representa en el club. La cara se guarda en este teléfono.</p>
+          <p className="sub">Tu Rajao</p>
         </div>
 
         {slug && gid && (
           <>
             <h2 className="h2 disp">Tu apodo</h2>
-            <p className="sub">{myNick && !myNick.manual ? <>El Rajao te dice «{myNick.text}». Si no te gusta, ponte otro.</> : "Lo ve el club en la pestaña Club. Si lo dejas vacío, El Rajao te pone uno según tu historial."}</p>
+            <p className="sub">{myNick && !myNick.manual ? <>Ahora: «{myNick.text}»</> : "Vacío: te lo pone El Rajao"}</p>
             <form action={nickAction.bind(null, slug)} className="fld">
               <input name="nick" maxLength={28} defaultValue={myNick?.manual ? myNick.text : ""} placeholder={myNick && !myNick.manual ? myNick.text : "el culto, la exigente…"} aria-label="Tu apodo" />
               <button className="act press" type="submit">Guardar apodo</button>
@@ -52,11 +52,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         )}
 
         <h2 className="h2 disp">Qué sale de la funda</h2>
-        <p className="sub">En Semana, al costado de la portada. Solo cambia en tu teléfono.</p>
+        <p className="sub">Junto a la portada</p>
         <CarrierPicker color={user.avatarColor} />
 
         <h2 className="h2 disp">Tu color</h2>
-        <p className="sub">Te sigue por toda la app. Si alguien del club ya lo tiene, sale bloqueado.</p>
+        
         <form action={colorAction} className="glass" style={{ padding: 14 }}>
           <ColorPicker current={user.avatarColor} name={user.displayName} taken={taken} />
         </form>

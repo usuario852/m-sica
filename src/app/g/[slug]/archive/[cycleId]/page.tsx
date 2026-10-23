@@ -180,7 +180,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         {isOwner && orphans.length > 0 && (
           <section className="glass" style={{ padding: 14, marginTop: 14 }}>
             <h3 className="h3" style={{ marginTop: 0 }}>Reseñas de WhatsApp sin vincular ({orphans.length})</h3>
-            <p className="muted">Estaban en el chat pero quien las escribió no tenía cuenta al importar.</p>
+            <p className="muted">Sin cuenta al importar.</p>
             {orphans.map((orp, i) => (
               <form key={i} action={assignOrphanReviewAction.bind(null, slug, cycleId)} style={{ display: "grid", gap: 8, marginTop: 10 }}>
                 <b>{orp.who} · {orp.rating ? fmt(orp.rating) : "–"}</b>
@@ -204,7 +204,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         {!mineDone && (
           <details className="glass" style={{ padding: "14px 16px", marginTop: 18 }}>
             <summary style={{ fontWeight: 800, cursor: "pointer" }}>Te faltó tu reseña</summary>
-            <p className="muted">Puedes dejarla ahora: entra con las demás, marcada como llegada después.</p>
+            <p className="muted">Entra marcada como tardía.</p>
             <form action={lateReviewAction.bind(null, slug, cycleId)} style={{ display: "grid", gap: 12 }}>
               <ScorePicker initial={null} color={user.avatarColor} />
               {lateTracks.length > 0 && <TopPicker tracks={lateTracks} initial={[]} />}

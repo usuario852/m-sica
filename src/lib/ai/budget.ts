@@ -20,14 +20,19 @@ export interface AiConfig {
  * Funciones de Oído con modelo configurable a mano. No se asume ningún nombre comercial como ID de API:
  * cada variable debe contener un ID que la cuenta de OpenAI tenga habilitado (GET /v1/models).
  */
-export type AiRole = "whatsapp" | "research" | "writing" | "light";
+export type AiRole = "whatsapp" | "research" | "writing" | "light" | "chat";
 const ROLE_BY_FN: Record<string, AiRole> = {
   import: "whatsapp", import_review: "whatsapp", wa: "whatsapp",
-  "album-research": "research", "chat-web": "research",
+  "album-research": "research",
   story: "writing", summary: "writing", wrapped: "writing", trajectory: "writing", recs: "writing", trivia: "writing",
   "review-reading": "writing", "review-reading-people": "writing", "review-reading-group": "writing",
-  polish: "light", quote: "light", chat: "light",
+  polish: "light", quote: "light", chat: "chat", "chat-web": "chat",
 };
+/** El chat del Rajao usa el modelo más barato de la familia GPT-6 (salvo que se configure otro en AI_MODEL_CHAT). */
+export const CHAT_DEFAULT = "gpt-6-luna";
+/** Precios de lista conocidos (USD por millón); AI_PRICES_JSON los puede pisar. */
+const KNOWN_PRICES: Record<string, { in: number; out: number }> = { "gpt-6-luna": { in: 0.10, out: 0.50 } };
+export const isReasoningModel = (m: string) => /^(gpt-6|gpt-5|o\d)/.test(m);
 export function roleFor(fn: string): AiRole { return ROLE_BY_FN[fn] ?? "light"; }
 export function modelFor(cfg: AiConfig, fn: string): string { return cfg.models[roleFor(fn)]; }
 
@@ -48,10 +53,12 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
   const generalModel = env.AI_MODEL || "gpt-4o";
   const chatModel = env.AI_MODEL_CHAT || generalModel;
+  const chatOnly = env.AI_MODEL_CHAT || CHAT_DEFAULT;
   return {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 15),
     safety: 0.95,
-    dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 0.25),
+    // Sin límite diario por persona en la práctica: el único tope es el mensual del club.
+    dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 1000),
     priceInPerM: num(env.AI_PRICE_INPUT_PER_M, 2.50),
     priceOutPerM: num(env.AI_PRICE_OUTPUT_PER_M, 10.00),
     model: generalModel,
@@ -61,8 +68,9 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
       research: env.AI_MODEL_RESEARCH || chatModel,
       writing: env.AI_MODEL_WRITING || generalModel,
       light: env.AI_MODEL_LIGHT || generalModel,
+      chat: chatOnly,
     },
-    prices: parsePrices(env.AI_PRICES_JSON),
+    prices: { ...KNOWN_PRICES, ...parsePrices(env.AI_PRICES_JSON) },
   };
 }
 
