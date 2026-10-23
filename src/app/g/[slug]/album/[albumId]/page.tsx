@@ -5,10 +5,11 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { canReadRevealedCycle } from "@/lib/domain/groups";
-import { Cover, Flash } from "@/components/ui";
-import { screenVars, screenColor } from "@/lib/albumTheme";
-import ScreenTint from "@/components/ScreenTint";
-import { personVars } from "@/lib/people";
+import { Cover } from "@/components/ui";
+import { schemeVars } from "@/lib/scheme";
+import Recolor from "@/components/rx/Recolor";
+import { RxCover } from "@/components/rx/Bits";
+import { Ic } from "@/components/rx/Ic";
 import { albumStoryResetAction, addAlbumSourceAction, refreshAlbumResearchAction, updateAlbumLinkAction, updateAlbumCoverAction } from "@/app/actions";
 import { artistPhoto } from "@/lib/music/photos";
 import type { StoryPhoto } from "@/lib/ai/oido";
@@ -43,6 +44,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const cyc = (await db.query<any>(`SELECT id, picker_id, status FROM cycles WHERE album_id=$1 AND group_id=$2 ORDER BY starts_at DESC LIMIT 1`, [albumId, ctx.groupId]))[0];
   if (cyc?.status === "revealed" && !(await canReadRevealedCycle(db,ctx.groupId,user.id,cyc.id))) notFound();
   const revealed = cyc?.status === "revealed";
+  const fromCycle = q.from && /^[0-9a-f-]{36}$/i.test(q.from) && q.from === cyc?.id ? q.from : null;
   // Actualizacion de portada faltante en segundo plano, sin sobrescribir datos.
   if (!a.cover_url && !a.is_fixture) after(async () => {
     try { const { repairMissingCover } = await import("@/lib/music/covers"); await repairMissingCover(ctx.groupId, a.id); }
@@ -95,30 +97,30 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   let n = 0;
   const num = () => String(++n).padStart(2, "0");
   return (
-    <div className="ground ground-page grain" style={screenVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
-      <ScreenTint color={screenColor(a.palette, pk?.avatar_color ?? "#3A5BFF")} />
-      <header className="mag-bar">
-        <Link className="mag-bar-btn" href={`/g/${slug}`} aria-label="Volver al inicio">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-        </Link>
-        <span className="mag-bar-title">{a.title}</span>
-        {a.ytm_url ? (
-          <a className="mag-bar-btn solid" href={a.ytm_url} target="_blank" rel="noopener noreferrer" aria-label="Escuchar en YouTube Music">
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-          </a>
-        ) : <span style={{ width: 44 }} />}
-      </header>
-    <main className="main mag-main">
-      <article className="stack" style={{ maxWidth: 760, margin: "0 auto", gap: 14 }}>
-        <Flash e={q.e} m={q.m} />
-        <header className="lp-head rise">
-          <CoverMorph name={`cover-${a.id}`}><span className="lp-cover"><Cover url={a.cover_url} title={a.title} priority /></span></CoverMorph>
-          <span className="lp-meta">
-            <h1 className="lp-title">{a.title}</h1>
-            <span>{selfTitled ? "Disco homónimo" : a.artist}{year ? ` · ${year}` : ""}{a.label ? ` · ${a.label}` : ""}</span>
-            {pk && <span className="mag-picker"><i style={{ background: pk.avatar_color }} aria-hidden="true" />{cyc?.picker_id === user.id ? "Lo trajiste tú" : `Lo trajo ${pk.display_name}`}</span>}
-          </span>
+    <div className="rx-scope" style={schemeVars(a.palette, pk?.avatar_color ?? "#3A5BFF")}>
+      <Recolor palette={a.palette} fallback={pk?.avatar_color ?? "#3A5BFF"} />
+    <main className="rx-main push rx-form">
+      <article>
+        <div className="topbar">
+          {fromCycle ? <Link className="back press" href={`/g/${slug}/archive/${fromCycle}`}><Ic.back />El club</Link> : <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>}
+          <span className="rpill">{revealed ? "revelado" : "en escucha"}</span>
+        </div>
+        {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
+        <header className="alb-head">
+          <div className="cvw"><RxCover url={a.cover_url} title={a.title} priority /></div>
+          <div>
+            <h1 className="disp">{a.title}</h1>
+            <p className="art">{selfTitled ? "Disco homónimo" : a.artist}</p>
+            <p className="mt">{[year, a.label, pk ? (cyc?.picker_id === user.id ? "lo trajiste tú" : `la eligió ${pk.display_name}`) : null].filter(Boolean).join(" · ")}</p>
+          </div>
         </header>
+        {(a.genres ?? []).length > 0 && <div className="gchips">{(a.genres as string[]).slice(0, 4).map((g) => <span key={g} className="gchip">{g}</span>)}</div>}
+        {revealed && cyc && (
+          <nav className="seg2" aria-label="Vista del disco">
+            <Link href={`/g/${slug}/archive/${cyc.id}`}>El club</Link>
+            <Link href={`/g/${slug}/album/${a.id}${fromCycle ? `?from=${fromCycle}` : ""}`} aria-current="page">Ficha técnica</Link>
+          </nav>
+        )}
         <FichaTabs initial={q.tab === "historia" ? 1 : 0} labels={["Temas", revealed ? "La historia" : "En el estudio"]} panes={[
           <div key="t">
 <div className="stack" style={{ gap: 18 }}>

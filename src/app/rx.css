@@ -346,3 +346,43 @@
 .rx .rv-card header .disp { font-size: 24px; }
 .rx .rv-card p { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx .rv-card .tops { margin-top: 8px; font-size: 13px; color: var(--sub); font-weight: 600; }
+
+/* Puente: los componentes del estilo anterior que viven dentro del rediseño toman la tinta y el fondo vivos. */
+.rx, .rx-scope { --fg: var(--ink); --muted: var(--sub); --bg: var(--base); --bg2: var(--glass); --surface: var(--glass); --accent: var(--ink); --on-accent: var(--base);
+  --s-fg: var(--ink); --s-muted: var(--sub); --s-accent: var(--ink); --s-on: var(--base); --p: var(--base); --on-p: var(--ink); --p-soft: var(--glass); --glass-line: var(--line); }
+.rx .ftabs-bar { background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 0; }
+.rx .ftabs-ind { background: var(--ink); }
+.rx .ftabs-bar button.on { color: var(--base); }
+.rx .mag-h, .rx .mag-title, .rx .lp-title { font-family: var(--disp); font-weight: 800; letter-spacing: -0.04em; }
+.rx .panel { border: 0; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.rx .btn { background: var(--ink); color: var(--base); border-color: var(--ink); }
+.rx .btn.ghost { background: var(--glass); color: var(--ink); border-color: transparent; }
+.rx .alb-head { display: flex; gap: 14px; align-items: flex-end; margin: 12px 0 4px; }
+.rx .alb-head .cvw { width: 42%; max-width: 200px; flex: none; }
+.rx .alb-head .cv { box-shadow: 0 22px 36px -18px rgba(0, 0, 0, .55); }
+.rx .alb-head h1 { margin: 0 0 6px; font-size: 32px; line-height: .95; overflow-wrap: anywhere; }
+.rx .alb-head .art { font-size: 16px; margin: 0 0 4px; }
+.rx .ftabs-bar button { text-align: center; font-weight: 800; }
+
+/* ===================== CLUB ===================== */
+.rx .mems { display: grid; gap: 10px; }
+.rx .mem { position: relative; display: grid; grid-template-columns: 62px 1fr auto; gap: 12px; align-items: center; padding: 30px 16px 14px 12px; }
+.rx .mem .rj { width: 62px; height: 62px; }
+.rx .mem b { display: block; font-size: 18px; }
+.rx .mem span { display: block; font-size: 13px; color: var(--sub); font-weight: 600; }
+.rx .mem .turn { position: absolute; top: 10px; left: 16px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.rx .mem .avg { font-size: 30px; text-align: right; color: var(--ink); line-height: 1; }
+.rx .mem .avg small { display: block; font: 700 11px var(--ui); max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sub); margin-top: 4px; }
+.rx .mem.now { background: var(--ink); color: var(--base); }
+.rx .mem.now span, .rx .mem.now small, .rx .mem.now .avg { color: color-mix(in srgb, var(--base) 80%, transparent); }
+.rx .mem.now .avg { color: var(--base); }
+.rx .aff { display: grid; gap: 12px; }
+.rx .pair { display: grid; grid-template-columns: 52px 1fr auto; gap: 4px 10px; align-items: center; }
+.rx .pair .two { display: flex; grid-row: span 2; }
+.rx .pair .two .av + .av { margin-left: -10px; box-shadow: 0 0 0 2px var(--base); }
+.rx .pair .nm { font-weight: 700; font-size: 15px; }
+.rx .pair .v { grid-row: span 2; font-size: 22px; }
+.rx .pair .tr { height: 10px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.rx .pair .tr b { display: block; height: 100%; background: var(--ink); border-radius: 10px; transform-origin: left; animation: rxGrow 1s var(--smooth) both; }
+.rx .lastrev .rj.sm { width: 54px; height: 54px; flex: none; }
+.rx .disp small, .rx .disp span:not(.disp) { letter-spacing: normal; }
