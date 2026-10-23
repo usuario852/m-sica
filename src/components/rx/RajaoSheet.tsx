@@ -90,6 +90,13 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
     return () => { window.removeEventListener("keydown", k); document.documentElement.classList.remove("rx-lock"); };
   }, [open]);
   useEffect(() => { if (!open) { audio.current?.pause(); setPlaying(null); } }, [open]);
+  // Con el teclado abierto, la hoja se ajusta al alto visible: el campo para escribir nunca queda tapado.
+  useEffect(() => {
+    const vv = window.visualViewport; if (!open || !vv) return;
+    const fit = () => { const el = panel.current; if (!el) return; el.style.height = `${vv.height}px`; el.style.top = `${vv.offsetTop}px`; };
+    fit(); vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
+    return () => { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); };
+  }, [open]);
   // al llegar mensajes, bajar al final
   useEffect(() => { const el = list.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }, [st?.chat.length, pending, tab, open]);
   // recomendaciones: si no hay, se piden al abrir la pestaña
@@ -125,7 +132,7 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
   return (
     <div className="rsheet rj-sheet" role="dialog" aria-modal="true" aria-label="El Rajao">
       <div className="scrim" onClick={() => setOpen(false)} />
-      <div className="rpanel tall" ref={panel}>
+      <div className="rpanel rj-full" ref={panel}>
         <div className="rj-grab" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <span className="handle" aria-hidden="true" />
           <div className="rj-head">
@@ -140,10 +147,11 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
         </div>
 
         {!st ? <div className="rj-wait"><span className="dots3" aria-hidden="true"><i /><i /><i /></span></div>
-          : !st.on ? <p className="sub">El Rajao todavía no está conectado (falta la clave de OpenAI en el servidor).</p>
+          : !st.on ? <div className="rj-list"><p className="rj-hello">Todavía no estoy conectado: falta la clave de OpenAI en el servidor. Apenas la pongan, aquí conversamos.</p></div>
           : tab === "chat" ? (
             <>
               <div className="rj-list" ref={list} aria-live="polite">
+                {st.chat.length > 0 && <button className="lnk rj-forget" onClick={() => { if (!busy) post({ action: "forget" }); }}>Borrar mi conversación</button>}
                 {st.chat.length === 0 && !pending && <p className="rj-hello">Pregúntame lo que quieras del disco de la semana, del archivo del club o de música en general. De las notas de esta semana no digo nada hasta la rajada.</p>}
                 {st.chat.map((m, i) => (
                   <div key={i} className={`rj-msg ${m.role}`}>
@@ -172,7 +180,6 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={st.out ? "Se acabó el presupuesto del mes" : "Escríbele al Rajao…"} maxLength={300} disabled={!!busy || st.out} aria-label="Tu pregunta para El Rajao" enterKeyHint="send" />
                 <button className="press" type="submit" disabled={!!busy || q.trim().length < 3 || st.out} aria-label="Enviar"><Ic.up /></button>
               </form>
-              {st.chat.length > 0 && <button className="lnk rj-forget" onClick={() => { if (!busy) post({ action: "forget" }); }}>Borrar mi conversación</button>}
             </>
           ) : (
             <div className="rj-list">

@@ -59,7 +59,9 @@ export async function clientIp(): Promise<string | undefined> {
 
 export async function homeFor(user: SessionUser): Promise<string> {
   const gs = await myGroups(await getDb(), user.id);
-  const active = gs.find((g) => g.status === "active");
+  // Volver al grupo donde estabas (si tienes varios), no siempre al primero.
+  const last = (await cookies()).get("lastg")?.value;
+  const active = gs.find((g) => g.status === "active" && g.slug === last) ?? gs.find((g) => g.status === "active");
   return active ? `/g/${active.slug}` : "/onboarding";
 }
 

@@ -15,6 +15,7 @@ export default function PullToRefresh() {
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
   const start = useRef<number | null>(null);
+  const startX = useRef(0);
   const pullRef = useRef(0);
   const filledRef = useRef(0);
 
@@ -22,12 +23,15 @@ export default function PullToRefresh() {
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone === true;
     if (!standalone) return;
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY > 0 || busy || (e.target as HTMLElement)?.closest?.(".fp2, .sheet, [data-no-ptr]")) { start.current = null; return; }
-      start.current = e.touches[0].clientY;
+      // Solo si se empieza a jalar en la mitad de arriba y no sobre la barra, una hoja o algo arrastrable.
+      if (window.scrollY > 0 || busy || e.touches[0].clientY > window.innerHeight * 0.5 || document.documentElement.classList.contains("rx-lock")
+        || (e.target as HTMLElement)?.closest?.(".fp2, .sheet, .rsheet, .rx-nav, .st, .feed, input, textarea, [data-no-ptr]")) { start.current = null; return; }
+      start.current = e.touches[0].clientY; startX.current = e.touches[0].clientX;
     };
     const onMove = (e: TouchEvent) => {
       if (start.current === null) return;
       const dy = e.touches[0].clientY - start.current;
+      if (Math.abs(e.touches[0].clientX - startX.current) > Math.abs(dy)) { start.current = null; pullRef.current = 0; setPull(0); return; }
       if (dy <= 0 || window.scrollY > 0) { pullRef.current = 0; setPull(0); return; }
       pullRef.current = Math.min(130, dy * 0.55);
       const n = Math.min(4, Math.floor((pullRef.current / FULL) * 4));

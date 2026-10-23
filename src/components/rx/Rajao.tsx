@@ -86,6 +86,11 @@ export function RajaoDefs() {
           <feTurbulence id="rx-boil-ts" type="fractalNoise" baseFrequency="0.35" numOctaves="1" seed="2" />
           <feDisplacementMap in="SourceGraphic" scale="1.6" />
         </filter>
+        {/* el mismo trazo, quieto: para la barra (que no repinte el vidrio a cada cuadro) */}
+        <filter id="rx-rough" x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="1" seed="5" />
+          <feDisplacementMap in="SourceGraphic" scale="1.4" />
+        </filter>
       </defs>
     </svg>
   );
@@ -99,5 +104,5 @@ export function NavIcon({ name }: { name: "semana" | "archivo" | "club" | "admin
     club: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" /></>,
     admin: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="17" r="2.2" /></>,
   }[name];
-  return <svg viewBox="0 0 24 24" className="mi" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><g filter="url(#rx-boil-s)">{P}</g></svg>;
+  return <svg viewBox="0 0 24 24" className="mi" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><g filter="url(#rx-rough)">{P}</g></svg>;
 }

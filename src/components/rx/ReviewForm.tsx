@@ -46,7 +46,13 @@ export default function ReviewForm({ action, slug, cycleId, tracks, initial, sub
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // regla
-  useEffect(() => { const t = tape.current; if (t) t.scrollLeft = STEP * VALUES.indexOf(initial.rating ?? 5.5); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const t = tape.current; if (!t) return;
+    const fit = () => t.style.setProperty("--tape-w", `${t.clientWidth}px`);
+    fit(); t.scrollLeft = STEP * VALUES.indexOf(initial.rating ?? 5.5);
+    const ro = new ResizeObserver(fit); ro.observe(t);
+    return () => ro.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => {
     const t = tape.current; if (!t || !user.current) return;
     requestAnimationFrame(() => {
@@ -146,7 +152,7 @@ export default function ReviewForm({ action, slug, cycleId, tracks, initial, sub
       <div className="ruler" aria-hidden="true">
         <span className="needle" />
         <div className="tape" ref={tape} onScroll={onScroll} onPointerDown={() => (user.current = true)} onTouchStart={() => (user.current = true)} onWheel={() => (user.current = true)}>
-          <div className="ticks">{VALUES.map((v) => <div key={v} className={`tk ${Number.isInteger(v) ? "whole" : ""}`}><span>{Number.isInteger(v) ? v : ""}</span><i /></div>)}</div>
+          <div className="ticks"><i className="tk-pad" aria-hidden="true" />{VALUES.map((v) => <div key={v} className={`tk ${Number.isInteger(v) ? "whole" : ""}`}><span>{Number.isInteger(v) ? v : ""}</span><i /></div>)}<i className="tk-pad" aria-hidden="true" /></div>
         </div>
       </div>
       <label className="sr" htmlFor="rating-range">Nota del 1 al 10</label>

@@ -38,18 +38,38 @@ export function personPalette(color: string): string[] {
   return [c, mk(0.06, 0.7), mk(-0.07, 0.55), mk(0.12, 0.8)];
 }
 
+/**
+ * El color principal es el que MÁS se ve en la portada y tiene algo de color (la paleta viene ordenada por presencia),
+ * no el más saturado: un sellito rojo en una portada amarilla no debe teñir toda la app.
+ */
+export function primaryIndex(hs: RGB[]): number {
+  let best = 0, bestScore = -1;
+  hs.forEach(([, s, l], i) => {
+    const usable = l > 0.12 && l < 0.92;
+    const score = (usable ? 1 : 0.25) * (0.35 + Math.min(s, 0.8)) * Math.pow(0.72, i);
+    if (score > bestScore) { bestScore = score; best = i; }
+  });
+  return best;
+}
+
 export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF"): Scheme {
   let pal = valid(palette);
   if (pal.length === 0) pal = personPalette(fallback);
   const hs = pal.map((h) => rgb2hsl(h2r(h)));
-  const by = [...hs].sort((a, b) => b[1] - a[1]);
-  const lo = dark ? 0.16 : 0.58, hi = dark ? 0.38 : 0.82;
-  const fit = ([h, s]: RGB, k: number) => hsl2rgb([h, s < 0.12 ? s : Math.min(0.9, Math.max(s, 0.6)), lo + (hi - lo) * (dark ? 1 - k : k)]);
+  const pi = primaryIndex(hs);
+  const by = [hs[pi], ...hs.filter((_, i) => i !== pi)];
+  const [h0, s0] = by[0];
+  const grey = s0 < 0.1;
+  // Claro: papel luminoso con manchas pastel. Oscuro: noche profunda con manchas del color, sin lavarse.
+  const lo = dark ? 0.13 : 0.66, hi = dark ? 0.32 : 0.88;
+  const keep = (s: number) => (s < 0.1 ? s : Math.min(dark ? 0.75 : 0.8, Math.max(s, dark ? 0.42 : 0.5)));
+  const fit = ([h, s]: RGB, k: number) => hsl2rgb([h, keep(s), lo + (hi - lo) * (dark ? 1 - k : k)]);
   const blobs = by.slice(0, 4).map((c, i) => hex(fit(c, [0.35, 0.75, 0.55, 0.9][i % 4])));
-  const sat = by[0][1];
-  const base = hsl2rgb([by[0][0], sat < 0.12 ? sat : 0.45, dark ? 0.1 : 0.88]);
-  const ink = hsl2rgb([by[0][0], Math.min(sat, 0.4), dark ? 0.92 : 0.08]);
-  return { base: hex(base), ink: hex(ink), sub: rgba(ink, 0.66), glass: rgba(base, 0.45), line: rgba(ink, 0.14), blobs };
+  while (blobs.length < 4) blobs.push(blobs[blobs.length % Math.max(1, blobs.length)] ?? hex(fit(by[0], 0.5)));
+  const base = hsl2rgb([h0, grey ? s0 : dark ? 0.32 : 0.4, dark ? 0.075 : 0.93]);
+  const ink = hsl2rgb([h0, grey ? s0 : Math.min(s0, 0.35), dark ? 0.94 : 0.07]);
+  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : 0.22, 0.17]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : 0.5, 0.97]), 0.6);
+  return { base: hex(base), ink: hex(ink), sub: rgba(ink, dark ? 0.68 : 0.64), glass, line: rgba(ink, dark ? 0.16 : 0.12), blobs };
 }
 
 /** Variables CSS para los dos modos; `.rx` decide cuál usar según el tema. */

@@ -9,21 +9,18 @@ import Recolor from "@/components/rx/Recolor";
 import Rajao, { defaultFace } from "@/components/rx/Rajao";
 import { RxCover } from "@/components/rx/Bits";
 import { Ic } from "@/components/rx/Ic";
-import { addReevaluationAction, correctImportedRatingAction, correctHistoricalPickerAction, assignOrphanReviewAction, commentAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
+import { correctImportedRatingAction, correctHistoricalPickerAction, assignOrphanReviewAction, lateReviewAction, reactAction, reassignReviewAction, updateAlbumCoverAction } from "@/app/actions";
+import ReviewCard from "@/components/rx/ReviewCard";
 import { listMembers, canReadRevealedCycle } from "@/lib/domain/groups";
 import { getDraft } from "@/lib/domain/importer";
 import { normKey } from "@/lib/domain/cycles";
-import ShareText from "@/components/ShareText";
 import { aiEnabled } from "@/lib/ai/budget";
-import { getWaMessage, waMessage, aiInBackground, aiFailure } from "@/lib/ai/oido";
+import { getSummary, summarize, aiInBackground } from "@/lib/ai/oido";
 import { after } from "next/server";
 import { moodsFor, moodsInBackground } from "@/lib/ai/moods";
-import AutoRefresh from "@/components/AutoRefresh";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
-import ReviewReadingPanel from "@/components/ReviewReadingPanel";
-import { getReviewReading } from "@/lib/ai/reviewReading";
 import { ratingCorrections } from "@/lib/domain/reviews";
 
 export const metadata = { title: "Álbum revelado" };
@@ -63,16 +60,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const draftC = draft ? draft.cycles.find((x) => normKey(x.title) === normKey(payload.album.title) && normKey(x.artist) === normKey(payload.album.artist)) : null;
   const existingReviewTexts = new Set(full.reviews.map((r: any) => r.body.trim()));
   const orphans = draft && draftC ? draftC.reviews.filter((r) => r.include && !draft.mapping[r.who] && !existingReviewTexts.has(r.text.trim()) && r.text.trim()) : [];
-  let wa = await getWaMessage(db, cycleId);
-  if (!wa) {
-    try {
-      wa = await waMessage(db, user.id, cycleId);
-    } catch {
-      wa = null;
-    }
-  }
-  const waFail = !wa && aiEnabled() ? await aiFailure(db, `wa:${cycleId}`) : null;
-  const reading = await getReviewReading(db, user.id, cycleId);
+  const summary = await getSummary(db, cycleId);
+  if (!summary && aiEnabled() && full.reviews.filter((r: any) => !r.late).length >= 2) after(() => aiInBackground(db, ctx.groupId, `sum:${cycleId}`, () => summarize(db, user.id, cycleId)));
   const mineDone = full.reviews.some((r: any) => r.user_id === user.id);
   const albRow = (await db.query<any>(`SELECT tracklist FROM albums WHERE id=$1`, [same[0].album_id]))[0];
   const lateTracks: string[] = Array.isArray(albRow?.tracklist) ? albRow.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
@@ -84,14 +73,19 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const avg2 = rated.length ? rated.reduce((a: number, r: any) => a + r.v, 0) / rated.length : null;
   const songCount = new Map<string, number>();
   for (const r of rated) for (const t of r.top) songCount.set(t, (songCount.get(t) ?? 0) + 1);
-  const songs = [...songCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  // Favoritas del grupo: solo las que están en el top de más de uno.
+  const songs = [...songCount.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const hi = rated[0], lo = rated[rated.length - 1];
   const tone = avg2 == null ? "" : avg2 >= 8 ? "Les gustó a todos" : avg2 >= 7 ? "Gustó, pero sin locura" : avg2 >= 5.5 ? "Dividió al club" : "No convenció";
-  const consensus = reading && (reading.shared.length || reading.contrasts.length)
-    ? [reading.shared[0] ? `Coincidieron en esto: ${reading.shared[0].theme}.` : "", reading.contrasts[0] ? `Donde chocaron: ${reading.contrasts[0].question}` : ""].filter(Boolean).join(" ")
-    : rated.length >= 2 && avg2 != null
-      ? `${tone}: ${f2(avg2)} de promedio. ${hi.v - lo.v <= 1 ? "Hubo bastante acuerdo" : "Las notas se separaron"}; ${hi.name} fue el más generoso con ${fmt(hi.v)} y ${lo.name} el más duro con ${fmt(lo.v)}.${songs[0] ? ` La canción que más se repitió en los tops fue ${songs[0][0]}, en ${songs[0][1]} de ${rated.length}.` : ""}`
-      : null;
+  // Diferencias entre miembros (siempre con datos reales de las notas).
+  const pairs: { a: string; b: string; d: number }[] = [];
+  for (let i = 0; i < rated.length; i++) for (let j = i + 1; j < rated.length; j++) pairs.push({ a: rated[i].name, b: rated[j].name, d: Math.abs(rated[i].v - rated[j].v) });
+  const far = pairs.sort((x, y) => y.d - x.d)[0];
+  const diffs = rated.length >= 2 ? [
+    hi.v !== lo.v ? `${hi.name} le dio más (${fmt(hi.v)}) y ${lo.name} menos (${fmt(lo.v)}).` : `Todos le pusieron ${fmt(hi.v)}.`,
+    far && far.d >= 2 && !(far.a === hi.name && far.b === lo.name) ? `${far.a} y ${far.b} se separaron ${fmt(far.d)} puntos.` : null,
+  ].filter(Boolean) as string[] : [];
+  const consensus = summary?.text ?? (rated.length >= 2 && avg2 != null ? `${tone}. ${hi.v - lo.v <= 1 ? "Hubo bastante acuerdo en las notas." : "Las notas se separaron bastante."}` : null);
   const consensusFace = avg2 == null ? "pensando" : avg2 >= 8 ? "emocionado" : avg2 < 6.5 ? "indignado" : "pensando";
   const yr = payload.album.releaseDate ? payload.album.releaseDate.slice(0, 4) : null;
   const label = labelColor(payload.album.palette, pk?.color ?? "#3A5BFF");
@@ -109,10 +103,22 @@ export default async function Detail({ params, searchParams }: { params: Promise
         </div>
         <nav className="seg2" aria-label="Vista del disco">
           <Link href={`/g/${slug}/archive/${cycleId}`} aria-current="page">El club</Link>
+          <Link href={`/g/${slug}/songs/${same[0].album_id}?from=${cycleId}`}>Canciones</Link>
           <Link href={`/g/${slug}/album/${same[0].album_id}?from=${cycleId}`}>Ficha técnica</Link>
         </nav>
 
-        {avg2 != null && <div className="cp-avg"><b className="disp num">{f2(avg2)}</b><span>promedio del club<br />{rated.length} {rated.length === 1 ? "nota" : "notas"}</span></div>}
+        {avg2 != null && (
+          <div className="cp-top">
+            <div className="cp-avg"><b className="disp num">{f2(avg2)}</b><span>promedio del club<br />{rated.length} {rated.length === 1 ? "nota" : "notas"}</span></div>
+            {consensus && (
+              <div className="cp-sum">
+                <small><Rajao face={consensusFace} label={label} />Lo que opinó el club</small>
+                {consensus}
+                {diffs.length > 0 && <ul className="diffs">{diffs.map((d) => <li key={d}>{d}</li>)}</ul>}
+              </div>
+            )}
+          </div>
+        )}
         <div className="cp-rows">
           {rated.map((r: any, i: number) => (
             <div className="cp-row" key={r.id}>
@@ -123,15 +129,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
             </div>
           ))}
         </div>
-        {consensus && (
-          <div className="cons glass">
-            <Rajao face={consensusFace} label={label} />
-            <div><small>Lo que opina el club, según El Rajao</small><p>{consensus}</p>{!reading && <span className="src">Resumen hecho con las notas y los tops.{aiEnabled() ? " Puedes pedirle que lea las reseñas completas más abajo." : ""}</span>}</div>
-          </div>
-        )}
         {songs.length > 0 && (
           <>
-            <h3 className="h3">Las canciones del club</h3>
+            <h3 className="h3">Las favoritas del club</h3>
             <ul className="songs">{songs.map(([t, c]) => <li key={t}><span>{t}</span><span className="c" aria-label={`en ${c} de ${rated.length} tops`}>{rated.map((_: any, j: number) => <i key={j} className={j < c ? "on" : ""} />)}</span></li>)}</ul>
           </>
         )}
@@ -139,20 +139,14 @@ export default async function Detail({ params, searchParams }: { params: Promise
 
         <h2 className="h2 disp">Lo que dijo cada uno</h2>
         {full.reviews.map((r: any) => (
-          <article key={r.user_id} className="rv-card glass">
-            <header>
-              <Rajao face={moods[r.user_id]?.face ?? defaultFace(r.user_id)} label={r.avatar_color} />
-              <b>{r.display_name}{r.late ? " · llegó después" : ""}</b>
-              <span className="disp num">{fmt(Number(r.rating))}</span>
-            </header>
-            <p>{r.body}</p>
-            {Array.isArray(r.top) && r.top.length > 0 ? <p className="tops">Top: {r.top.map((t: string, i: number) => `${i + 1}. ${t}`).join(" · ")}</p> : r.fav_track ? <p className="tops">Su tema: {r.fav_track}</p> : null}
+          <ReviewCard key={r.user_id} name={r.display_name} me={r.user_id === user.id} late={r.late} face={moods[r.user_id]?.face ?? defaultFace(r.user_id)} color={r.avatar_color}
+            rating={fmt(Number(r.rating))} body={String(r.body ?? "")} top={Array.isArray(r.top) && r.top.length ? r.top : r.fav_track ? [r.fav_track] : []}>
             {correctionsFor(r.user_id).length > 0 && (
               <details className="tops"><summary>Nota corregida (antes {fmt(correctionsFor(r.user_id)[0].previous)})</summary>
                 {correctionsFor(r.user_id).map((x, i) => <p key={i} className="tops">{fmt(x.previous)} → {fmt(x.corrected)} · {new Date(x.at).toLocaleDateString("es-PE", { timeZone: "America/Lima" })} · {x.by}: {x.reason}</p>)}
               </details>
             )}
-            <div className="rchips" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ marginTop: 10 }}>
+            <div className="rchips" role="group" aria-label={`Reaccionar a la reseña de ${r.display_name}`} style={{ marginTop: 6 }}>
               {REACTIONS.map(([val, lab]) => {
                 const n = reactionsFor(r.user_id).filter((x: any) => x.emoji === val).length;
                 const mine = reactionsFor(r.user_id).some((x: any) => x.emoji === val && x.user_id === user.id);
@@ -180,7 +174,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
                 </form>
               </details>
             )}
-          </article>
+          </ReviewCard>
         ))}
 
         {isOwner && orphans.length > 0 && (
@@ -221,36 +215,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
           </details>
         )}
 
-        <h2 className="h2 disp">¿Te suena distinto ahora?</h2>
-        <p className="sub">Tu nota original queda intacta; esto se suma como relectura.</p>
-        {full.reevaluations.map((e: any, i: number) => <p key={i} className="muted"><b>{e.display_name}</b>: <span className="num">{fmt(Number(e.rating))}</span>{e.note ? `. ${e.note}` : ""}</p>)}
-        <form action={addReevaluationAction.bind(null, slug, cycleId)} style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
-          <div><label htmlFor="rating">Nota</label><select id="rating" name="rating">{Array.from({ length: 19 }, (_, i) => 10 - i * 0.5).map((n) => <option key={n} value={n}>{fmt(n)}</option>)}</select></div>
-          <div style={{ flex: "1 1 180px" }}><label htmlFor="note">Por qué (opcional)</label><input id="note" name="note" type="text" maxLength={1000} style={{ width: "100%" }} /></div>
-          <button className="btn2 press" type="submit">Añadir</button>
-        </form>
-
-        <h2 className="h2 disp">Comentarios</h2>
-        {full.comments.length === 0 && <p className="muted">Nada todavía. Aquí queda lo que quieran guardar del chat.</p>}
-        {full.comments.map((c: any) => <p key={c.id} style={{ margin: "6px 0" }}><b>{c.display_name}:</b> {c.body}</p>)}
-        <form action={commentAction.bind(null, slug, cycleId)} style={{ display: "flex", gap: 8, alignItems: "end" }}>
-          <div style={{ flex: 1 }}><label htmlFor="body">Escribe algo</label><input id="body" name="body" type="text" maxLength={1000} required style={{ width: "100%" }} /></div>
-          <button className="btn2 press" type="submit">Publicar</button>
-        </form>
-
-        <details className="glass" style={{ padding: "14px 16px", marginTop: 24 }}>
-          <summary style={{ fontWeight: 800, cursor: "pointer" }}>Entre líneas: la lectura completa del Rajao</summary>
-          <ReviewReadingPanel slug={slug} cycleId={cycleId} data={reading} enabled={aiEnabled()} />
-        </details>
-        <details className="glass" style={{ padding: "14px 16px", marginTop: 10 }} id="wa">
-          <summary style={{ fontWeight: 800, cursor: "pointer" }}>Texto para el grupo de WhatsApp</summary>
-          <div style={{ marginTop: 10 }}>
-            {wa ? <ShareText text={wa} /> : aiEnabled() ? (waFail ? <p className="muted">{waFail}</p> : <><p className="muted">El Rajao lo está escribiendo…</p><AutoRefresh /></>) : <p className="muted">Se activa con la clave de OpenAI.</p>}
-          </div>
-        </details>
         {(isOwner || canEditCover) && (
           <details className="glass" style={{ padding: "14px 16px", marginTop: 10 }}>
-            <summary style={{ fontWeight: 800, cursor: "pointer" }}>Herramientas del disco</summary>
+            <summary style={{ fontWeight: 800, cursor: "pointer" }}>Opciones del disco</summary>
             {canEditCover && (
               <form action={updateAlbumCoverAction.bind(null, slug, same[0].album_id)} style={{ display: "grid", gap: 8, marginTop: 12 }}>
                 <input type="hidden" name="back" value={`/g/${slug}/archive/${cycleId}`} />

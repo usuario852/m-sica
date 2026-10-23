@@ -63,6 +63,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
     : `${doneOthers.length ? `${join(doneOthers)} ya ${doneOthers.length > 1 ? "entregaron" : "entregó"}. ` : "Nadie entregó todavía. "}Faltas tú${missingOthers.length ? ` y ${join(missingOthers)}` : ""}.`;
 
   const tl: any[] = Array.isArray(album?.tracklist) ? album.tracklist : [];
+  const tlMin = tl.reduce((acc, t) => acc + (Number(t?.lengthMs) || 0), 0) / 60000;
   const year = album?.release_date?.slice(0, 4) ?? null;
   const selfTitled = album ? normKey(album.title) === normKey(album.artist) : false;
   const genres: string[] = (album?.genres ?? []).slice(0, 3);
@@ -121,7 +122,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
       {album && (
         <div className="duo">
           <Listen title={album.title} artist={album.artist} ytm={album.ytm_url ?? null} />
-          <Link className="glass press" href={`/g/${slug}/album/${album.id}`}><Ic.list /><span><b>Canciones</b><small>{tl.length ? `${tl.length} temas` : "lista y muestras"}</small></span></Link>
+          <Link className="glass press" href={`/g/${slug}/songs/${album.id}`}><Ic.list /><span><b>Canciones</b><small>{tl.length ? `${tl.length} temas${tlMin > 1 ? ` · ${Math.round(tlMin)} min` : ""}` : "lista y muestras"}</small></span></Link>
         </div>
       )}
 
