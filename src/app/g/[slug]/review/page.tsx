@@ -5,19 +5,17 @@ import { requireGroup } from "@/lib/session";
 import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { getMyReview } from "@/lib/domain/reviews";
 import { reviewAction } from "@/app/actions";
-import { Cover, Flash } from "@/components/ui";
-import QuotePicker from "@/components/QuotePicker";
-import { aiEnabled } from "@/lib/ai/budget";
-import ScorePicker from "@/components/ScorePicker";
-import ReviewAutoSave from "@/components/ReviewAutoSave";
-import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
-import { screenVars, screenColor } from "@/lib/albumTheme";
-import ScreenTint from "@/components/ScreenTint";
-import { personVars, inkOn } from "@/lib/people";
-import { fmtLima } from "@/lib/time";
+import { labelColor } from "@/lib/scheme";
+import { findAlbum, getAlbum } from "@/lib/music/deezer";
+import { RxCover } from "@/components/rx/Bits";
+import ReviewForm, { type RvTrack } from "@/components/rx/ReviewForm";
+import { Ic } from "@/components/rx/Ic";
 
 export const metadata = { title: "Mi reseña" };
+export const maxDuration = 30;
+
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
 
 export default async function Review({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
@@ -28,37 +26,32 @@ export default async function Review({ params, searchParams }: { params: Promise
   if (cycle.status !== "listening") redirect(`/g/${slug}`);
   const album = (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0];
   const mine = await getMyReview(db, user.id, cycle.id);
-  const tracks: string[] = Array.isArray(album.tracklist) ? album.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
+  const titles: string[] = Array.isArray(album.tracklist) ? album.tracklist.map((t: any) => fixText(String(t.title ?? ""))).filter(Boolean) : [];
+
+  // Muestras de 30 s desde Deezer, emparejadas por nombre (o por orden si coinciden en número).
+  let dz = null;
+  try { dz = album.deezer_id ? await getAlbum(album.deezer_id) : album.is_fixture ? null : await findAlbum(album.title, album.artist); } catch { dz = null; }
+  const dzt = dz?.tracks ?? [];
+  const byName = new Map(dzt.map((t) => [norm(t.title), t.preview]));
+  const base = titles.length ? titles : dzt.map((t) => t.title);
+  const tracks: RvTrack[] = base.map((title, i) => ({ title, preview: byName.get(norm(title)) ?? (dzt.length === base.length ? dzt[i]?.preview ?? null : null) }));
+
   return (
-    <div className="ground ground-page grain" style={{ ...screenVars(album.palette, user.avatarColor), ["--me" as string]: user.avatarColor, ["--on-me" as string]: inkOn(user.avatarColor) }}>
-      <ScreenTint color={screenColor(album.palette, user.avatarColor)} />
-      <main className="main stack" style={{ maxWidth: 720, paddingTop: "calc(16px + env(safe-area-inset-top))" }}>
-        <Link className="link-more" href={`/g/${slug}`}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
-        </Link>
-        <div className="row" style={{ gap: 14, flexWrap: "nowrap" }}>
-          <div style={{ width: 76, flex: "none", borderRadius: 18, overflow: "hidden", border: "2px solid var(--fg)" }}><Cover url={album.cover_url} title={album.title} /></div>
-          <div style={{ minWidth: 0 }}>
-            <h1 style={{ fontSize: "1.7rem", letterSpacing: "-0.035em" }}>{album.title}</h1>
-            <p style={{ fontWeight: 500 }}>{album.artist}</p>
-          </div>
-        </div>
-        <Flash e={q.e} m={q.m} />
-        <form action={reviewAction.bind(null, slug, cycle.id)} className="stack" style={{ gap: 20 }}>
-          <ReviewAutoSave slug={slug} cycleId={cycle.id} enabled={!mine.submitted} />
-          <ScorePicker initial={mine.rating} color={user.avatarColor} />
-          {tracks.length > 0 && <TopPicker tracks={tracks} initial={mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : []} />}
-          <QuotePicker defaultBody={mine.body} defaultQuote={mine.quote ?? ""} slug={aiEnabled() ? slug : undefined} />
-          <p style={{ fontWeight: 500 }}>
-            Tu nota y tu texto quedan ocultos para todos, también para el propietario, hasta la revelación ({fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} es la fecha prevista; la revelación la inicia el propietario cuando estén todas las reseñas o excepciones). Antes de eso solo se ve que ya entregaste.
-            {mine.submitted && <strong> Ya entregaste; puedes cambiarla hasta entonces.</strong>}
-          </p>
-          <div className="actions-bar" style={{ background: "var(--p)", borderColor: "var(--fg)" }}>
-            <button className="btn big" type="submit" name="intent" value="submit">{mine.submitted ? "Guardar cambios" : "Entregar reseña"}</button>
-            {!mine.submitted && <button className="btn ghost" type="submit" name="intent" value="draft">Guardar ahora</button>}
-          </div>
-        </form>
-      </main>
-    </div>
+    <main className="rx-main push">
+      <div className="topbar"><Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link></div>
+      <div className="rv-alb">
+        <RxCover url={album.cover_url} title={album.title} className="sm" />
+        <div><b>{album.title}</b><span>Tu reseña. Nadie la ve hasta la revelación.</span></div>
+      </div>
+      {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
+      <ReviewForm
+        action={reviewAction.bind(null, slug, cycle.id)}
+        slug={slug} cycleId={cycle.id} tracks={tracks}
+        initial={{ rating: mine.rating, top: mine.top.length ? mine.top : mine.favTrack ? [mine.favTrack] : [], body: mine.body, quote: mine.quote ?? "" }}
+        submitted={mine.submitted}
+        label={labelColor(album.palette, user.avatarColor)}
+        hint="¿Qué tema te quedó sonando y por qué? Escríbelo como se lo dirías al grupo."
+      />
+    </main>
   );
 }

@@ -3,23 +3,26 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buzz, sfx } from "@/lib/sfx";
+import { NavIcon } from "@/components/rx/Rajao";
 
-const ITEMS = [
-  { href: "", label: "Inicio" },
-  { href: "/archive", label: "Archivo" },
-  { href: "/ai", label: "Oído" },
-  { href: "/members", label: "Grupo" },
+type Item = { href: string; label: string; icon: "semana" | "archivo" | "club" | "admin" };
+const BASE_ITEMS: Item[] = [
+  { href: "", label: "Semana", icon: "semana" },
+  { href: "/archive", label: "Archivo", icon: "archivo" },
+  { href: "/members", label: "Club", icon: "club" },
 ];
+const ADMIN: Item = { href: "/admin", label: "Admin", icon: "admin" };
 
 /**
  * Barra de vidrio líquido (como iOS 26): se toca para ir, o se deja el dedo y se arrastra; la burbuja sigue al dedo
  * y al soltar entra a esa sección. Al bajar la página se encoge a un círculo; al subir o tocarla vuelve.
  */
-export default function LiquidNav({ slug }: { slug: string }) {
+export default function LiquidNav({ slug, owner = false }: { slug: string; owner?: boolean }) {
+  const ITEMS = owner ? [...BASE_ITEMS, ADMIN] : BASE_ITEMS;
   const path = usePathname();
   const router = useRouter();
   const base = `/g/${slug}`;
-  const activeIdx = ITEMS.findIndex((it) => (it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) : path.startsWith(base + it.href)));
+  const activeIdx = ITEMS.findIndex((it) => (it.href === "" ? path === base || path.startsWith(`${base}/review`) || path.startsWith(`${base}/pick`) || path.startsWith(`${base}/album`) || path.startsWith(`${base}/reveal`) || path.startsWith(`${base}/ai`) : it.href === "/members" ? path.startsWith(`${base}/members`) || path.startsWith(`${base}/perfiles`) || path.startsWith(`${base}/stats`) : path.startsWith(base + it.href)));
   const nav = useRef<HTMLElement>(null);
   const lens = useRef<HTMLSpanElement>(null);
   const links = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -54,6 +57,7 @@ export default function LiquidNav({ slug }: { slug: string }) {
     setUnder(activeIdx);
     if (activeIdx >= 0) {
       requestAnimationFrame(() => place(activeIdx));
+      setTimeout(() => place(activeIdx), 380);
     } else if (lens.current) {
       lens.current.style.opacity = "0";
     }
@@ -79,7 +83,7 @@ export default function LiquidNav({ slug }: { slug: string }) {
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("musica-nav-mini", { detail: mini }));
     document.documentElement.toggleAttribute("data-nav-mini", mini);
-    if (!mini && activeIdx >= 0) setTimeout(() => place(activeIdx), 420);
+    if (activeIdx >= 0) { setTimeout(() => place(activeIdx), 60); setTimeout(() => place(activeIdx), 420); }
   }, [mini, activeIdx, place]);
   useEffect(() => {
     setOptimisticIdx(null);
@@ -90,13 +94,14 @@ export default function LiquidNav({ slug }: { slug: string }) {
 
   const idxAt = (clientX: number) => {
     const n = nav.current;
-    const first = links.current[0];
-    const last = links.current[ITEMS.length - 1];
-    if (!n || !first || !last) return { x: 0, i: 0 };
-    const r = n.getBoundingClientRect(), w = first.offsetWidth, x0 = first.offsetLeft;
-    let x = clientX - r.left - w / 2;
-    x = Math.max(x0, Math.min(last.offsetLeft, x));
-    const i = Math.max(0, Math.min(ITEMS.length - 1, Math.round((x - x0) / w)));
+    if (!n) return { x: 0, i: 0 };
+    const r = n.getBoundingClientRect();
+    let i = 0, bd = Infinity;
+    links.current.forEach((l, j) => { if (!l) return; const c = r.left + l.offsetLeft + l.offsetWidth / 2; const d = Math.abs(clientX - c); if (d < bd) { bd = d; i = j; } });
+    const l = links.current[i];
+    const first = links.current[0], last = links.current[ITEMS.length - 1];
+    const w = l?.offsetWidth ?? 0;
+    const x = Math.max(first?.offsetLeft ?? 0, Math.min((last?.offsetLeft ?? 0) + (last?.offsetWidth ?? 0) - w, clientX - r.left - w / 2));
     return { x, i };
   };
   const onDown = (e: React.PointerEvent) => {
@@ -125,10 +130,10 @@ export default function LiquidNav({ slug }: { slug: string }) {
   };
 
   return (
-    <nav ref={nav} className={`bottomnav liquid ${dragging ? "drag" : ""} ${mini ? "mini" : ""}`} aria-label="Principal"
+    <nav ref={nav} className={`rx-nav ${dragging ? "drag" : ""} ${mini ? "mini" : ""} ${/\/(review|pick)(\/|$)/.test(path) ? "hide" : ""}`} aria-label="Principal"
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
       onClickCapture={(e) => { if (mini) { e.preventDefault(); setMini(false); return; } if (cancelClick.current) { e.preventDefault(); e.stopPropagation(); } }}>
-      <span ref={lens} className="lg-lens" aria-hidden="true" />
+      <span ref={lens} className="rx-ind" aria-hidden="true" />
       {ITEMS.map((it, i) => (
         <Link key={it.href} ref={(el) => { links.current[i] = el; }} href={base + it.href} aria-current={i === currentIdx ? "page" : undefined} className={`${dragging && i === under ? "under" : ""}`}
           onClick={() => {
@@ -138,7 +143,7 @@ export default function LiquidNav({ slug }: { slug: string }) {
             place(i);
             sfx.click();
           }}>
-          <span>{it.label}</span>
+          <NavIcon name={it.icon} /><span>{it.label}</span>
         </Link>
       ))}
     </nav>

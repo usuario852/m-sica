@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./rx.css";
+import { GeistSans } from "geist/font/sans";
 import { currentUser } from "@/lib/session";
 import ServiceWorker from "@/components/ServiceWorker";
 
@@ -17,7 +19,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, mini
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   return (
-    <html lang="es" data-theme={user?.theme ?? "dark"}>
+    <html lang="es" data-theme={user?.theme ?? "system"} className={GeistSans.variable}>
       <body>
         {children}
         <ServiceWorker />

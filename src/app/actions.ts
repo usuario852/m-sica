@@ -121,29 +121,29 @@ export async function joinGroupAction(f: FormData) {
 
 export async function decideJoinAction(slug: string, userId: string, approve: boolean) {
   const { user, ctx } = await requireGroup(slug);
-  await guarded(`/g/${slug}/members`, async () => groups.decideJoin(await getDb(), user.id, ctx.groupId, userId, approve));
+  await guarded(`/g/${slug}/admin`, async () => groups.decideJoin(await getDb(), user.id, ctx.groupId, userId, approve));
   revalidatePath(`/g/${slug}`);
-  redirect(`/g/${slug}/members`);
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function rotateInviteAction(slug: string) {
   const { user, ctx } = await requireGroup(slug);
-  await guarded(`/g/${slug}/members`, async () => groups.rotateInvite(await getDb(), user.id, ctx.groupId));
-  redirect(`/g/${slug}/members`);
+  await guarded(`/g/${slug}/admin`, async () => groups.rotateInvite(await getDb(), user.id, ctx.groupId));
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function moveMemberAction(slug: string, userId: string, dir: -1 | 1) {
   const { user, ctx } = await requireGroup(slug);
-  await guarded(`/g/${slug}/members`, async () => groups.moveMember(await getDb(), user.id, ctx.groupId, userId, dir));
-  redirect(`/g/${slug}/members`);
+  await guarded(`/g/${slug}/admin`, async () => groups.moveMember(await getDb(), user.id, ctx.groupId, userId, dir));
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function setCyclePickerAction(slug: string, cycleId: string, f: FormData) {
   const { user, ctx } = await requireGroup(slug);
   const pickerId = s(f, "pickerId");
-  await guarded(`/g/${slug}/members`, async () => groups.setCyclePicker(await getDb(), user.id, ctx.groupId, cycleId, pickerId));
+  await guarded(`/g/${slug}/admin`, async () => groups.setCyclePicker(await getDb(), user.id, ctx.groupId, cycleId, pickerId));
   revalidatePath(`/g/${slug}`);
-  redirect(withMsg(`/g/${slug}/members`, "m", "Turno de esta semana reasignado con éxito."));
+  redirect(withMsg(`/g/${slug}/admin`, "m", "Turno de esta semana reasignado con éxito."));
 }
 
 export async function correctHistoricalPickerAction(slug: string, cycleId: string, f: FormData) {
@@ -158,8 +158,8 @@ export async function correctHistoricalPickerAction(slug: string, cycleId: strin
 
 export async function transferOwnerAction(slug: string, userId: string) {
   const { user, ctx } = await requireGroup(slug);
-  await guarded(`/g/${slug}/members`, async () => groups.transferOwnership(await getDb(), user.id, ctx.groupId, userId));
-  redirect(`/g/${slug}/members`);
+  await guarded(`/g/${slug}/admin`, async () => groups.transferOwnership(await getDb(), user.id, ctx.groupId, userId));
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function leaveGroupAction(slug: string) {
@@ -185,8 +185,8 @@ export async function deleteGroupAction(slug: string, f: FormData) {
 
 export async function issueResetAction(slug: string, userId: string) {
   const { user, ctx } = await requireGroup(slug);
-  const code = await guarded(`/g/${slug}/members`, async () => auth.issueResetCode(await getDb(), user.id, ctx.groupId, userId));
-  redirect(withMsg(`/g/${slug}/members`, "m", `Código para entregar en persona (válido 30 minutos, un solo uso): ${code}`));
+  const code = await guarded(`/g/${slug}/admin`, async () => auth.issueResetCode(await getDb(), user.id, ctx.groupId, userId));
+  redirect(withMsg(`/g/${slug}/admin`, "m", `Código para entregar en persona (válido 30 minutos, un solo uso): ${code}`));
 }
 
 // ---------- álbum ----------
@@ -294,7 +294,8 @@ export async function reviewAction(slug: string, cycleId: string, f: FormData) {
     if (intent === "submit") await reviews.submitReview(db, user.id, cycleId, input);
     else await reviews.saveDraft(db, user.id, cycleId, input);
   });
-  redirect(withMsg(back, "m", intent === "submit" ? "Reseña enviada. Puedes editarla hasta la revelación." : "Borrador guardado."));
+  if (intent === "submit") redirect(`/g/${slug}?sent=1`);
+  redirect(withMsg(back, "m", "Borrador guardado."));
 }
 
 export async function addReevaluationAction(slug: string, cycleId: string, f: FormData) {
@@ -349,14 +350,14 @@ export async function revealAction(slug: string, cycleId: string) {
 
 export async function exceptionAction(slug: string, cycleId: string, userId: string, f: FormData) {
   const { user } = await requireGroup(slug);
-  await guarded(`/g/${slug}`, async () => reveal.grantException(await getDb(), user.id, cycleId, userId, s(f, "reason")));
-  redirect(`/g/${slug}`);
+  await guarded(`/g/${slug}/admin`, async () => reveal.grantException(await getDb(), user.id, cycleId, userId, s(f, "reason")));
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function revokeExceptionAction(slug: string, cycleId: string, userId: string) {
   const { user } = await requireGroup(slug);
-  await guarded(`/g/${slug}`, async () => reveal.revokeException(await getDb(), user.id, cycleId, userId));
-  redirect(`/g/${slug}`);
+  await guarded(`/g/${slug}/admin`, async () => reveal.revokeException(await getDb(), user.id, cycleId, userId));
+  redirect(`/g/${slug}/admin`);
 }
 
 export async function commentAction(slug: string, cycleId: string, f: FormData) {
@@ -428,7 +429,7 @@ export async function oidoRecsAction(slug: string) {
 
 export async function setTargetAction(slug: string, cycleId: string, f: FormData) {
   const { user } = await requireGroup(slug);
-  const back = `/g/${slug}`;
+  const back = `/g/${slug}/admin`;
   const nowLima = new Date(Date.now() - 5 * 3600_000);
   const addDaysLima = (days: number) => {
     const d = new Date(nowLima.getTime() + days * 86_400_000);

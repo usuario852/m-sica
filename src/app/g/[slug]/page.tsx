@@ -2,40 +2,25 @@ import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
-import { ensureOpenCycle } from "@/lib/domain/cycles";
+import { ensureOpenCycle, normKey } from "@/lib/domain/cycles";
 import { progressFor, getMyReview } from "@/lib/domain/reviews";
-import { readiness } from "@/lib/domain/reveal";
 import { listMembers } from "@/lib/domain/groups";
-import { Cover, Flash } from "@/components/ui";
-import Countdown from "@/components/Countdown";
-import TopBar from "@/components/TopBar";
-import Disc, { type Slice, BRAND_SLICES } from "@/components/Disc";
-import CoverMorph from "@/components/CoverMorph";
-import NavAccessory from "@/components/NavAccessory";
-import { screenVars, screenColor } from "@/lib/albumTheme";
-import ScreenTint from "@/components/ScreenTint";
-import { personVars, inkOn } from "@/lib/people";
 import { fmtLima } from "@/lib/time";
-import { countryName } from "@/lib/countries";
 import { getStory } from "@/lib/ai/oido";
-import { normKey } from "@/lib/domain/cycles";
-import { exceptionAction, revealAction, revokeExceptionAction, dismissNotificationsAction, setTargetAction } from "@/app/actions";
+import { dismissNotificationsAction } from "@/app/actions";
+import { labelColor } from "@/lib/scheme";
+import Rajao from "@/components/rx/Rajao";
+import { Clock, FitTitle, MeButton, RxCover } from "@/components/rx/Bits";
+import WeekStage from "@/components/rx/WeekStage";
+import Listen from "@/components/rx/Listen";
+import { Ic } from "@/components/rx/Ic";
+import Delivered from "@/components/rx/Delivered";
 
-export const metadata = { title: "Inicio" };
+export const metadata = { title: "Semana" };
 export const maxDuration = 90;
 
-const limaParts = (d: Date | string) => new Date(new Date(d).getTime() - 5 * 3600_000).toISOString();
-const limaDate = (d: Date | string) => limaParts(d).slice(0, 10);
-const limaTime = (d: Date | string) => limaParts(d).slice(11, 16);
-
-const Arrow = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
-
-function albumLength(tracklist: any): string | null {
-  if (!Array.isArray(tracklist) || tracklist.length === 0) return null;
-  const ms = tracklist.reduce((a: number, t: any) => a + (Number(t?.length ?? t?.ms ?? 0) || 0), 0);
-  const n = tracklist.length;
-  return ms > 0 ? `${n} temas, ${Math.round(ms / 60000)} min` : `${n} temas`;
-}
+const join = (a: string[]) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} y ${a[a.length - 1]}`);
+const fmtScore = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
 
 export default async function Home({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug } = await params;
@@ -50,220 +35,116 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const listening = cycle.status === "listening";
   const progress = listening ? await progressFor(db, user.id, cycle.id) : null;
   const mine = listening ? await getMyReview(db, user.id, cycle.id) : null;
-  const ready = listening && isOwner ? await readiness(db, cycle.id) : null;
-  const exceptions = listening && isOwner ? await db.query<any>(`SELECT e.user_id, u.display_name, e.reason FROM cycle_exceptions e JOIN users u ON u.id=e.user_id WHERE e.cycle_id=$1`, [cycle.id]) : [];
-  const last = (await db.query<any>(`SELECT c.id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
-  // Avisos: el líder ve todos; los demás solo lo esencial (hay álbum, se reveló, cambió la hora, te aceptaron).
+  const last = (await db.query<any>(`
+    SELECT c.id, a.title, a.cover_url, (SELECT round(avg(r.rating)::numeric, 2) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS avg
+    FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   const notes = await db.query<any>(
     `SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL AND ($3::boolean OR kind IN ('album_chosen','revealed','deadline_changed','join_approved')) ORDER BY created_at DESC LIMIT 5`,
-    [user.id, ctx.groupId, ctx.role === "owner"],
+    [user.id, ctx.groupId, isOwner],
   );
   const members = await listMembers(db, ctx.groupId);
-  const story = album ? await getStory(db, album.id) : null;
-  // Oido NO investiga ni redacta opiniones externas durante la escucha.
-  // La ficha editorial se inicia desde la pagina del album SOLO tras la revelacion.
+  const story = album && !listening ? await getStory(db, album.id) : null;
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
-  // Progreso como disco: todo el grupo ve quién entregó (nunca la nota ni el texto).
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
-  const who = progress ? members.map((m) => ({ name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id), color: m.avatar_color })) : [];
-  const slices: Slice[] = who.map((w) => ({ color: w.color, filled: w.done }));
-  const missingNames = who.filter((w) => !w.done).map((w) => w.name);
-  const doneNames = who.filter((w) => w.done).map((w) => w.name);
-  const join = (a: string[]) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} y ${a[a.length - 1]}`);
+  const who = progress ? members.map((m) => ({ id: m.user_id, name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id) })) : [];
+  const doneN = who.filter((w) => w.done).length;
+  const others = who.filter((w) => w.id !== user.id);
+  const doneOthers = others.filter((w) => w.done).map((w) => w.name);
+  const missingOthers = others.filter((w) => !w.done).map((w) => w.name);
+  const meDone = who.find((w) => w.id === user.id)?.done ?? false;
+  const line = !progress ? "" : doneN === who.length ? "Entregaron todos. Ya se puede revelar."
+    : meDone ? `Ya entregaste.${doneOthers.length ? ` ${join(doneOthers)} también.` : ""}${missingOthers.length ? ` Falta${missingOthers.length > 1 ? "n" : ""} ${join(missingOthers)}.` : ""}`
+    : `${doneOthers.length ? `${join(doneOthers)} ya entregó${doneOthers.length > 1 ? "ron" : ""}. ` : "Nadie entregó todavía. "}Faltas tú${missingOthers.length ? ` y ${join(missingOthers)}` : ""}.`;
+
   const tl: any[] = Array.isArray(album?.tracklist) ? album.tracklist : [];
-  const trackCount = tl.length;
-  const totalMs = tl.reduce((acc: number, t: any) => acc + (Number(t?.lengthMs ?? t?.length ?? t?.ms ?? 0) || 0), 0);
   const year = album?.release_date?.slice(0, 4) ?? null;
   const selfTitled = album ? normKey(album.title) === normKey(album.artist) : false;
-  const facts = album ? ([
-    year && { k: "Año", v: year },
-    countryName(album.country) && { k: "País", v: countryName(album.country) as string },
-    (album.genres ?? [])[0] && { k: "Género", v: String(album.genres[0]) },
-    totalMs > 60000 ? { k: "Dura", v: `${Math.round(totalMs / 60000)} min` } : trackCount ? { k: "Temas", v: String(trackCount) } : null,
-  ].filter(Boolean) as { k: string; v: string }[]) : [];
+  const genres: string[] = (album?.genres ?? []).slice(0, 3);
+  const desc: string | null = album ? (album.context || (story ? story.resumen || story.entradilla : null) || null) : null;
+  const label = labelColor(album?.palette, picker.avatar_color);
+  const closeDay = fmtLima(cycle.target_at, { weekday: "long", day: undefined, month: undefined, hour: undefined, minute: undefined });
+  const closeTime = fmtLima(cycle.target_at, { weekday: undefined, day: undefined, month: undefined, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   return (
-    <div className="ground ground-page grain" style={screenVars(album?.palette, picker.avatar_color)}>
-      <ScreenTint color={screenColor(album?.palette, picker.avatar_color)} />
-      <main className="main stack" style={{ gap: 0 }}>
-        <TopBar slug={slug} group={ctx.name} me={{ name: user.displayName, color: user.avatarColor }} />
-        <p className="week-line"><i style={{ background: picker.avatar_color }} aria-hidden="true" />{isPicker ? "Tu semana" : `La semana de ${picker.display_name}`}</p>
-        <div style={{ marginTop: 8 }}><Flash e={q.e} m={q.m} /></div>
+    <main className="rx-main">
+      <div className="topbar">
+        <span className="eyebrow">{isPicker ? `Semana ${cycle.ordinal} · tu disco` : `Semana ${cycle.ordinal} · la eligió ${picker.display_name}`}</span>
+        <MeButton userId={user.id} color={user.avatarColor} />
+      </div>
+      {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
 
-        <section aria-labelledby="hero-title">
-          <div className="sleeve-stage">
-            <div className="vinyl" aria-hidden={!progress}>
-              <div>
-                {progress ? (
-                  <Disc slices={slices} size="100%" ink="#15110F" hole={picker.avatar_color} empty="rgba(255,255,255,.12)" stroke={3} holeR={7} label={`${progress.submitted} de ${progress.total} reseñas entregadas`} />
-                ) : (
-                  <Disc slices={members.map((m) => ({ color: m.avatar_color, filled: true }))} size="100%" ink="#15110F" hole={picker.avatar_color} stroke={3} holeR={7} />
-                )}
-              </div>
+      <WeekStage href={album ? `/g/${slug}/album/${album.id}` : null} url={album?.cover_url ?? null} title={album?.title ?? (isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`)} out={progress ? doneN / Math.max(1, who.length) : 0} label={label} />
+
+      {album ? (
+        <>
+          <FitTitle text={album.title} />
+          <p className="art">{selfTitled ? "Disco homónimo" : album.artist}</p>
+          <p className="mt">{[year, tl.length ? `${tl.length} temas` : null].filter(Boolean).join(" · ")}</p>
+          {genres.length > 0 && <div className="gchips">{genres.map((g) => <span key={g} className="gchip">{g}</span>)}</div>}
+          {desc && <p className="desc">{desc}</p>}
+        </>
+      ) : (
+        <>
+          <h1 className="ttl disp">{isPicker ? "Te toca elegir" : `Elige ${picker.display_name}`}</h1>
+          <p className="art">{isPicker ? "¿Qué les vas a hacer escuchar esta semana?" : "Cuando lo proponga, aparece aquí y empieza la semana."}</p>
+        </>
+      )}
+
+      <div className="clock">
+        <span className="lbl">Cierra el {closeDay}<br />a las {closeTime}</span>
+        <Clock target={new Date(cycle.target_at).toISOString()} />
+      </div>
+
+      {progress && (
+        <div className="ppl">
+          <div className="cnt"><b className="disp num">{doneN}<span>/{who.length}</span></b><small>entregaron</small></div>
+          <div className="pplr">
+            <div className="dts" role="list" aria-label="Quién entregó">
+              {who.map((w) => <span key={w.id} role="listitem" className={`dt ${w.done ? "done" : ""}`} title={`${w.name}${w.done ? ", entregó" : ", falta"}`}>{w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}</span>)}
             </div>
-            {album ? (
-              <CoverMorph name={`cover-${album.id}`}>
-                <Link className="sleeve" href={`/g/${slug}/album/${album.id}`} aria-label={`Lista de canciones de ${album.title}`}>
-                  <Cover url={album.cover_url} title={album.title} priority />
-                </Link>
-              </CoverMorph>
-            ) : (
-              <div className="sleeve">
-                <div className="cover-ph" style={{ aspectRatio: "1", height: "100%", border: 0, background: "var(--p-soft)", color: "var(--fg)" }}><span>{isPicker ? "Tu disco va aquí" : `${picker.display_name} está eligiendo`}</span></div>
-              </div>
-            )}
+            <p>{line}</p>
           </div>
-
-          {album ? (
-            <>
-              <h1 id="hero-title" className="display rise d1" style={{ marginTop: 16 }}>{album.title}</h1>
-              <p className="artist rise d2" style={{ marginTop: 8 }}>{selfTitled ? <>Disco homónimo{year ? `, ${year}` : ""}</> : album.artist}</p>
-              {facts.length > 0 && (
-                <dl className="ficha-mini rise d3" aria-label="Ficha del álbum">
-                  {facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
-                </dl>
-              )}
-              <div className="home-desc rise d3">
-                {listening ? (
-                  <p>Este disco se escucha sin ver puntuaciones externas ni reseñas de críticos. Descubre su sonido, explora los créditos y forma tu propia opinión. Oído reserva el debate y las comparaciones para después del Wrapped.</p>
-                ) : story && (story.resumen || story.entradilla) ? (
-                  <>
-                    <p>{story.resumen || story.entradilla}</p>
-                    <span className="by"><Disc slices={BRAND_SLICES} size={14} stroke={2} holeR={0} />Escrito por Oído con fuentes enlazadas en la ficha</span>
-                  </>
-                ) : (
-                  <p className="small">La investigación editorial de Oído se prepara tras la revelación. Abre la ficha para ver los avances y las fuentes disponibles.</p>
-                )}
-              </div>
-              <nav className="home-links rise d4" aria-label="Del disco">
-                <Link href={`/g/${slug}/album/${album.id}`}><span>Lista de canciones</span><span className="hl-r">{trackCount ? `${trackCount} temas` : ""}<Arrow /></span></Link>
-                <Link href={`/g/${slug}/album/${album.id}?tab=historia`}><span>{listening ? "En el estudio · sin spoilers" : "La ficha completa"}</span><span className="hl-r"><Arrow /></span></Link>
-              </nav>
-            </>
-          ) : (
-            <>
-              <h1 id="hero-title" className="display rise d1" style={{ marginTop: 18 }}>{isPicker ? "Te toca elegir" : `Elige ${picker.display_name}`}</h1>
-              <p className="artist rise d2" style={{ marginTop: 10, fontSize: "1.15rem", fontWeight: 600 }}>
-                {isPicker ? "¿Qué les vas a hacer escuchar esta semana?" : "En cuanto lo proponga, aparece aquí y empieza la semana."}
-              </p>
-            </>
-          )}
-
-          <div className="home-clock rise d4">
-            <div>
-              <p className="small" style={{ fontWeight: 700 }}>Cierra el {fmtLima(cycle.target_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
-              <strong className="home-count"><Countdown target={new Date(cycle.target_at).toISOString()} /></strong>
-            </div>
-            {progress && (
-              <div className="dots4" role="list" aria-label="Quién entregó">
-                {who.map((w, i) => (
-                  <span key={i} role="listitem" className={w.done ? "ok" : ""} style={w.done ? ({ "--wc": w.color, "--won": inkOn(w.color) } as React.CSSProperties) : undefined} title={w.name}>
-                    {w.name === "Tú" ? "Tú" : w.name.trim().charAt(0).toUpperCase()}<span className="sr">{w.name}{w.done ? ", entregó" : ", falta"}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          {progress && (
-            <p className="small" style={{ marginTop: 8, fontWeight: 600 }}>
-              {missingNames.length === 0 ? "Entregaron todos. Ya se puede revelar." : doneNames.length === 0 ? "Nadie entregó todavía." : `${join(doneNames)} ya entregó${doneNames.length > 1 ? "ron" : ""}. Falta${missingNames.length > 1 ? "n" : ""} ${join(missingNames)}.`}
-            </p>
-          )}
-          {pastTarget && <p className="small" style={{ marginTop: 6 }}>Ya pasó la fecha. Se revela cuando entreguen todos y el propietario lo autorice.</p>}
-
-          <div className="cta-dock home-dock">
-            {cycle.status === "awaiting_album" && isPicker && <Link className="btn big" href={`/g/${slug}/pick`}>Elegir álbum</Link>}
-            {listening && <Link className="btn big" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver o editar mi reseña" : "Escribir mi reseña"}</Link>}
-            {album?.ytm_url && (
-              <a className="btn ghost round" href={album.ytm_url} target="_blank" rel="noopener noreferrer" aria-label="Escuchar en YouTube Music">
-                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-              </a>
-            )}
-          </div>
-          {listening && album && <NavAccessory href={`/g/${slug}/review`} label={mine?.submitted ? "Mi reseña" : "Escribir mi reseña"} cover={album.cover_url} />}
-
-          {album?.is_fixture && <p className="notice-fixture">Datos ficticios de demostración.</p>}
-        </section>
-
-        <div className="stack" style={{ marginTop: 20 }}>
-          {notes.length > 0 && (
-            <details className="panel flat" aria-label="Avisos" open={notes.length <= 2}>
-              <summary style={{ cursor: "pointer", fontWeight: 700 }}>Avisos ({notes.length})</summary>
-              <div className="stack-s" style={{ marginTop: 12 }}>
-                {notes.map((n: any) => <p key={n.id} className="small">{n.body}</p>)}
-                <form action={dismissNotificationsAction.bind(null, slug)}><button className="btn ghost small" type="submit">Marcar como vistos</button></form>
-              </div>
-            </details>
-          )}
-
-          {(isOwner || isPicker) && (
-            <details className="panel flat" open={q.deadline === "1"}>
-              <summary style={{ fontWeight: 700, cursor: "pointer" }}>Cambiar o ampliar la hora de cierre</summary>
-              <form action={setTargetAction.bind(null, slug, cycle.id)} className="stack-s" style={{ marginTop: 10 }}>
-                <p className="small">Hora de Lima. Puedes cambiar la fecha en cualquier momento mientras pasan los días para aumentar el plazo o fijar el cierre.</p>
-                <div className="row" style={{ alignItems: "end" }}>
-                  <div style={{ flex: "1 1 150px" }}><label htmlFor="dl-date">Día</label><input id="dl-date" name="date" type="date" required defaultValue={limaDate(cycle.target_at)} /></div>
-                  <div style={{ flex: "1 1 120px" }}><label htmlFor="dl-time">Hora</label><input id="dl-time" name="time" type="time" required defaultValue={limaTime(cycle.target_at)} /></div>
-                  <button className="btn" type="submit" style={{ height: "fit-content" }}>Guardar fecha exacta</button>
-                </div>
-                <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                  <button className="btn ghost small" type="submit" name="preset" value="tonight" formNoValidate>Hoy 10:00 p. m.</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 10:00 p. m.</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="plus_7d" formNoValidate>+7 días</button>
-                  <button className="btn ghost small" type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado 10:00 p. m.</button>
-                </div>
-              </form>
-            </details>
-          )}
-          {listening && isOwner && ready && (
-            <section className="panel stack" aria-labelledby="owner-h">
-              <h2 id="owner-h">Tú decides cuándo se revela</h2>
-              {ready.ready ? (
-                <>
-                  <p>Están todas. Al revelar, el grupo ve las notas y reseñas y no hay vuelta atrás.</p>
-                  <form action={revealAction.bind(null, slug, cycle.id)}><button className="btn big" type="submit" style={{ width: "100%" }}>Revelar las perspectivas</button></form>
-                </>
-              ) : (
-                <>
-                  <p>Faltan {ready.missing.length}. Si alguien no llega, puedes revelar sin su reseña:</p>
-                  {progress?.missing?.filter((m) => ready.missing.includes(m.userId)).map((m) => (
-                    <form key={m.userId} action={exceptionAction.bind(null, slug, cycle.id, m.userId)} className="row">
-                      <strong>{m.name}</strong>
-                      <span className="small">reseña pendiente</span>
-                      <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} style={{ flex: "1 1 200px" }} required minLength={3} />
-                      <button className="btn ghost small" type="submit">Revelar sin su reseña</button>
-                    </form>
-                  ))}
-                  <p className="hint">Queda registrado y el grupo recibe un aviso. No revela nada por sí solo.</p>
-                </>
-              )}
-              {exceptions.length > 0 && (
-                <div className="stack-s">
-                  <h3>Excepciones activas</h3>
-                  {exceptions.map((e: any) => (
-                    <form key={e.user_id} action={revokeExceptionAction.bind(null, slug, cycle.id, e.user_id)} className="row">
-                      <span className="small"><strong>{e.display_name}</strong>: {e.reason}</span>
-                      <button className="btn ghost small" type="submit">Quitar</button>
-                    </form>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-          {listening && !isOwner && progress && progress.submitted === progress.total && (
-            <p className="panel">Entregaron todos. Falta que el propietario dé la orden de revelar.</p>
-          )}
-
-          {last && (
-            <Link href={`/g/${slug}/reveal/${last.id}`} className="panel flat row" style={{ textDecoration: "none" }}>
-              <span className="grow"><span className="small" style={{ display: "block", fontWeight: 600 }}>Última revelación</span><strong style={{ fontSize: "1.2rem" }}>{last.title}</strong> <span>de {last.artist}</span></span>
-              <span className="btn ghost small">Volver a verla</span>
-            </Link>
-          )}
         </div>
-      </main>
-    </div>
+      )}
+      {pastTarget && listening && <p className="sub">Ya pasó la hora. Se revela cuando entreguen todos y {isOwner ? "tú lo autorices en Admin" : "el admin lo autorice"}.</p>}
+
+      {cycle.status === "awaiting_album" && isPicker && <Link className="rcta press" href={`/g/${slug}/pick`}>Elegir álbum <Ic.arrow /></Link>}
+      {listening && <Link className="rcta press" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver mi reseña" : "Reseñar"} <Ic.arrow /></Link>}
+      {isOwner && listening && progress && doneN === who.length && <Link className="btn2 press" style={{ width: "100%", marginTop: 10 }} href={`/g/${slug}/admin`}>Ya están todas: revelar desde Admin</Link>}
+
+      {album && (
+        <div className="duo">
+          <Listen title={album.title} artist={album.artist} ytm={album.ytm_url ?? null} />
+          <Link className="glass press" href={`/g/${slug}/album/${album.id}`}><Ic.list /><span><b>Canciones</b><small>{tl.length ? `${tl.length} temas` : "lista y muestras"}</small></span></Link>
+        </div>
+      )}
+
+      <Link className="raj glass press" href={`/g/${slug}/ai`}>
+        <Rajao face="pensando" label={label} />
+        <div><small>Pregúntale al Rajao</small><p>{listening ? "Dónde se grabó, quién tocó qué, qué escuchar primero. Sin spoilers de notas." : "Pregúntale lo que quieras del club y sus discos."}</p></div>
+      </Link>
+
+      {last && (
+        <Link className="lastrev glass press" href={`/g/${slug}/reveal/${last.id}`}>
+          <RxCover url={last.cover_url} title={last.title} className="sm" />
+          <div><b>Última revelación: {last.title}</b><span>{last.avg != null ? `${fmtScore(Number(last.avg))} · ` : ""}volver a ver las historias</span></div>
+          <Ic.chev />
+        </Link>
+      )}
+
+      {notes.length > 0 && (
+        <section className="notes glass" aria-label="Avisos">
+          <span className="eyebrow">Avisos</span>
+          {notes.map((n: any) => <p key={n.id}>{n.body}</p>)}
+          <form action={dismissNotificationsAction.bind(null, slug)} style={{ marginTop: 10 }}><button className="lnk" type="submit">Marcar como vistos</button></form>
+        </section>
+      )}
+      {album?.is_fixture && <p className="fine">Datos ficticios de demostración.</p>}
+      {q.sent === "1" && album && mine?.submitted && (
+        <Delivered slug={slug} url={album.cover_url} title={album.title} label={label}
+          text={`Tu ${mine.rating != null ? fmtScore(Number(mine.rating)) : "nota"} quedó guardado en la funda. ${doneN === who.length ? "Ya entregaron todos." : `Ya son ${doneN} de ${who.length}; falta${missingOthers.length > 1 ? "n" : ""} ${join(missingOthers)}.`} Se revela el ${closeDay} a las ${closeTime}.`} />
+      )}
+    </main>
   );
 }

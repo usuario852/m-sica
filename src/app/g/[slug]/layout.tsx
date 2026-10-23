@@ -1,14 +1,15 @@
 import { visibleCycleSql } from "@/lib/domain/visibility";
-import Link from "next/link";
 import { requireGroup } from "@/lib/session";
-import NavLinks from "@/components/NavLinks";
-import { Avatar } from "@/components/ui";
-import Disc, { BRAND_SLICES } from "@/components/Disc";
 import PullToRefresh from "@/components/PullToRefresh";
 import LiquidNav from "@/components/LiquidNav";
 import PendingRevealGate from "@/components/PendingRevealGate";
 import { getDb } from "@/lib/db";
 import { after } from "next/server";
+import Living from "@/components/rx/Living";
+import Boil from "@/components/rx/Boil";
+import { Toaster } from "@/components/rx/Bits";
+import { RajaoDefs } from "@/components/rx/Rajao";
+import { schemeVars } from "@/lib/scheme";
 
 export default async function GroupLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -36,26 +37,21 @@ export default async function GroupLayout({ children, params }: { children: Reac
     LEFT JOIN reveal_views v ON v.cycle_id=c.id AND v.user_id=$2
     WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} AND v.completed_at IS NULL
     ORDER BY e.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]);
+  // Color vivo de la semana: la portada del disco en curso (o el color de quien elige mientras no hay disco).
+  const [week] = await db.query<{ palette: unknown; color: string | null }>(`
+    SELECT a.palette, u.avatar_color AS color FROM cycles c JOIN users u ON u.id=c.picker_id LEFT JOIN albums a ON a.id=c.album_id
+    WHERE c.group_id=$1 ORDER BY (c.status<>'revealed') DESC, c.ordinal DESC LIMIT 1`, [ctx.groupId]);
+  const fallback = week?.color ?? user.avatarColor ?? "#3A5BFF";
   return (
-    <div className="shell">
+    <div className="rx" style={schemeVars(week?.palette, fallback)}>
+      <Living palette={week?.palette ?? null} fallback={fallback} />
+      <div className="rx-grain" aria-hidden="true" />
+      <RajaoDefs />
+      <Boil />
+      <Toaster />
       <PendingRevealGate slug={slug} cycleId={pending?.id ?? null} />
-      <aside className="side">
-        <div>
-          <Link href={`/g/${slug}`} className="wordmark"><Disc slices={BRAND_SLICES} size={28} /><span>musica</span></Link>
-          <p className="muted small" style={{ marginTop: 4 }}>{ctx.name}</p>
-        </div>
-        <NavLinks slug={slug} variant="side" />
-        <div style={{ marginTop: "auto" }}>
-          <Link href="/settings" className="row" style={{ textDecoration: "none" }}>
-            <Avatar name={user.displayName} color={user.avatarColor} />
-            <span><strong>{user.displayName}</strong><br /><span className="muted small">Ajustes</span></span>
-          </Link>
-        </div>
-      </aside>
-      <div>
-        {children}
-      </div>
-      <LiquidNav slug={slug} />
+      <div className="rx-page">{children}</div>
+      <LiquidNav slug={slug} owner={ctx.role === "owner"} />
       <PullToRefresh />
     </div>
   );

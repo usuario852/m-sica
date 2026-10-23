@@ -1,0 +1,179 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getDb } from "@/lib/db";
+import { requireGroup } from "@/lib/session";
+import { ensureOpenCycle } from "@/lib/domain/cycles";
+import { progressFor } from "@/lib/domain/reviews";
+import { readiness } from "@/lib/domain/reveal";
+import { currentInvite, listMembers, pendingRequests } from "@/lib/domain/groups";
+import ShareInvite from "@/components/ShareInvite";
+import Rajao, { defaultFace } from "@/components/rx/Rajao";
+import { MeButton } from "@/components/rx/Bits";
+import { Ic } from "@/components/rx/Ic";
+import {
+  decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction,
+  revokeExceptionAction, rotateInviteAction, setCyclePickerAction, setTargetAction, transferOwnerAction,
+} from "@/app/actions";
+
+export const metadata = { title: "Admin" };
+
+const lima = (d: Date | string) => new Date(new Date(d).getTime() - 5 * 3600_000).toISOString();
+
+export default async function Admin({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const { slug } = await params;
+  const q = await searchParams;
+  const { user, ctx } = await requireGroup(slug);
+  if (ctx.role !== "owner") redirect(`/g/${slug}`);
+  const db = await getDb();
+  const cycle = await ensureOpenCycle(db, ctx.groupId);
+  const album = cycle.album_id ? (await db.query<any>(`SELECT id, title FROM albums WHERE id=$1`, [cycle.album_id]))[0] : null;
+  const listening = cycle.status === "listening";
+  const ready = listening ? await readiness(db, cycle.id) : null;
+  const progress = listening ? await progressFor(db, user.id, cycle.id) : null;
+  const exceptions = listening ? await db.query<any>(`SELECT e.user_id, u.display_name, e.reason FROM cycle_exceptions e JOIN users u ON u.id=e.user_id WHERE e.cycle_id=$1`, [cycle.id]) : [];
+  const members = await listMembers(db, ctx.groupId);
+  const pending = await pendingRequests(db, user.id, ctx.groupId);
+  const invite = await currentInvite(db, user.id, ctx.groupId);
+  const start = Math.max(0, members.findIndex((m) => m.user_id === cycle.picker_id));
+  const rotation = members.map((_, k) => members[(start + k) % members.length]);
+  const n = members.length;
+
+  return (
+    <main className="rx-main rx-form">
+      <div className="topbar"><span className="eyebrow">Solo lo ves tú</span><MeButton userId={user.id} color={user.avatarColor} /></div>
+      <h1 className="ttlA disp">Admin</h1>
+      <p className="sub">Todo lo del club se cambia aquí.</p>
+      {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
+
+      {pending.length > 0 && (
+        <>
+          <h2 className="h2 disp">Quieren entrar</h2>
+          <div className="set glass">
+            {pending.map((p) => (
+              <div className="setrow" key={p.user_id}>
+                <span>{p.display_name}</span>
+                <span className="rchips">
+                  <form action={decideJoinAction.bind(null, slug, p.user_id, true)}><button className="btn2 press" style={{ background: "var(--ink)", color: "var(--base)" }}>Aprobar</button></form>
+                  <form action={decideJoinAction.bind(null, slug, p.user_id, false)}><button className="btn2 press">No</button></form>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h2 className="h2 disp">Semana en curso</h2>
+      <div className="set glass">
+        <div className="setrow"><span>Disco</span>{album ? <Link className="lnk" href={`/g/${slug}/album/${album.id}`}>{album.title} <Ic.chev /></Link> : <span className="muted">Sin elegir todavía</span>}</div>
+        <div className="setrow col">
+          <span>Quién elige esta semana</span>
+          <form action={setCyclePickerAction.bind(null, slug, cycle.id)} style={{ display: "flex", gap: 8 }}>
+            <select name="pickerId" defaultValue={cycle.picker_id} style={{ flex: 1 }} aria-label="Quién elige">
+              {members.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
+            </select>
+            <button className="btn2 press" type="submit">Cambiar</button>
+          </form>
+        </div>
+        <div className="setrow col">
+          <span>Cierre (hora de Lima)</span>
+          <form action={setTargetAction.bind(null, slug, cycle.id)} style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input name="date" type="date" required defaultValue={lima(cycle.target_at).slice(0, 10)} aria-label="Día" style={{ flex: 1 }} />
+              <input name="time" type="time" required defaultValue={lima(cycle.target_at).slice(11, 16)} aria-label="Hora" style={{ width: 120 }} />
+              <button className="btn2 press" type="submit">Guardar</button>
+            </div>
+            <div className="rchips">
+              <button type="submit" name="preset" value="tonight" formNoValidate>Hoy 22:00</button>
+              <button type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 22:00</button>
+              <button type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
+              <button type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado</button>
+            </div>
+          </form>
+        </div>
+        {listening && ready && (
+          <div className="setrow col">
+            <span>Revelar</span>
+            {ready.ready ? (
+              <form action={revealAction.bind(null, slug, cycle.id)} style={{ display: "grid", gap: 8 }}>
+                <p className="muted" style={{ margin: 0 }}>Están todas. Al revelar, el club ve notas y reseñas, y no hay vuelta atrás.</p>
+                <button className="danger press" type="submit">Revelar ahora</button>
+              </form>
+            ) : (
+              <div style={{ display: "grid", gap: 10 }}>
+                <p className="muted" style={{ margin: 0 }}>Faltan {ready.missing.length}. Si alguien no llega, puedes revelar sin su reseña. Queda registrado y el club recibe un aviso.</p>
+                {progress?.missing?.filter((m) => ready.missing.includes(m.userId)).map((m) => (
+                  <form key={m.userId} action={exceptionAction.bind(null, slug, cycle.id, m.userId)} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <b style={{ minWidth: 70 }}>{m.name}</b>
+                    <input type="text" name="reason" placeholder="Por qué" aria-label={`Motivo para revelar sin la reseña de ${m.name}`} required minLength={3} style={{ flex: "1 1 140px" }} />
+                    <button className="btn2 press" type="submit">Sin su reseña</button>
+                  </form>
+                ))}
+              </div>
+            )}
+            {exceptions.map((e: any) => (
+              <form key={e.user_id} action={revokeExceptionAction.bind(null, slug, cycle.id, e.user_id)} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <span className="muted" style={{ flex: 1 }}><b>{e.display_name}</b>: {e.reason}</span>
+                <button className="lnk" type="submit">Quitar excepción</button>
+              </form>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <h2 className="h2 disp">Integrantes</h2>
+      <p className="sub">En orden de turno. El primero elige esta semana.</p>
+      <div className="set glass">
+        {rotation.map((m, k) => {
+          const i = members.findIndex((x) => x.user_id === m.user_id);
+          return (
+            <div className="setrow col" key={m.user_id}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ width: 46, height: 46, flex: "none" }}><Rajao face={defaultFace(m.user_id)} label={m.avatar_color} /></span>
+                <span style={{ flex: 1 }}><b style={{ display: "block" }}>{m.display_name}{m.user_id === user.id ? " · tú" : ""}</b><span className="muted">{k === 0 ? "Elige esta semana" : k === 1 ? "Le toca después" : `En ${k} semanas`} · {m.role === "owner" ? "admin" : "miembro"}</span></span>
+              </div>
+              <div className="rchips">
+                <form action={moveMemberAction.bind(null, slug, m.user_id, -1)}><button disabled={i === 0}>Adelantar</button></form>
+                <form action={moveMemberAction.bind(null, slug, m.user_id, 1)}><button disabled={i === n - 1}>Atrasar</button></form>
+                {m.user_id !== user.id && <form action={issueResetAction.bind(null, slug, m.user_id)}><button>Código para recuperar cuenta</button></form>}
+                {m.user_id !== user.id && <form action={transferOwnerAction.bind(null, slug, m.user_id)}><button>Hacerlo admin</button></form>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <h2 className="h2 disp">Invitar</h2>
+      <div className="set glass">
+        <div className="setrow col">
+          <span>Código</span>
+          <b className="disp" style={{ fontSize: 34, letterSpacing: "-.03em" }}>{invite ?? "Sin código"}</b>
+          {invite && <ShareInvite code={invite} groupName={ctx.name} />}
+          <form action={rotateInviteAction.bind(null, slug)}><button className="lnk" type="submit">Generar otro y anular este</button></form>
+        </div>
+      </div>
+
+      <h2 className="h2 disp">Herramientas</h2>
+      <div className="set glass">
+        <Link className="setrow" href={`/g/${slug}/import`}><span>Traer historial de WhatsApp</span><Ic.chev /></Link>
+        <a className="setrow" href={`/g/${slug}/export?format=csv`}><span>Respaldo en Excel / CSV</span><Ic.chev /></a>
+        <a className="setrow" href={`/g/${slug}/export?format=json`}><span>Respaldo en JSON</span><Ic.chev /></a>
+        <Link className="setrow" href={`/g/${slug}/ai`}><span>El Rajao: investigación y consumo</span><Ic.chev /></Link>
+      </div>
+
+      <details className="glass" style={{ marginTop: 28, padding: "14px 16px" }}>
+        <summary style={{ fontWeight: 800, cursor: "pointer" }}>Zona peligrosa</summary>
+        <p className="muted">No se puede deshacer. Descarga antes el respaldo en JSON. Para habilitarlo escribe exactamente <b>{ctx.name}</b>.</p>
+        <form action={resetGroupHistoryAction.bind(null, slug)} style={{ display: "grid", gap: 8, marginTop: 10 }}>
+          <label htmlFor="confirm-reset">Borrar el historial musical</label>
+          <input id="confirm-reset" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+          <button className="danger" type="submit">Borrar historial</button>
+        </form>
+        <form action={deleteGroupAction.bind(null, slug)} style={{ display: "grid", gap: 8, marginTop: 16 }}>
+          <label htmlFor="confirm-delete">Eliminar el club</label>
+          <input id="confirm-delete" name="confirmName" required autoComplete="off" placeholder={ctx.name} />
+          <button className="danger" type="submit">Eliminar definitivamente</button>
+        </form>
+      </details>
+    </main>
+  );
+}
