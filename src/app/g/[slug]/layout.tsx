@@ -12,6 +12,7 @@ import { Toaster } from "@/components/rx/Bits";
 import NavProgress from "@/components/rx/NavProgress";
 import { RajaoDefs } from "@/components/rx/Rajao";
 import { schemeVars } from "@/lib/scheme";
+import RajaoSheet from "@/components/rx/RajaoSheet";
 
 export default async function GroupLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -54,6 +55,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
       <Suspense fallback={null}><NavProgress /></Suspense>
       <PendingRevealGate slug={slug} cycleId={pending?.id ?? null} />
       <div className="rx-page">{children}</div>
+      <Suspense fallback={null}><RajaoSheet slug={slug} label={user.avatarColor ?? "#E5D79B"} /></Suspense>
       <Suspense fallback={null}><LiquidNav slug={slug} owner={ctx.role === "owner"} /></Suspense>
       <PullToRefresh />
     </div>

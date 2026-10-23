@@ -57,7 +57,7 @@ export function verifyPortraits(raw: unknown, originals: OriginalReview[]): Revi
     const estilo = text(item.estilo, 220);
     return {
       userId: r.userId, name: r.name, color: r.color, rating: r.rating,
-      idea: idea || "Oído todavía no identificó una idea central con suficiente claridad.",
+      idea: idea || "El Rajao todavía no identificó una idea central con suficiente claridad.",
       destaco, cuestiono, estilo, quote: verifiedQuote(item.cita, r),
     };
   });

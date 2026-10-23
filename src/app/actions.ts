@@ -97,6 +97,16 @@ export async function colorAction(f: FormData) {
   redirect(withMsg("/settings", "m", "Listo, ese es tu color."));
 }
 
+export async function nickAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const db = await getDb();
+  const { setNick } = await import("@/lib/ai/moods");
+  const t = s(f, "nick");
+  await guarded("/settings", () => setNick(db, ctx.groupId, user.id, t));
+  revalidatePath(`/g/${slug}/members`);
+  redirect(withMsg("/settings", "m", t.trim() ? "Listo, ese es tu apodo." : "Apodo borrado: El Rajao te pondrá uno."));
+}
+
 export async function passwordAction(f: FormData) {
   const u = await requireUser();
   const db = await getDb();

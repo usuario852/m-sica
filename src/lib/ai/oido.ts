@@ -6,7 +6,7 @@ import { DomainError, invalid } from "../domain/errors";
 import { requireMember } from "../domain/groups";
 import { getRevealedReviews, getRevealPayload } from "../domain/reveal";
 import { ensureOpenCycle, pastAlbums, repeatReason } from "../domain/cycles";
-import { searchAlbums } from "../music/deezer";
+import { searchAlbums, searchTrack, type DzTrackHit } from "../music/deezer";
 import { plain } from "../text";
 
 /**
@@ -27,7 +27,7 @@ export async function callOpenAI(
   timeoutMs = 45_000,
   modelOverride?: string,
 ): Promise<any> {
-  if (!aiEnabled()) throw new DomainError("AI_OFF", "Oído todavía no está conectado: falta la clave en el servidor.");
+  if (!aiEnabled()) throw new DomainError("AI_OFF", "El Rajao todavía no está conectado: falta la clave en el servidor.");
   const cfg = aiConfig();
   const modelToUse = modelOverride || modelFor(cfg, fn);
   const estIn = Math.ceil((c.system.length + c.user.length) / 3.5);
@@ -47,7 +47,7 @@ export async function callOpenAI(
     const j = await res.json().catch(() => null);
     if (!res.ok || !j) {
       await release(db, r.id);
-      throw new DomainError("AI_FAIL", res.status === 401 ? "La clave de OpenAI no es válida. Revísala en Vercel." : "Oído no pudo responder ahora. Prueba en un rato.");
+      throw new DomainError("AI_FAIL", res.status === 401 ? "La clave de OpenAI no es válida. Revísala en Vercel." : "El Rajao no pudo responder ahora. Prueba en un rato.");
     }
     await settle(db, cfg, r, { input: j.usage?.prompt_tokens ?? estIn, output: j.usage?.completion_tokens ?? c.maxOut });
     const text = j.choices?.[0]?.message?.content ?? "{}";
@@ -55,11 +55,11 @@ export async function callOpenAI(
   } catch (e) {
     if (e instanceof DomainError) throw e;
     await release(db, r.id);
-    throw new DomainError("AI_FAIL", "Oído no pudo responder ahora. Prueba en un rato.");
+    throw new DomainError("AI_FAIL", "El Rajao no pudo responder ahora. Prueba en un rato.");
   }
 }
 
-export const VOICE = "Escribe en texto plano, sin markdown ni asteriscos. Eres Oído, un amigo melómano de clubes musicales privados con cualquier número de integrantes. Cada club escucha discos y los puntúa del 1 al 10, incluidos medios puntos. Hablas en español natural, cercano, informado y divertido; el sarcasmo amistoso es válido cuando hay contexto, pero no inventes intimidades ni humilles a los miembros. No prejuzgues un disco mientras está en escucha ni anticipes las reseñas o puntuaciones de otras personas. Nunca inventes hechos, influencias ni citas: si careces de evidencia, dilo.";
+export const VOICE = "Escribe en texto plano, sin markdown ni asteriscos. Eres El Rajao, un melómano irónico (un vinilo rajado con cara) que acompaña a clubes musicales privados con cualquier número de integrantes. Cada club escucha discos y los puntúa del 1 al 10, incluidos medios puntos. Hablas en español natural, cercano, informado y divertido; el sarcasmo amistoso es válido cuando hay contexto, pero no inventes intimidades ni humilles a los miembros. No prejuzgues un disco mientras está en escucha ni anticipes las reseñas o puntuaciones de otras personas. Nunca inventes hechos, influencias ni citas: si careces de evidencia, dilo.";
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -95,7 +95,7 @@ export async function summarize(db: Db, userId: string, cycleId: string): Promis
     .filter(Boolean)
     .slice(0, 3);
   const result: SummaryOut = { text: plain(String(out.summary ?? "")).slice(0, 900), cites, createdAt: new Date().toISOString() };
-  if (!result.text) throw new DomainError("AI_FAIL", "Oído no pudo resumir esta vez.");
+  if (!result.text) throw new DomainError("AI_FAIL", "El Rajao no pudo resumir esta vez.");
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`sum:${cycleId}`, g[0].group_id, JSON.stringify(result)]);
   return result;
 }
@@ -120,11 +120,11 @@ async function archiveContext(db: Db, groupId: string, viewerId: string) {
 // ---------- 2. pregúntale ----------
 // Responde de todo lo musical: el archivo del club (incluidas las reseñas importadas del chat) y, si hace falta,
 // lo que encuentre en internet con búsqueda web, citando de dónde lo sacó.
-export interface ChatMsg { role: "user" | "assistant"; text: string; albums?: string[]; sources?: { title: string; url: string }[]; at: string }
+export interface ChatMsg { role: "user" | "assistant"; text: string; albums?: string[]; sources?: { title: string; url: string }[]; tracks?: DzTrackHit[]; at: string }
 
 export async function chatHistory(db: Db, userId: string, groupId: string): Promise<ChatMsg[]> {
   const r = await db.query<any>(`SELECT role, content, created_at FROM ai_chat WHERE group_id=$1 AND user_id=$2 ORDER BY created_at DESC, id DESC LIMIT 20`, [groupId, userId]);
-  return r.reverse().map((x: any) => ({ role: x.role, text: x.content.text, albums: x.content.albums, sources: x.content.sources, at: new Date(x.created_at).toISOString() }));
+  return r.reverse().map((x: any) => ({ role: x.role, text: x.content.text, albums: x.content.albums, sources: x.content.sources, tracks: x.content.tracks, at: new Date(x.created_at).toISOString() }));
 }
 
 /** Lo que Oído sabe del club fuera de las reseñas: quiénes son, el orden de turnos y el disco de esta semana (sin notas). */
@@ -167,6 +167,20 @@ async function askWeb(db: Db, userId: string, groupId: string, system: string, u
   }
 }
 
+/** Las canciones que El Rajao nombró entre «comillas latinas» y existen en Deezer con muestra. */
+export async function tracksIn(text: string): Promise<DzTrackHit[]> {
+  const re = /«([^»]{2,80})»(?:\s+(?:de|by)\s+([A-ZÁÉÍÓÚÑ0-9][^,.;:()«\n]{1,40}))?/g;
+  const found: DzTrackHit[] = [];
+  const seen = new Set<string>();
+  for (const m of text.matchAll(re)) {
+    const t = m[1].trim(); const ar = m[2]?.replace(/\s+(y|and|en|del)\s.*$/i, "").trim() || null;
+    if (seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase());
+    try { const h = await searchTrack(t, ar); if (h && !found.some((x) => x.id === h.id)) found.push(h); } catch { /* sin Deezer no hay muestra */ }
+    if (found.length >= 4 || seen.size >= 6) break;
+  }
+  return found;
+}
+
 export async function ask(db: Db, userId: string, groupId: string, question: string): Promise<void> {
   await requireMember(db, userId, groupId);
   const cfg = aiConfig();
@@ -181,7 +195,7 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   if (opinionQuery && (namesThisDisc || currentReference)) throw invalid("Las opiniones de la crítica y las notas externas del disco vigente se desbloquean tras la rajada. Puedo ayudarte con sus créditos, grabación o lista de temas sin condicionarte.");
   const hist = (await chatHistory(db, userId, groupId)).slice(-6).map((m) => ({ role: m.role, text: m.text.slice(0, 400) }));
   const me = (await db.query<any>(`SELECT display_name FROM users WHERE id=$1`, [userId]))[0]?.display_name ?? "";
-  const rules = `${VOICE} Puedes hablar de música en general con total libertad (artistas, discos, historia, géneros, recomendaciones, noticias) y también del club. Para lo del club usa el archivo que te doy: discos ya revelados con la nota y lo que escribió cada uno (incluye las reseñas importadas del chat de WhatsApp). No reveles notas del disco de esta semana (aún no se revelan). Si citas lo que alguien escribió, cópialo tal cual. Quien pregunta es ${me}. Responde en máximo 6 frases.`;
+  const rules = `${VOICE} Puedes hablar de música en general con total libertad (artistas, discos, historia, géneros, recomendaciones, noticias) y también del club. Para lo del club usa el archivo que te doy: discos ya revelados con la nota y lo que escribió cada uno (incluye las reseñas importadas del chat de WhatsApp). No reveles notas del disco de esta semana (aún no se revelan). Si citas lo que alguien escribió, cópialo tal cual. Quien pregunta es ${me}. Responde en máximo 6 frases. Te llamas El Rajao, eres un melómano irónico. Cuando nombres una canción concreta escríbela así: «Título» de Artista (con esas comillas), para que puedan escucharla; los discos van sin esas comillas.`;
   const ctxText = JSON.stringify({ club, archivo: arch, conversacion_previa: hist });
   const web = await askWeb(db, userId, groupId, `${rules} Si la pregunta necesita datos actuales o que no están en el archivo, busca en internet y cita. Escribe en texto plano.`, `Contexto del club (JSON): ${ctxText}\n\nPregunta: ${q}`);
   let answer: string; let sources: { title: string; url: string }[] = [];
@@ -196,27 +210,35 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   }
   const low = answer.toLowerCase();
   const albums = [...new Set(arch.map((a: any) => String(a.album)))].filter((t) => t.length >= 3 && low.includes(t.toLowerCase())).slice(0, 6);
+  const tracks = await tracksIn(answer);
   await db.tx(async (t) => {
     await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'user',$3)`, [groupId, userId, JSON.stringify({ text: q })]);
-    await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'assistant',$3)`, [groupId, userId, JSON.stringify({ text: answer, albums, sources })]);
+    await t.query(`INSERT INTO ai_chat (group_id, user_id, role, content) VALUES ($1,$2,'assistant',$3)`, [groupId, userId, JSON.stringify({ text: answer, albums, sources, tracks })]);
   });
 }
 
 // ---------- 3. para tu turno ----------
 export interface Rec { title: string; artist: string; year: string | null; why: string; cover: string | null; deezerId: number; kind: "familiar" | "explorar" }
 
-export async function getRecs(db: Db, userId: string, groupId: string): Promise<{ recs: Rec[]; createdAt: string } | null> {
-  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [`rec:${groupId}:${userId}`]);
+export type RecScope = "club" | "mio";
+export const recKey = (groupId: string, userId: string, scope: RecScope = "mio") => (scope === "club" ? `recclub:${groupId}` : `rec:${groupId}:${userId}`);
+
+export async function getRecs(db: Db, userId: string, groupId: string, scope: RecScope = "mio"): Promise<{ recs: Rec[]; createdAt: string } | null> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [recKey(groupId, userId, scope)]);
   return r[0]?.payload ?? null;
 }
 
-export async function recommend(db: Db, userId: string, groupId: string): Promise<void> {
+export async function recommend(db: Db, userId: string, groupId: string, scope: RecScope = "mio"): Promise<void> {
   await requireMember(db, userId, groupId);
   const arch = await archiveContext(db, groupId, userId);
   const past = await pastAlbums(db, groupId);
   const cycle = await ensureOpenCycle(db, groupId);
+  const me = (await db.query<any>(`SELECT display_name FROM users WHERE id=$1`, [userId]))[0]?.display_name ?? "";
+  const quien = scope === "club"
+    ? "Propón 6 álbumes reales que podrían gustarle a TODO el club (busca el punto donde coinciden sus gustos). Mezcla: 4 cercanos a lo que al grupo le gustó y 2 para explorar algo distinto."
+    : `Propón 6 álbumes reales para ${me} en particular, según SUS notas y lo que escribió (fíjate en su nombre en el archivo), aunque al resto no le encanten. Mezcla: 4 cercanos a su gusto y 2 para sacarlo de su zona.`;
   const out = await callOpenAI(db, userId, groupId, "recs", {
-    system: `${VOICE} Propón 6 álbumes reales para que una persona del club los traiga. Mezcla: 4 cercanos a lo que al grupo le gustó y 2 para explorar algo distinto. Nada que ya esté en el archivo ni de un artista escuchado en los últimos 8 ciclos. Devuelve JSON {"recs": [{"title": string, "artist": string, "year": string, "kind": "familiar"|"explorar", "why": string}]}. "why": una frase que cite datos concretos del archivo (notas, quién, géneros). Solo álbumes que existan de verdad.`,
+    system: `${VOICE} ${quien} Nada que ya esté en el archivo ni de un artista escuchado en los últimos 8 ciclos. Devuelve JSON {"recs": [{"title": string, "artist": string, "year": string, "kind": "familiar"|"explorar", "why": string}]}. "why": una frase que cite datos concretos del archivo (notas, quién, géneros). Solo álbumes que existan de verdad.`,
     user: JSON.stringify({ archivo: arch, ciclo_actual: cycle.ordinal }),
     maxOut: 700,
   });
@@ -237,7 +259,7 @@ export async function recommend(db: Db, userId: string, groupId: string): Promis
   }
   await db.query(
     `INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`,
-    [`rec:${groupId}:${userId}`, groupId, JSON.stringify({ recs, createdAt: new Date().toISOString() })],
+    [recKey(groupId, userId, scope), groupId, JSON.stringify({ recs, createdAt: new Date().toISOString() })],
   );
 }
 
@@ -426,7 +448,7 @@ export async function polishReview(db: Db, userId: string, groupId: string, text
     maxOut: 700,
   });
   const r = plain(String(out.texto ?? "")).slice(0, 6000);
-  if (!r) throw new DomainError("AI_FAIL", "Oído no pudo ordenar el texto esta vez.");
+  if (!r) throw new DomainError("AI_FAIL", "El Rajao no pudo ordenar el texto esta vez.");
   return r;
 }
 
@@ -486,7 +508,7 @@ export async function albumTrivia(db: Db, userId: string, albumId: string): Prom
     answer: Number(x?.correcta),
     why: plain(String(x?.por_que ?? "")).slice(0, 300),
   })).filter((q: TriviaQ) => q.q && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4).slice(0, 6);
-  if (qs.length < 3) throw new DomainError("AI_FAIL", "Oído no pudo armar la trivia esta vez.");
+  if (qs.length < 3) throw new DomainError("AI_FAIL", "El Rajao no pudo armar la trivia esta vez.");
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING`, [`trivia:${albumId}`, a.group_id, JSON.stringify({ qs })]);
   return qs;
 }
@@ -618,7 +640,7 @@ export async function aiInBackground(db: Db, groupId: string, key: string, fn: (
     await fn();
     await db.query(`DELETE FROM ai_outputs WHERE key = ANY($1::text[])`, [[lock, fail]]);
   } catch (e: any) {
-    const msg = e instanceof DomainError ? e.message : "Oído no pudo escribir esto ahora; lo vuelve a intentar en un rato.";
+    const msg = e instanceof DomainError ? e.message : "El Rajao no pudo escribir esto ahora; lo vuelve a intentar en un rato.";
     await db.query(
       `INSERT INTO ai_outputs (key, group_id, payload, created_at) VALUES ($1,$2,$3, now()) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`,
       [fail, groupId, JSON.stringify({ message: msg })],

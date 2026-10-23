@@ -10,6 +10,8 @@ import ShareInvite from "@/components/ShareInvite";
 import Rajao, { defaultFace } from "@/components/rx/Rajao";
 import { MeButton } from "@/components/rx/Bits";
 import { Ic } from "@/components/rx/Ic";
+import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
+import { lastMoods } from "@/lib/ai/moods";
 import {
   decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction,
   revokeExceptionAction, rotateInviteAction, setCyclePickerAction, setTargetAction, transferOwnerAction,
@@ -37,6 +39,8 @@ export default async function Admin({ params, searchParams }: { params: Promise<
   const start = Math.max(0, members.findIndex((m) => m.user_id === cycle.picker_id));
   const rotation = members.map((_, k) => members[(start + k) % members.length]);
   const n = members.length;
+  const { moods } = await lastMoods(db, user.id, ctx.groupId);
+  const usage = aiEnabled() ? await usageSummary(db, aiConfig()).catch(() => null) : null;
 
   return (
     <main className="rx-main rx-form">
@@ -131,7 +135,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
           return (
             <div className="setrow col" key={m.user_id}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span style={{ width: 46, height: 46, flex: "none" }}><Rajao face={defaultFace(m.user_id)} label={m.avatar_color} /></span>
+                <span style={{ width: 46, height: 46, flex: "none" }}><Rajao face={moods[m.user_id]?.face ?? defaultFace(m.user_id)} label={m.avatar_color} /></span>
                 <span style={{ flex: 1 }}><b style={{ display: "block" }}>{m.display_name}{m.user_id === user.id ? " · tú" : ""}</b><span className="muted">{k === 0 ? "Elige esta semana" : k === 1 ? "Le toca después" : `En ${k} semanas`} · {m.role === "owner" ? "admin" : "miembro"}</span></span>
               </div>
               <div className="rchips">
@@ -167,7 +171,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
         <Link className="setrow" href={`/g/${slug}/import`}><span>Traer historial de WhatsApp</span><Ic.chev /></Link>
         <a className="setrow" href={`/g/${slug}/export?format=csv`}><span>Respaldo en Excel / CSV</span><Ic.chev /></a>
         <a className="setrow" href={`/g/${slug}/export?format=json`}><span>Respaldo en JSON</span><Ic.chev /></a>
-        <Link className="setrow" href={`/g/${slug}/ai`}><span>El Rajao: investigación y consumo</span><Ic.chev /></Link>
+        <div className="setrow"><span>Gasto del Rajao este mes</span><span className="muted num">{usage ? `USD ${usage.spent.toFixed(2)} de ${usage.budget.toFixed(2)}` : "sin conectar"}</span></div>
       </div>
 
       <details className="glass" style={{ marginTop: 28, padding: "14px 16px" }}>

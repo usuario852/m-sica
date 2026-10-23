@@ -61,7 +61,7 @@ export async function generateReviewReading(db: Db, userId: string, cycleId: str
   const { payload, originals, fingerprint, groupId } = await loadContext(db, userId, cycleId);
   const cached = await readCache(db, cycleId, fingerprint);
   if (cached) return cached;
-  if (!aiEnabled()) throw new DomainError("AI_OFF", "Oído todavía no está conectado. Podrás generar esta lectura cuando agregues la clave de OpenAI.");
+  if (!aiEnabled()) throw new DomainError("AI_OFF", "El Rajao todavía no está conectado. Podrás generar esta lectura cuando agregues la clave de OpenAI.");
   if (!originals.length) throw invalid("No hay reseñas originales de esta revelación para analizar.");
 
   const portraits: ReviewReading["portraits"] = [];

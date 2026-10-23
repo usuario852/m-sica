@@ -17,6 +17,7 @@ import ShareText from "@/components/ShareText";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getWaMessage, waMessage, aiInBackground, aiFailure } from "@/lib/ai/oido";
 import { after } from "next/server";
+import { moodsFor, moodsInBackground } from "@/lib/ai/moods";
 import AutoRefresh from "@/components/AutoRefresh";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
@@ -51,6 +52,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const isOwner = ctx.role === "owner";
   const corrections = await ratingCorrections(db, cycleId);
   const correctionsFor = (uid: string) => corrections.filter((x) => x.userId === uid);
+  const moods = await moodsFor(db, cycleId);
+  after(() => moodsInBackground(db, user.id, ctx.groupId, cycleId));
   const canEditCover = isOwner || same[0]?.picker_id === user.id;
   const members = isOwner ? await db.query<{ user_id: string; display_name: string }>(
     `SELECT DISTINCT m.user_id, u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY u.display_name`,
@@ -113,8 +116,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <div className="cp-rows">
           {rated.map((r: any, i: number) => (
             <div className="cp-row" key={r.id}>
-              <Rajao face={r.id === user.id ? "contento" : defaultFace(r.id)} label={r.color} />
-              <span className="cp-n"><b>{r.name}{r.id === user.id ? " · tú" : ""}</b><span>{r.top[0] ? `top 1: ${r.top[0]}` : "sin top"}</span></span>
+              <Rajao face={moods[r.id]?.face ?? defaultFace(r.id)} label={r.color} />
+              <span className="cp-n"><b>{r.name}{r.id === user.id ? " · tú" : ""}</b><span>{moods[r.id]?.why ?? (r.top[0] ? `top 1: ${r.top[0]}` : "sin top")}</span></span>
               <span className="tr"><b style={{ ["--pc" as string]: r.color, width: `${r.v * 10}%`, animationDelay: `${0.15 + i * 0.08}s` } as React.CSSProperties} /></span>
               <span className="v disp num">{fmt(r.v)}</span>
             </div>
@@ -138,7 +141,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         {full.reviews.map((r: any) => (
           <article key={r.user_id} className="rv-card glass">
             <header>
-              <Rajao face={r.user_id === user.id ? "contento" : defaultFace(r.user_id)} label={r.avatar_color} />
+              <Rajao face={moods[r.user_id]?.face ?? defaultFace(r.user_id)} label={r.avatar_color} />
               <b>{r.display_name}{r.late ? " · llegó después" : ""}</b>
               <span className="disp num">{fmt(Number(r.rating))}</span>
             </header>

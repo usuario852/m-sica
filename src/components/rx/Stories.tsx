@@ -5,7 +5,7 @@ import type { RevealPayload, Perspective } from "@/lib/domain/reveal";
 import type { WrappedData } from "@/lib/domain/wrapped";
 import { scheme, personPalette } from "@/lib/scheme";
 import { buzz, chord, tick } from "@/lib/sfx";
-import Rajao, { defaultFace } from "./Rajao";
+import Rajao, { defaultFace, type Face } from "./Rajao";
 import { FitTitle, RxCover } from "./Bits";
 import { Ic } from "./Ic";
 
@@ -19,8 +19,9 @@ function isDark() { const t = document.documentElement.dataset.theme; return t =
  * La revelación como historias: barras arriba, tocar a la izquierda o derecha para ir y volver, mantener para pausar.
  * Las notas aparecen de la más baja a la más alta; al final se saca el vinilo de la funda para ver el promedio.
  */
-export default function Stories({ payload, wrapped, slug, exitHref, rank, resumeAt = 0 }: {
+export default function Stories({ payload, wrapped, slug, exitHref, rank, resumeAt = 0, moods = {}, comment = null }: {
   payload: RevealPayload; wrapped: WrappedData; slug: string; exitHref: string; rank: { pos: number; of: number } | null; resumeAt?: number;
+  moods?: Record<string, { face: Face; why: string | null }>; comment?: string | null;
 }) {
   const a = payload.album;
   const ps = useMemo(() => [...payload.perspectives].filter((p) => !p.late).sort((x, y) => x.rating - y.rating), [payload.perspectives]);
@@ -41,13 +42,14 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
     S.push({ key: "crowd", pal: a.palette, fb: payload.picker?.color, dur: 4600, body: <>
       <span className="sc-k in1">Lo escucharon</span>
       <h1 className="sc-h disp in2" style={{ fontSize: 52 }}>{ps.length} de {ps.length + payload.abstained.length}</h1>
-      <div className="crowd">{ps.map((p) => <Rajao key={p.userId} face={defaultFace(p.userId)} label={p.color} />)}</div>
+      <div className="crowd">{ps.map((p) => <Rajao key={p.userId} face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} />)}</div>
       <p className="sc-p in3">Ahora sí: quién puso qué, de la nota más baja a la más alta.</p>
     </> });
     ps.forEach((p: Perspective, i) => S.push({ key: `p-${p.userId}`, pal: personPalette(p.color), dur: 5800, count: p.rating, body: <>
       <span className="sc-k in1">{labs(i, ps.length)}</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 56 }}>{p.name}</h1>
+      <div className="sc-who in2"><Rajao face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} /><h1 className="sc-h disp" style={{ fontSize: 56 }}>{p.name}</h1></div>
       <div className="bignum disp num in3" data-count={p.rating}>0</div>
+      {moods[p.userId]?.why && <p className="sc-p in4">{moods[p.userId]!.why}</p>}
       {(p.top[0] || p.favTrack) && <p className="sc-p in4">Su top 1: {p.top[0] ?? p.favTrack}</p>}
       {p.quote && <p className="quote in5">“{p.quote}”</p>}
     </> }));
@@ -89,11 +91,12 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
       <span className="sc-k in1">El Rajao opina</span>
       <Rajao face={verdictFace} label="#F3E3A6" />
       <h1 className="sc-h disp in2" style={{ fontSize: 40 }}>{rank ? (rank.pos === 1 ? "El mejor del archivo" : `Puesto ${rank.pos} de ${rank.of}`) : mean >= 8 ? "Este se queda" : "Ahí nomás"}</h1>
-      <p className="sc-p in3">{wrapped.anterior ? `La semana pasada, ${wrapped.anterior.prevTitle} sacó ${fmt(Math.round(wrapped.anterior.prevMean * 10) / 10)}. ${mean > wrapped.anterior.prevMean ? "Este le ganó." : mean < wrapped.anterior.prevMean ? "Este no llegó." : "Empate exacto."}` : payload.stats.summary}</p>
+      {comment && <p className="sc-p in3">{comment}</p>}
+      <p className="sc-p in3" style={comment ? { opacity: .75, fontSize: 15 } : undefined}>{wrapped.anterior ? `La semana pasada, ${wrapped.anterior.prevTitle} sacó ${fmt(Math.round(wrapped.anterior.prevMean * 10) / 10)}. ${mean > wrapped.anterior.prevMean ? "Este le ganó." : mean < wrapped.anterior.prevMean ? "Este no llegó." : "Empate exacto."}` : payload.stats.summary}</p>
     </div> });
     S.push({ key: "final", pal: a.palette, fb: payload.picker?.color, dur: 0, final: true, body: null });
     return S;
-  }, [payload, wrapped, ps, rank]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [payload, wrapped, ps, rank, moods, comment]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const last = scenes.length - 1;
   const [si, setSi] = useState(Math.min(last, Math.max(0, resumeAt)));

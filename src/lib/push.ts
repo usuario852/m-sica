@@ -84,6 +84,21 @@ const fmtWhen = (d: Date, now: Date) => {
  * Idempotente bajo concurrencia: el envío se RECLAMA con INSERT ... ON CONFLICT antes de mandar;
  * si no se pudo entregar a ningún dispositivo, se libera la reclamación para reintentar después.
  */
+/** Recordatorios con la voz del Rajao: irónicos pero sin presionar. Se elige uno estable por persona y ciclo. */
+const QUIPS_24 = [
+  "El disco no se va a reseñar solo. Bueno, yo podría, pero luego no te quejes de la nota.",
+  "Todos esperando tu opinión. Bueno, esperando tu nota; la opinión la saltan.",
+  "Un disco, unos audífonos y diez minutos. Hasta yo, que soy un vinilo rajado, lo logro.",
+  "Si no reseñas, voy a asumir que le pusiste un 5 por cobardía.",
+  "Te guardé el sitio en la rajada. No me hagas quedar mal.",
+];
+const QUIPS_FINAL = [
+  "Último llamado. Después no digas que la rajada te agarró con el disco en la funda.",
+  "Quedan horas. Escribe aunque sea «me gustó la portada», que también cuenta.",
+  "Se viene la rajada y tú sin nota. Yo ya tengo la cara de decepcionado lista.",
+];
+const pick = (arr: string[], seed: string) => { let h = 0; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) | 0; return arr[Math.abs(h) % arr.length]; };
+
 export async function remindMissing(db: Db, now = new Date(), opts: { groupId?: string; send?: typeof sendTo } = {}): Promise<{ sent: number; checked: number }> {
   const send = opts.send ?? sendTo;
   const finalHours = Number(process.env.REMINDER_FINAL_HOURS ?? "");
@@ -105,10 +120,10 @@ export async function remindMissing(db: Db, now = new Date(), opts: { groupId?: 
     let body = "";
     if (Number.isFinite(finalHours) && finalHours > 0 && hours <= finalHours) {
       kind = "missing_4h";
-      body = `¡Quedan pocas horas! La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)} (la inicia el líder). Deja tu reseña.`;
+      body = `${pick(QUIPS_FINAL, r.user_id + r.cycle_id)} La rajada está prevista para ${fmtWhen(new Date(r.target_at), now)}.`;
     } else if (hours <= 24.5) {
       kind = "missing_24h";
-      body = `La revelación está prevista para ${fmtWhen(new Date(r.target_at), now)}. Tómate un rato para escuchar el disco y dejar tu reseña.`;
+      body = `${pick(QUIPS_24, r.user_id + r.cycle_id)} La rajada está prevista para ${fmtWhen(new Date(r.target_at), now)}.`;
     }
     if (!kind) continue;
     // Compatibilidad con el registro antiguo 'missing' (equivale al de 24 h).
@@ -123,7 +138,7 @@ export async function remindMissing(db: Db, now = new Date(), opts: { groupId?: 
     if (!claimed.length) continue; // otra invocación ya lo envió o lo está enviando
     let n = 0;
     try {
-      n = await send(db, r.user_id, { title: `Te falta tu reseña de ${r.title}`, body, url: `/g/${r.slug}/review`, tag: `${kind}-${r.cycle_id}` });
+      n = await send(db, r.user_id, { title: `El Rajao: te falta tu reseña de ${r.title}`, body, url: `/g/${r.slug}/review`, tag: `${kind}-${r.cycle_id}` });
     } catch { n = 0; }
     if (n > 0) sent++;
     else await db.query(`DELETE FROM push_sent WHERE cycle_id=$1 AND user_id=$2 AND kind=$3`, [r.cycle_id, r.user_id, kind]);

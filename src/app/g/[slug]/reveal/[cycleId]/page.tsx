@@ -10,6 +10,7 @@ import { canReadRevealedCycle } from "@/lib/domain/groups";
 import { getWrappedAI, wrappedInBackground } from "@/lib/ai/oido";
 import { aiEnabled } from "@/lib/ai/budget";
 import { after } from "next/server";
+import { moodsFor, moodsInBackground, rajadaComment } from "@/lib/ai/moods";
 
 export const metadata = { title: "Revelación" };
 export const maxDuration = 60;
@@ -36,11 +37,14 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   if (wai?.coinciden) wrapped.coinciden = { tema: wai.coinciden.tema, citas: wai.coinciden.citas.map((c) => ({ ...c, color: payload.perspectives.find((p) => p.name === c.name)?.color ?? "#888" })) };
   if (wai?.pregunta && wrapped.choque) wrapped.choque.pregunta = wai.pregunta;
   if (!wai && aiEnabled() && payload.perspectives.length >= 2) after(() => wrappedInBackground(db, user.id, cycleId, wrapped.choque ? { a: wrapped.choque.a.name, b: wrapped.choque.b.name } : null));
+  const moods = await moodsFor(db, cycleId);
+  const comment = await rajadaComment(db, cycleId);
+  after(() => moodsInBackground(db, user.id, ctx.groupId, cycleId));
   // Puesto en el archivo (por promedio, entre los discos ya revelados).
   const arch = await listArchive(db, user.id, ctx.groupId, { sort: "rating" });
   const pos = arch.findIndex((x) => x.cycleId === cycleId);
   const rank = pos >= 0 && arch.length >= 3 ? { pos: pos + 1, of: arch.length } : null;
   return (
-    <Stories payload={payload} wrapped={wrapped} slug={slug} exitHref={`/g/${slug}/archive/${cycleId}`} rank={rank} resumeAt={resumeAt} />
+    <Stories payload={payload} wrapped={wrapped} slug={slug} exitHref={`/g/${slug}/archive/${cycleId}`} rank={rank} resumeAt={resumeAt} moods={moods} comment={comment} />
   );
 }

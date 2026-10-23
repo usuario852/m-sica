@@ -10,6 +10,9 @@ import { getStory } from "@/lib/ai/oido";
 import { dismissNotificationsAction } from "@/app/actions";
 import { labelColor } from "@/lib/scheme";
 import Rajao from "@/components/rx/Rajao";
+import { RajaoCard } from "@/components/rx/RajaoSheet";
+import { clueInBackground, getClue } from "@/lib/ai/rajao";
+import { after } from "next/server";
 import { Clock, FitTitle, MeButton, RxCover } from "@/components/rx/Bits";
 import WeekStage from "@/components/rx/WeekStage";
 import Listen from "@/components/rx/Listen";
@@ -44,6 +47,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   );
   const members = await listMembers(db, ctx.groupId);
   const story = album && !listening ? await getStory(db, album.id) : null;
+  const clue = listening && album ? await getClue(db, ctx.groupId) : null;
+  if (listening && album && !clue) after(() => clueInBackground(db, user.id, ctx.groupId));
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
 
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
@@ -120,10 +125,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         </div>
       )}
 
-      <Link className="raj glass press" href={`/g/${slug}/ai`}>
-        <Rajao face="pensando" label={label} />
-        <div><small>Pregúntale al Rajao</small><p>{listening ? "Dónde se grabó, quién tocó qué, qué escuchar primero. Sin spoilers de notas." : "Pregúntale lo que quieras del club y sus discos."}</p></div>
-      </Link>
+      <RajaoCard label={label} face={clue ? "emocionado" : "pensando"} kicker={clue ? "La pista de hoy · tócame para conversar" : "Habla con El Rajao"}
+        text={clue ?? (listening ? "Dónde se grabó, quién tocó qué, qué escuchar primero. Sin spoilers de notas." : "Pregúntale lo que quieras del club, sus discos o qué escuchar.")} />
 
       {last && (
         <Link className="lastrev glass press" href={`/g/${slug}/reveal/${last.id}`}>

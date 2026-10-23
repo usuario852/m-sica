@@ -6,7 +6,9 @@ import { requireGroup } from "@/lib/session";
 import { listMembers } from "@/lib/domain/groups";
 import { groupStats } from "@/lib/domain/archive";
 import { leaveGroupAction } from "@/app/actions";
-import Rajao, { defaultFace } from "@/components/rx/Rajao";
+import Rajao, { defaultFace, FACE_WORD } from "@/components/rx/Rajao";
+import { after } from "next/server";
+import { lastMoods, moodsInBackground, nicks, nicksInBackground } from "@/lib/ai/moods";
 import { MeButton } from "@/components/rx/Bits";
 import { Ic } from "@/components/rx/Ic";
 
@@ -24,6 +26,9 @@ export default async function Club({ params, searchParams }: { params: Promise<{
   const cyc = (await db.query<any>(`SELECT c.picker_id, a.title FROM cycles c LEFT JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status<>'revealed' ORDER BY c.ordinal DESC LIMIT 1`, [ctx.groupId]))[0];
   const last = (await db.query<any>(`SELECT c.id, a.title FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   const lastR = last ? new Map((await db.query<any>(`SELECT user_id, rating FROM reviews WHERE cycle_id=$1 AND submitted_at IS NOT NULL AND late=false`, [last.id])).map((r: any) => [r.user_id, Number(r.rating)])) : new Map<string, number>();
+  const { moods } = await lastMoods(db, user.id, ctx.groupId);
+  const nk = await nicks(db, ctx.groupId);
+  if (last) after(async () => { await moodsInBackground(db, user.id, ctx.groupId, last.id); await nicksInBackground(db, user.id, ctx.groupId); });
   const n = members.length;
   const start = Math.max(0, members.findIndex((m) => m.user_id === cyc?.picker_id));
   const rotation = members.map((_, k) => members[(start + k) % n]);
@@ -34,6 +39,7 @@ export default async function Club({ params, searchParams }: { params: Promise<{
   const hi = means.length >= 2 ? means.reduce((a, b) => (b.mean! > a.mean! ? b : a)) : null;
   const lo = means.length >= 2 ? means.reduce((a, b) => (b.mean! < a.mean! ? b : a)) : null;
   const apodo = (id: string) => {
+    if (nk[id]) return nk[id].text;
     const p = stats.perMember.find((x) => x.userId === id);
     if (!p || p.given < 2) return "todavía sin apodo";
     if (hi && p.userId === hi.userId) return "el generoso";
@@ -45,19 +51,21 @@ export default async function Club({ params, searchParams }: { params: Promise<{
     <main className="rx-main">
       <div className="topbar"><span className="eyebrow">{n} integrantes · {stats.albums} discos</span><MeButton userId={user.id} color={user.avatarColor} /></div>
       <h1 className="ttlA disp">Club</h1>
-      <p className="sub">{last ? <>En orden de turno. La nota es la que cada uno le puso a <b>{last.title}</b>, el último disco revelado.</> : "En orden de turno."}</p>
+      <p className="sub">{last ? <>En orden de turno. La cara y la nota son de cómo quedó cada uno con <b>{last.title}</b>, el último disco revelado. Tu apodo lo cambias en tu perfil.</> : "En orden de turno."}</p>
       {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
 
       <div className="mems">
         {rotation.map((m, k) => {
           const v = lastR.get(m.user_id);
+          const mood = moods[m.user_id];
           return (
             <Link key={m.user_id} href={`/g/${slug}/perfiles/${m.user_id}`} className={`mem glass press ${k === 0 ? "now" : ""}`}>
               <span className="turn">{turn(k)}</span>
-              <Rajao face={defaultFace(m.user_id)} label={m.avatar_color} />
+              <Rajao face={mood?.face ?? defaultFace(m.user_id)} label={m.avatar_color} title={mood ? `Quedó ${FACE_WORD[mood.face]}` : undefined} />
               <div>
                 <b>{m.display_name}{m.user_id === user.id ? " · tú" : ""}</b>
-                <span>{apodo(m.user_id)}</span>
+                <span className="nick">«{apodo(m.user_id)}»</span>
+                {mood?.why && <span className="why">{mood.why}</span>}
                 {k === 0 && cyc?.title && <span>Eligió {cyc.title}</span>}
               </div>
               {last && <span className="avg disp num">{v != null ? f1(v) : "–"}<small>{last.title}</small></span>}

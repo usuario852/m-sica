@@ -47,6 +47,18 @@ export async function searchAlbums(query: string): Promise<DzHit[]> {
   }));
 }
 
+export interface DzTrackHit { id: number; title: string; artist: string; cover: string | null }
+/** Busca una canción concreta (para poder escuchar 30 s de lo que El Rajao menciona). */
+export async function searchTrack(title: string, artist?: string | null): Promise<DzTrackHit | null> {
+  const t = title.trim().slice(0, 80);
+  if (t.length < 2) return null;
+  const q = artist ? `track:"${t}" artist:"${artist.trim().slice(0, 50)}"` : `track:"${t}"`;
+  const r = await dz<any>(`/search/track?q=${encodeURIComponent(q)}&limit=5`, TTL_SEARCH);
+  const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const h = (r.data ?? []).find((x: any) => x?.preview && (n(x.title).startsWith(n(t)) || n(x.title_short ?? "") === n(t)));
+  return h ? { id: h.id, title: fixText(h.title_short ?? h.title), artist: fixText(h.artist?.name ?? ""), cover: h.album?.cover_medium ?? null } : null;
+}
+
 export async function getAlbum(id: number | string): Promise<DzAlbum> {
   if (!/^\d{1,15}$/.test(String(id))) throw new Error("id no válido");
   const a = await dz<any>(`/album/${id}`, TTL_ALBUM);

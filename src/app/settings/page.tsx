@@ -2,7 +2,8 @@ import SoundToggle from "@/components/SoundToggle";
 import PushToggle from "@/components/PushToggle";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
-import { colorAction, logoutAction, passwordAction, prefsAction } from "../actions";
+import { colorAction, logoutAction, nickAction, passwordAction, prefsAction } from "../actions";
+import { nicks } from "@/lib/ai/moods";
 import ColorPicker from "@/components/ColorPicker";
 import { getDb } from "@/lib/db";
 import { takenColors } from "@/lib/domain/auth";
@@ -20,7 +21,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const q = await searchParams;
   const user = await requireUser();
   const home = await homeFor(user);
-  const taken = Object.fromEntries(await takenColors(await getDb(), user.id));
+  const db = await getDb();
+  const taken = Object.fromEntries(await takenColors(db, user.id));
+  const slug = home.startsWith("/g/") ? home.split("/")[2] : null;
+  const gid = slug ? (await db.query<any>(`SELECT g.id FROM groups g JOIN memberships m ON m.group_id=g.id AND m.user_id=$2 AND m.status='active' WHERE g.slug=$1`, [slug, user.id]))[0]?.id : null;
+  const myNick = gid ? (await nicks(db, gid))[user.id] ?? null : null;
   return (
     <div className="rx" style={schemeVars(null, user.avatarColor)}>
       <Living palette={null} fallback={user.avatarColor} />
@@ -34,6 +39,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <h1 className="ttlA disp" style={{ marginTop: 8 }}>{user.displayName}</h1>
           <p className="sub">Tu Rajao te representa en el club. La cara se guarda en este teléfono.</p>
         </div>
+
+        {slug && gid && (
+          <>
+            <h2 className="h2 disp">Tu apodo</h2>
+            <p className="sub">{myNick && !myNick.manual ? <>El Rajao te dice «{myNick.text}». Si no te gusta, ponte otro.</> : "Lo ve el club en la pestaña Club. Si lo dejas vacío, El Rajao te pone uno según tu historial."}</p>
+            <form action={nickAction.bind(null, slug)} className="fld">
+              <input name="nick" maxLength={28} defaultValue={myNick?.manual ? myNick.text : ""} placeholder={myNick && !myNick.manual ? myNick.text : "el culto, la exigente…"} aria-label="Tu apodo" />
+              <button className="act press" type="submit">Guardar apodo</button>
+            </form>
+          </>
+        )}
 
         <h2 className="h2 disp">Qué sale de la funda</h2>
         <p className="sub">En Semana, al costado de la portada. Solo cambia en tu teléfono.</p>
