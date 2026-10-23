@@ -386,3 +386,59 @@
 .rx .pair .tr b { display: block; height: 100%; background: var(--ink); border-radius: 10px; transform-origin: left; animation: rxGrow 1s var(--smooth) both; }
 .rx .lastrev .rj.sm { width: 54px; height: 54px; flex: none; }
 .rx .disp small, .rx .disp span:not(.disp) { letter-spacing: normal; }
+
+/* ===================== REVELACIÓN (historias) ===================== */
+.rx .st { position: fixed; inset: 0; z-index: 80; color: var(--ink); background: var(--base); overflow: hidden; user-select: none; -webkit-user-select: none; animation: rxFade .3s; }
+.rx .st-live { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.rx .st .sbars { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 6; display: flex; gap: 4px; max-width: 560px; margin: 0 auto; }
+.rx .st .sbars i { flex: 1; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 25%, transparent); overflow: hidden; position: relative; }
+.rx .st .sbars i b { position: absolute; inset: 0; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+.rx .st-top { position: absolute; left: 14px; right: 8px; top: calc(24px + env(safe-area-inset-top)); z-index: 6; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; max-width: 560px; margin: 0 auto; }
+.rx .st-top .av { width: 28px; height: 28px; font-size: 12px; }
+.rx .st-top > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx .st-top .x { margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.rx .st .scene { position: absolute; inset: 0; z-index: 3; padding: calc(84px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; pointer-events: none; }
+.rx .st .scene a, .rx .st .scene button, .rx .st .scene .fin-stage { pointer-events: auto; }
+.rx .st .tapz { position: absolute; inset: 0; z-index: 4; }
+.rx .in1 { animation: rxIn .7s var(--spring) both; } .rx .in2 { animation: rxIn .7s .15s var(--spring) both; } .rx .in3 { animation: rxIn .7s .3s var(--spring) both; } .rx .in4 { animation: rxIn .7s .45s var(--spring) both; } .rx .in5 { animation: rxIn .7s .6s var(--spring) both; }
+@keyframes rxIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+.rx .sc-k { font-size: 13px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--sub); }
+.rx .sc-h { line-height: .94; margin: 8px 0 10px; overflow-wrap: anywhere; }
+.rx .sc-p { font-size: 17px; line-height: 1.4; font-weight: 600; margin: 0; }
+.rx .easel { position: relative; margin: 26px auto 8px; width: 64%; }
+.rx .easel .cv { transform: rotate(-5deg); box-shadow: 0 30px 44px -18px rgba(0, 0, 0, .55); animation: rxSettle 1.1s var(--spring) both; }
+@keyframes rxSettle { from { transform: rotate(8deg) translateY(-60px) scale(.9); opacity: 0; } to { transform: rotate(-5deg); opacity: 1; } }
+.rx .beam { position: absolute; left: 50%; top: -140px; width: 420px; height: 520px; transform: translateX(-50%); background: conic-gradient(from 166deg at 50% 0%, transparent 0deg, rgba(255, 255, 255, .5) 12deg, rgba(255, 255, 255, .28) 24deg, transparent 36deg); -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); mix-blend-mode: soft-light; z-index: 1; pointer-events: none; animation: rxSway 7s ease-in-out infinite; transform-origin: 50% 0; }
+@keyframes rxSway { 0%, 100% { transform: translateX(-50%) rotate(-4deg); } 50% { transform: translateX(-50%) rotate(4deg); } }
+.rx .crowd { display: flex; gap: 10px; margin: 22px 0; flex-wrap: wrap; }
+.rx .crowd .rj { width: 70px; height: 70px; animation: rxPop .6s var(--spring) both; }
+.rx .crowd .rj:nth-child(2) { animation-delay: .12s; } .rx .crowd .rj:nth-child(3) { animation-delay: .24s; } .rx .crowd .rj:nth-child(4) { animation-delay: .36s; }
+.rx .bignum { letter-spacing: -.06em; line-height: .8; font-size: 150px; margin: 14px 0 6px; }
+.rx .quote { font-size: 20px; line-height: 1.3; font-weight: 700; margin: 14px 0 0; padding-left: 14px; border-left: 4px solid var(--ink); }
+.rx .scene > .quote:first-of-type { margin-top: auto; }
+.rx .stops { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+.rx .stops li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; font-size: 17px; font-weight: 700; }
+.rx .stops .tr { grid-column: 1/-1; height: 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 18%, transparent); overflow: hidden; }
+.rx .stops .tr b { display: block; height: 100%; background: var(--ink); border-radius: 12px; transform-origin: left; animation: rxGrow 1s var(--smooth) both; }
+.rx .verdict .rj { width: 170px; height: 170px; margin: 10px 0 18px; animation: rxPop .7s var(--spring) both; }
+.rx .fin-stage { position: relative; height: 300px; margin-top: 10px; touch-action: none; z-index: 4; }
+.rx .fin-sleeve { position: absolute; left: 0; top: 20px; width: 240px; height: 240px; z-index: 2; box-shadow: 0 18px 34px -16px rgba(0, 0, 0, .5); transition: transform .8s var(--smooth), opacity .6s; }
+.rx .fin-sleeve .cv { height: 100%; }
+.rx .fin-v { position: absolute; left: 8px; top: 28px; width: 224px; height: 224px; transform: translateX(calc((var(--p, 0) + 54) * 1px)) rotate(calc(var(--p, 0) * 1.2deg)); transition: transform .9s var(--spring); }
+.rx .fin-v.drag { transition: none; }
+.rx .fin-v.done { transform: translateX(var(--cx, 60px)) scale(1.04); transition: transform 1s var(--spring); }
+.rx .fin-v.done .rvinyl { animation: rxSpin 6s linear infinite; }
+@keyframes rxSpin { to { transform: rotate(360deg); } }
+.rx .fin-v .lab { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 40px; color: #2A1210; line-height: 1; }
+.rx .fin-v .lab small { font: 800 11px var(--ui); letter-spacing: .08em; margin-top: 4px; opacity: .7; }
+.rx .rings { position: absolute; inset: -14px; z-index: 2; pointer-events: none; }
+.rx .rings circle { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 1.2s var(--smooth); }
+.rx .pull { position: absolute; left: 0; bottom: -8px; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; display: flex; align-items: center; gap: 6px; animation: rxNudge 1.6s var(--smooth) infinite; }
+@keyframes rxNudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(8px); } }
+.rx .fin-btns { display: flex; gap: 10px; margin-top: auto; opacity: 0; transition: opacity .5s .8s; position: relative; z-index: 4; }
+.rx .fin-btns.show { opacity: 1; }
+.rx .fin-btns > * { height: 50px; padding: 0 18px; border-radius: 999px; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; }
+.rx .fin-btns .a { background: var(--ink); color: var(--base); }
+.rx .fin-btns .b { border: 2px solid var(--ink); }
+.rx .st .paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--base); font-size: 13px; font-weight: 800; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.rx .st .paused.on { opacity: .9; }

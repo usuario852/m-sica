@@ -3,7 +3,8 @@ import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { getRevealPayload } from "@/lib/domain/reveal";
 import { DomainError } from "@/lib/domain/errors";
-import WrappedReveal from "@/components/WrappedReveal";
+import Stories from "@/components/rx/Stories";
+import { listArchive } from "@/lib/domain/archive";
 import { loadWrapped } from "@/lib/domain/wrapped";
 import { canReadRevealedCycle } from "@/lib/domain/groups";
 import { getWrappedAI, wrappedInBackground } from "@/lib/ai/oido";
@@ -35,7 +36,11 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   if (wai?.coinciden) wrapped.coinciden = { tema: wai.coinciden.tema, citas: wai.coinciden.citas.map((c) => ({ ...c, color: payload.perspectives.find((p) => p.name === c.name)?.color ?? "#888" })) };
   if (wai?.pregunta && wrapped.choque) wrapped.choque.pregunta = wai.pregunta;
   if (!wai && aiEnabled() && payload.perspectives.length >= 2) after(() => wrappedInBackground(db, user.id, cycleId, wrapped.choque ? { a: wrapped.choque.a.name, b: wrapped.choque.b.name } : null));
+  // Puesto en el archivo (por promedio, entre los discos ya revelados).
+  const arch = await listArchive(db, user.id, ctx.groupId, { sort: "rating" });
+  const pos = arch.findIndex((x) => x.cycleId === cycleId);
+  const rank = pos >= 0 && arch.length >= 3 ? { pos: pos + 1, of: arch.length } : null;
   return (
-    <WrappedReveal payload={payload} wrapped={wrapped} autoplay={user.autoplayReveal} resumeAt={resumeAt} exitHref={`/g/${slug}/archive/${cycleId}`} groupName={ctx.name} slug={slug} />
+    <Stories payload={payload} wrapped={wrapped} slug={slug} exitHref={`/g/${slug}/archive/${cycleId}`} rank={rank} resumeAt={resumeAt} />
   );
 }
