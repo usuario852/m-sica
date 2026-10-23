@@ -29,6 +29,8 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
   const cv = useRef<HTMLCanvasElement>(null);
   const target = useRef<{ base: RGB; blobs: RGB[] } | null>(null);
   const pal = useRef(palette);
+  const fb = useRef(fallback);
+  const base = useRef<{ palette: unknown; fallback?: string }>({ palette, fallback });
 
   useEffect(() => {
     const canvas = cv.current; if (!canvas) return;
@@ -37,7 +39,7 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const seeds = [[0.31, 0.17, 0], [0.23, 0.29, 2.1], [0.19, 0.21, 4.2], [0.27, 0.13, 5.3]];
     let from: { base: RGB; blobs: RGB[] } | null = null, k = 1, last = performance.now(), pulse = 0, raf = 0, motion = getMotion();
-    const make = () => { const s = scheme(pal.current, isDark(), fallback); return { base: toRgb(s.base), blobs: s.blobs.map(toRgb) }; };
+    const make = () => { const s = scheme(pal.current, isDark(), fb.current); return { base: toRgb(s.base), blobs: s.blobs.map(toRgb) }; };
     const cur = () => {
       const to = target.current!;
       if (!from || k >= 1) return to;
@@ -65,7 +67,7 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     const loop = (now: number) => { if (!document.hidden) draw(now); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     const onKick = () => { pulse = 1; };
-    const onPal = (e: Event) => { pal.current = (e as CustomEvent).detail ?? palette; set(); };
+    const onPal = (e: Event) => { const d = (e as CustomEvent).detail as { palette: unknown; fallback?: string } | null; pal.current = d ? d.palette : base.current.palette; fb.current = d ? d.fallback : base.current.fallback; set(); };
     const onMotion = () => { motion = getMotion(); };
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const onScheme = () => set();
@@ -82,11 +84,12 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cambio de disco por navegación del cliente: transición suave al nuevo color.
+  // Color de la semana (al que se vuelve). Si cambia por navegación, transición suave.
   useEffect(() => {
-    if (JSON.stringify(pal.current) === JSON.stringify(palette)) return;
-    window.dispatchEvent(new CustomEvent("rx-palette", { detail: palette }));
-  }, [palette]);
+    const changed = JSON.stringify(base.current.palette) !== JSON.stringify(palette);
+    base.current = { palette, fallback };
+    if (changed) window.dispatchEvent(new CustomEvent("rx-palette", { detail: null }));
+  }, [JSON.stringify(palette), fallback]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <canvas ref={cv} className="rx-live" aria-hidden="true" />;
 }
