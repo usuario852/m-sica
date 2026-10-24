@@ -5,12 +5,18 @@ import Sheet from "./Sheet";
 import { Ic } from "./Ic";
 import { buzz, tick } from "@/lib/sfx";
 
+function Thumb({ src }: { src: string }) {
+  const [ok, setOk] = useState(true);
+  // eslint-disable-next-line @next/next/no-img-element
+  return ok ? <img className="fd-ph" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setOk(false)} /> : null;
+}
+
 /**
  * «¿Sabías que…?»: un dato a la vez, en una sola tarjeta que ocupa poco. Se pasa con las flechas o deslizando.
  * Tocar el dato abre una hoja con el detalle y de dónde sale (la fuente no se muestra en la tarjeta).
  */
 export type Topic = "grabacion" | "contexto" | "canciones" | "portada" | "critica";
-export interface FactItem { text: string; topic: Topic; url: string; source: string; detail?: string; more?: { url: string; title: string }[] }
+export interface FactItem { text: string; topic: Topic; url: string; source: string; detail?: string; more?: { url: string; title: string }[]; photo?: string | null }
 const LABEL: Record<Topic, string> = { grabacion: "Grabación", contexto: "Contexto", canciones: "Canciones", portada: "Portada", critica: "Crítica" };
 
 function sourceName(url: string, title: string): string {
@@ -41,7 +47,7 @@ export default function Facts({ items }: { items: FactItem[] }) {
         }}>
         <span className="eyebrow">¿Sabías que…?<em>{LABEL[x.topic]}</em></span>
         <button type="button" className="fd-card" key={i} style={{ animationName: dir > 0 ? "fdIn" : "fdInL" }} onClick={() => { setOpen(true); buzz(5); }} aria-label={`${x.text}. Ver detalle`}>
-          <p>{x.text}</p>
+          <span className="fd-row"><span className="fd-tx">{x.text}</span>{x.photo && <Thumb key={x.photo} src={x.photo} />}</span>
           <small>Tocar para ver más</small>
         </button>
         {n > 1 && (
@@ -56,6 +62,8 @@ export default function Facts({ items }: { items: FactItem[] }) {
         <div className="wk">
           <span className="eyebrow">{LABEL[x.topic]}</span>
           <h3 className="disp fd-h">{x.text}</h3>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {x.photo && <img className="fd-big" src={x.photo} alt="" loading="lazy" referrerPolicy="no-referrer" />}
           {x.detail && <p className="wk-about">{x.detail}</p>}
           <p className="wk-lb">De dónde sale</p>
           <div className="fd-srcs">{srcs.map((s) => (

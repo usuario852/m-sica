@@ -141,6 +141,16 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   // Primero la investigación nueva (trae detalle y varias fuentes por dato), después lo de Wikipedia/Genius.
   for (const x of findings) pushFact({ text: x.fact, topic: KIND[x.kind] ?? topicOf(x.fact), url: x.sourceUrl, source: x.sourceTitle, detail: x.detail, more: x.more });
   for (const x of extras?.facts ?? []) pushFact({ text: x.text, topic: topicOf(x.text), url: x.sourceUrl, source: x.sourceTitle });
+  // Foto chica en el dato solo si de verdad corresponde: la portada para los de portada, o una foto cuyo pie comparte nombres con el dato.
+  const pics = [...(extras?.gallery ?? []).map((g) => ({ url: g.url, cap: g.caption })), ...(story?.fotos ?? []).map((p) => ({ url: p.url, cap: p.caption }))];
+  const used = new Set<string>();
+  for (const x of factItems) {
+    if (x.topic === "portada" && a.cover_url) { x.photo = a.cover_url; continue; }
+    const W = new Set(nrm(x.text).filter((w) => w.length > 4));
+    let best: { url: string; k: number } | null = null;
+    for (const p of pics) { if (used.has(p.url)) continue; const k = nrm(p.cap).filter((w) => W.has(w)).length; if (k >= 2 && (!best || k > best.k)) best = { url: p.url, k }; }
+    if (best) { x.photo = best.url; used.add(best.url); }
+  }
   if (factItems.length) sec.push(["curiosidades", "Datos curiosos"]);
   if (extras?.gallery?.length) sec.push(["fotos", "Fotos"]);
   if (story?.comoSeCreo) sec.push(["grabacion", "Cómo se grabó"]);
