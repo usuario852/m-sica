@@ -109,7 +109,7 @@ export default function AlbumSearch({ slug, action }: { slug: string; action: (f
               </li>
             ))}
           </ul>
-          <p className="small">Datos y muestras de Deezer; enlaces a otras apps con song.link.</p>
+
         </>
       ) : (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); if (paste.trim()) open(`url=${encodeURIComponent(paste.trim())}`, -1); }}>

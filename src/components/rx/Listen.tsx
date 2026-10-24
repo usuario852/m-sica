@@ -1,4 +1,5 @@
 "use client";
+import Brand from "./Brand";
 import { useEffect, useRef, useState } from "react";
 import { Ic } from "./Ic";
 import { buzz, tick } from "@/lib/sfx";
@@ -29,7 +30,7 @@ export default function Listen({ title, artist, ytm }: { title: string; artist: 
   const down = () => { long.current = false; lp.current = setTimeout(() => { long.current = true; buzz(15); setOpen(true); }, 520); };
   const up = () => { if (lp.current) clearTimeout(lp.current); };
   const inner = <>
-    <Ic.headph />
+    {svc ? <Brand k={svc} size={24} label={name ?? ""} /> : <Ic.headph />}
     <span><b>Escuchar</b><small>{name ? `en ${name}` : "elige tu app"}</small></span>
   </>;
   return (
@@ -51,9 +52,9 @@ export default function Listen({ title, artist, ytm }: { title: string; artist: 
             <h3 className="gh disp">{title}</h3>
             <p className="muted" style={{ margin: 0 }}>La próxima vez abre directo.</p>
             <div className="svcs">
-              {SVC.map(([k, n, c]) => (
+              {SVC.map(([k, n]) => (
                 <a key={k} className={`svc press ${k === svc ? "on" : ""}`} href={urlFor(k, title, artist, ytm)} target="_blank" rel="noopener noreferrer" onClick={() => choose(k)}>
-                  <span className="dotc" style={{ background: c }} /><b>{n}</b>{k === svc && <small>la que usas</small>}<Ic.chev />
+                  <Brand k={k} size={30} label={n} /><b>{n}</b>{k === svc && <small>la que usas</small>}<Ic.chev />
                 </a>
               ))}
             </div>

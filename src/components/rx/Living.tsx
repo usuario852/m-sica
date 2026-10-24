@@ -74,7 +74,9 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       });
     };
-    const loop = (now: number) => { if (!document.hidden) draw(now); raf = requestAnimationFrame(loop); };
+    // ~30 cuadros por segundo bastan para un fondo que respira despacio: la mitad de batería.
+    let lastDraw = 0;
+    const loop = (now: number) => { if (!document.hidden && now - lastDraw > 32) { lastDraw = now; draw(now); } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
     const onKick = () => { pulse = 1; };
     const onPal = (e: Event) => { const d = (e as CustomEvent).detail as { palette: unknown; fallback?: string } | null; pal.current = d ? d.palette : base.current.palette; fb.current = d ? d.fallback : base.current.fallback; set(); };

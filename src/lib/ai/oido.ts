@@ -363,7 +363,7 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   // Etapa 2: solo redacta con evidencias YA cacheadas. La busqueda web corre en un trabajo anterior,
   // de modo que ninguna peticion de Next.js espera dos llamadas costosas seguidas.
   const research = await getResearch(db, albumId);
-  if (!research) throw new DomainError("RESEARCH_PENDING", "Oido aun esta reuniendo fuentes del disco. Vuelve a la ficha en unos momentos.");
+  if (!research) throw new DomainError("RESEARCH_PENDING", "Buscando fuentes…");
   const webFindings = research.findings;
   const { albumSources } = await import("../music/wikipedia");
   const { wikiPhotos, artistPhoto, discogsRelease } = await import("../music/photos");
@@ -372,7 +372,9 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   const wd = sources.length ? await wikidataInfo(sources) : null;
   // Una biografia de la banda no es prueba de lo ocurrido en ESTE album.
   const hasAlbumEvidence = sources.some((source) => source.kind === "album") || !!dg?.notes || !!dg?.credits?.length || webFindings.length > 0;
-  if (!hasAlbumEvidence) throw new DomainError("NO_SOURCES", "Solo encontre datos generales del artista, no evidencia del disco concreto. Aporta enlaces del sello, Bandcamp, entrevistas o prensa local.");
+  // Discos indie: si no hay nada del disco pero sí del artista, igual se arma la ficha con lo que hay (sin inventar).
+  const hasArtistEvidence = sources.some((source) => source.kind === "artist") || (research?.connections?.length ?? 0) > 0;
+  if (!hasAlbumEvidence && !hasArtistEvidence) throw new DomainError("NO_SOURCES", "Casi no hay información de este disco en internet.");
   const photoLists = await Promise.all([
     ...sources.map((s) => wikiPhotos(s.lang, s.title, 6)),
     artistPhoto(a.artist).then((p) => (p ? [p] : [])),

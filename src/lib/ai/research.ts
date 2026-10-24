@@ -44,7 +44,7 @@ export function publicSourceUrl(raw: string): string | null {
   } catch { return null; }
 }
 
-function normalizedUrl(raw: string): string {
+export function normalizedUrl(raw: string): string {
   const url = publicSourceUrl(raw);
   if (!url) return "";
   const u = new URL(url);
@@ -85,7 +85,7 @@ export function verifiedConnections(raw: any[], sourced: ResearchSource[], mainA
   }).slice(0, 10);
 }
 
-function outputText(output: any): string {
+export function outputText(output: any): string {
   return (Array.isArray(output) ? output : [])
     .filter((x: any) => x?.type === "message")
     .flatMap((x: any) => Array.isArray(x.content) ? x.content : [])
@@ -143,7 +143,7 @@ export function toolSources(output: any): ResearchSource[] {
   return result.slice(0, 24);
 }
 
-function parseJson(text: string): any | null {
+export function parseJson(text: string): any | null {
   try { return JSON.parse(text); } catch { /* Algunos modelos escriben un bloque de codigo. */ }
   const a = text.indexOf("{"); const b = text.lastIndexOf("}");
   if (a < 0 || b <= a || b - a > 18000) return null;
@@ -231,8 +231,9 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
     let coverage = researchCoverage(checked, [...findings, ...connections.map(c => ({ sourceUrl: c.sourceUrl, kind: c.kind }))]);
     // Segundo intento SOLO si faltan fuentes. Presupuesto y fallos independientes:
     // un fallo de búsqueda adicional nunca borra la investigación inicial.
-    if (coverage.needsMoreResearch) {
-      const followup = await reserve(db, cfg, { userId, groupId: a.group_id, fn: "album-research", estInputTokens: 8000, estMaxOutputTokens: 1500, fixedCostUsd: webCallUsd * 2 }).catch(() => null);
+    // Discos indie o poco conocidos: si la primera pasada trae poco, se hace una búsqueda profunda.
+    if (coverage.needsMoreResearch || findings.length < 8) {
+      const followup = await reserve(db, cfg, { userId, groupId: a.group_id, fn: "album-research", estInputTokens: 12000, estMaxOutputTokens: 3000, fixedCostUsd: webCallUsd * 4 }).catch(() => null);
       if (followup) {
         let followupSettled = false;
         try {
@@ -240,9 +241,9 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
           const second = await fetch("https://api.openai.com/v1/responses", {
             method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
             body: JSON.stringify({ model: followup.model, instructions: instruction,
-              input: `SEGUNDA BUSQUEDA INDEPENDIENTE del album '${a.title}' de '${a.artist}'. La primera pasada encontró poca cobertura. Investiga específicamente ${missing.join(", ") || "fuentes independientes"}. Busca también en idiomas distintos del inglés y español, sellos pequeños, entrevistas antiguas y publicaciones regionales. Evita repetir estas fuentes: ${used.map(s => s.url).slice(0, 12).join(" ; ")}. No inventes URLs ni relaciones.`,
-              tools: [{ type: "web_search", search_context_size: "medium" }], include: ["web_search_call.action.sources"], store: false, max_output_tokens: 1500 }),
-            signal: AbortSignal.timeout(45000),
+              input: `BUSQUEDA PROFUNDA del album '${a.title}' de '${a.artist}'. Probablemente es un artista independiente o poco conocido y la primera pasada encontró poco. Investiga específicamente ${missing.join(", ") || "fuentes independientes"}. Busca con varias consultas distintas: su pagina de Bandcamp y la descripcion del disco, el sitio o redes del sello, la biografia oficial del artista (Spotify, Apple Music, Deezer), entrevistas en radio, podcasts y canales de YouTube, notas de prensa local o regional del pais del artista (incluida prensa latinoamericana), blogs y fanzines especializados, festivales donde tocaron, creditos en Discogs y MusicBrainz, y publicaciones del propio artista en Instagram o Facebook si son publicas. Busca tambien en otros idiomas. Evita repetir estas fuentes: ${used.map(s => s.url).slice(0, 12).join(" ; ")}. No inventes URLs ni relaciones.`,
+              tools: [{ type: "web_search", search_context_size: "high" }], include: ["web_search_call.action.sources"], store: false, max_output_tokens: 3000 }),
+            signal: AbortSignal.timeout(60000),
           });
           const secondJson = await second.json().catch(() => null);
           if (!second.ok || !secondJson) throw new Error("Secondary research unavailable");
@@ -255,7 +256,7 @@ export async function researchAlbum(db: Db, userId: string, albumId: string, opt
           for (const item of newConnections) if (!connections.some(c => c.kind === item.kind && c.artist.toLowerCase() === item.artist.toLowerCase())) connections.push(item);
           for (const source of secondSources) if (!checked.some(s => normalizedUrl(s.url) === normalizedUrl(source.url))) checked.push(source);
           const calls = (Array.isArray(secondJson.output) ? secondJson.output : []).filter((x: any) => x?.type === "web_search_call").length;
-          await settle(db, cfg, followup, { input: secondJson.usage?.input_tokens ?? 8000, output: secondJson.usage?.output_tokens ?? 1500 }, calls * webCallUsd);
+          await settle(db, cfg, followup, { input: secondJson.usage?.input_tokens ?? 12000, output: secondJson.usage?.output_tokens ?? 3000 }, calls * webCallUsd);
           followupSettled = true;
           coverage = researchCoverage(checked, [...findings, ...connections.map(c => ({ sourceUrl: c.sourceUrl, kind: c.kind }))]);
         } catch {

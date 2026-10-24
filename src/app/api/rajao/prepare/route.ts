@@ -7,6 +7,7 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { aiInBackground, summarize } from "@/lib/ai/oido";
 import { moodsInBackground, nicksInBackground } from "@/lib/ai/moods";
 import { extrasInBackground } from "@/lib/music/extras";
+import { criticsInBackground } from "@/lib/ai/critics";
 import { enqueueAlbumJob } from "@/lib/ai/workQueue";
 import { drainAiJobs } from "@/lib/ai/workRunner";
 
@@ -52,8 +53,9 @@ export async function POST(req: Request) {
   for (const c of cycles) {
     if (left() < 40_000) break;
     await extrasInBackground(db, user.id, ctx.groupId, c.album_id).catch(() => {});
+    await criticsInBackground(db, user.id, ctx.groupId, c.album_id).catch(() => {});
   }
-  done.push("fichas: créditos y canciones");
+  done.push("fichas y crítica");
   // 4) Con el tiempo que quede, avanzar la cola de investigación.
   if (left() > 60_000) await drainAiJobs(db, { maxJobs: 6, budgetMs: left() - 10_000, jobMs: 50_000 }).catch(() => {});
   const pending = Number((await db.query<any>(`SELECT count(*)::int AS n FROM ai_work_queue WHERE group_id=$1 AND status IN ('pending','running')`, [ctx.groupId]))[0]?.n ?? 0);

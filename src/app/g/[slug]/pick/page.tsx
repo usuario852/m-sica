@@ -6,8 +6,9 @@ import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import AlbumSearch from "@/components/AlbumSearch";
-import ScreenTint from "@/components/ScreenTint";
-import { personVars } from "@/lib/people";
+import { schemeVars } from "@/lib/scheme";
+import Recolor from "@/components/rx/Recolor";
+import { Ic } from "@/components/rx/Ic";
 import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
 import { nextSaturday22Lima } from "@/lib/time";
 import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
@@ -36,18 +37,16 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
   const limaSat = new Date(defaultSat.getTime() - 5 * 3600_000);
   const defDate = limaSat.toISOString().slice(0, 10);
   return (
-    <div className="ground ground-page grain" style={personVars(user.avatarColor)}>
-      <ScreenTint color={user.avatarColor} />
-    <main className="main">
-      <div className="stack" style={{ maxWidth: 760, paddingTop: "env(safe-area-inset-top)" }}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <Link className="link-more" href={`/g/${slug}`}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ marginRight: 8 }}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>Volver
-          </Link>
-          <span className="pill">Ciclo {cycle.ordinal}, tu turno</span>
+    <div className="rx-scope pick-rx" style={schemeVars(null, user.avatarColor)}>
+      <Recolor palette={null} fallback={user.avatarColor} />
+    <main className="rx-main push rx-form">
+      <div className="stack">
+        <div className="topbar">
+          <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>
+          <span className="rpill">semana {cycle.ordinal} · tu turno</span>
         </div>
-        <h1 className="display-m">¿Qué les haces escuchar?</h1>
-        <p style={{ fontWeight: 600 }}>No se repiten álbumes, y un artista no vuelve hasta {ARTIST_COOLDOWN} semanas después.</p>
+        <h1 className="ttlA disp">¿Qué les haces escuchar?</h1>
+        <p className="sub">Sin repetir discos · cada artista vuelve en {ARTIST_COOLDOWN} semanas</p>
         <Flash e={q.e ?? mbError ?? undefined} />
         <AlbumSearch slug={slug} action={choose} />
 
@@ -77,7 +76,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
           <div>
             <label htmlFor="ytmUrl">Enlace del álbum en YouTube Music</label>
             <input id="ytmUrl" name="ytmUrl" type="url" placeholder="https://music.youtube.com/playlist?list=OLAK5uy_…" />
-            <p className="hint">Debe ser un enlace de ÁLBUM (OLAK5uy… o /browse/MPRE…). Una canción suelta o una lista exige confirmación.</p>
+            <p className="hint">Enlace del álbum, no de una canción.</p>
           </div>
           <div className="listen-row">
             <input id="ytmConfirmed" name="ytmConfirmed" type="checkbox" style={{ width: 26, height: 26 }} />
@@ -133,9 +132,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
                 <input id="targetTime" name="targetTime" type="time" required defaultValue="22:00" />
               </div>
             </div>
-            <p className="small muted" style={{ margin: 0 }}>
-              Sale automáticamente el sábado a las 10:00 p. m. (hora de Lima). Puedes elegir otra fecha ahora o cambiarla más adelante mientras el álbum esté en curso.
-            </p>
+            <p className="small muted" style={{ margin: 0 }}>Se puede cambiar después.</p>
           </div>
           <div className="actions-bar">
             <button className="btn big" type="submit">Proponer este álbum</button>

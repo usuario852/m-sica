@@ -4,6 +4,8 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Rajao, { type Face } from "./Rajao";
 import { Ic } from "./Ic";
 import { buzz, tick } from "@/lib/sfx";
+import { ytmSearch } from "@/lib/links";
+import Brand from "./Brand";
 
 /**
  * El Rajao en una hoja que sube desde su tarjeta. Primero la conversación (cada uno tiene su propia memoria),
@@ -167,7 +169,7 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
                         ))}
                       </div>
                     )}
-                    {m.sources && m.sources.length > 0 && <div className="rj-src">{m.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.title}</a>)}</div>}
+                    {m.sources && m.sources.length > 0 && <div className="rj-src">{m.sources.map((s) => <a key={s.url} className="srcl" href={s.url} target="_blank" rel="noreferrer"><Brand url={s.url} size={14} label={s.title} />{s.title}</a>)}</div>}
                   </div>
                 ))}
                 {pending && <><div className="rj-msg user"><p>{pending}</p></div><div className="rj-msg assistant"><span className="dots3" aria-label="El Rajao está escribiendo"><i /><i /><i /></span></div></>}
@@ -190,14 +192,15 @@ export default function RajaoSheet({ slug, label }: { slug: string; label: strin
               {recs === null || (busy === "recs" && !recs?.length) ? <div className="rj-wait"><span className="dots3" aria-hidden="true"><i /><i /><i /></span><span>Buscando…</span></div>
                 : recs.length === 0 ? <p className="sub">Nada esta vez. Pide otras.</p>
                 : recs.map((r) => (
-                  <div key={r.deezerId} className="rj-rec glass">
+                  <a key={r.deezerId} className="rj-rec glass press" href={ytmSearch(r.title, r.artist)} target="_blank" rel="noopener noreferrer">
                     {r.cover ? <img src={r.cover} alt="" /> : <i />}
                     <div>
                       <span className="k">{r.kind === "explorar" ? "Para explorar" : "Va con ustedes"}{r.year ? ` · ${r.year}` : ""}</span>
                       <b>{r.title}</b><small>{r.artist}</small>
                       <p>{r.why}</p>
+                      <span className="rj-ytm"><Brand k="ytm" size={16} />Escuchar en YouTube Music</span>
                     </div>
-                  </div>
+                  </a>
                 ))}
               {err && <p className="rflash err" role="alert">{err}</p>}
               {recs !== null && <button className="act press" style={{ marginTop: 12, width: "100%" }} disabled={!!busy || st.out} onClick={() => genRecs(scope)}>{busy === "recs" ? "Pensando…" : "Pensar otras"}</button>}

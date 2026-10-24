@@ -32,6 +32,9 @@ import { after } from "next/server";
 import { loadTracks, tracksLine } from "@/lib/music/tracks";
 import { extrasInBackground, extrasStale, getExtras } from "@/lib/music/extras";
 import Linked, { prepTerms, type LinkTerm } from "@/components/rx/Linked";
+import Brand from "@/components/rx/Brand";
+import { ytmSearch } from "@/lib/links";
+import { criticsInBackground, getCritics } from "@/lib/ai/critics";
 
 export const metadata = { title: "Ficha del álbum" };
 export const maxDuration = 90;
@@ -87,6 +90,9 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   }
   const extras = ficha ? await getExtras(db, a.id) : null;
   if (ficha && !a.is_fixture && (!extras || await extrasStale(db, a.id))) after(() => extrasInBackground(db, user.id, ctx.groupId, a.id));
+  // La crítica externa: solo después de la rajada.
+  const critics = revealed ? await getCritics(db, a.id) : null;
+  if (revealed && !critics && !a.is_fixture) after(() => criticsInBackground(db, user.id, ctx.groupId, a.id));
   const storyFail = !story && ai ? (await aiFailure(db, research ? `story:${a.id}` : `webresearch:${a.id}`)) : null;
   const facts = [
     year && { k: "Año", v: year },
@@ -116,7 +122,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   if (story?.influidoPor?.length || research?.connections?.length) sec.push(["influencias", "De dónde viene"]);
   if (story?.influencia || story?.influyoA?.length) sec.push(["legado", "Lo que dejó"]);
   if (videos.length) sec.push(["videos", "Videos"]);
-  if (revealed && (story?.recepcion || findings.some((f) => f.kind === "recepcion"))) sec.push(["critica", "La crítica"]);
+  if (revealed && (critics?.reviews.length || story?.recepcion || findings.some((f) => f.kind === "recepcion"))) sec.push(["critica", "La crítica"]);
   if (extras?.artist) sec.push(["artista", "El artista"]);
   if (extras?.next.length) sec.push(["despues", "Escuchar después"]);
   sec.push(["fuentes", "Fuentes"]);
@@ -193,7 +199,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {extras?.facts && extras.facts.length > 0 && (
           <section id="curiosidades" className="sec">
             <h2 className="disp">Datos curiosos</h2>
-            <ul className="f-facts">{extras.facts.map((x, i) => <li key={i}><p><L t={x.text} /></p><a className="src" href={x.sourceUrl} target="_blank" rel="noopener noreferrer">{x.sourceTitle} ↗</a></li>)}</ul>
+            <ul className="f-facts">{extras.facts.map((x, i) => <li key={i}><p><L t={x.text} /></p><a className="src srcl" href={x.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={x.sourceUrl} size={14} label={x.sourceTitle} />{x.sourceTitle}</a></li>)}</ul>
           </section>
         )}
         {extras?.gallery && extras.gallery.length > 0 && (
@@ -233,13 +239,13 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                   <dl className="f-grid">{t.credits.map((c) => <div key={c.role}><dt>{c.role}</dt><dd>{c.names.join(", ")}</dd></div>)}</dl>
                 </details>))}</div>
             </>}
-            {extras.discogsUrl && <p className="src">Créditos: <a href={extras.discogsUrl} target="_blank" rel="noopener noreferrer">Discogs ↗</a></p>}
+            {extras.discogsUrl && <p className="src"><a className="srcl" href={extras.discogsUrl} target="_blank" rel="noopener noreferrer"><Brand k="discogs" size={14} />Discogs</a></p>}
           </section>
         )}
         {extras && extras.songs.length > 0 && (
           <section id="historias" className="sec">
             <h2 className="disp">Cada canción</h2>
-            <ol className="f-songs">{extras.songs.map((x, i) => <li key={x.title} id={`song-${i}`}><b>{x.title}</b><p><L t={x.text} self={`#song-${i}`} /></p>{x.url && <a className="src" href={x.url} target="_blank" rel="noopener noreferrer">Genius ↗</a>}</li>)}</ol>
+            <ol className="f-songs">{extras.songs.map((x, i) => <li key={x.title} id={`song-${i}`}><b>{x.title}</b><p><L t={x.text} self={`#song-${i}`} /></p>{x.url && <a className="src srcl" href={x.url} target="_blank" rel="noopener noreferrer"><Brand url={x.url} size={14} />Genius</a>}</li>)}</ol>
           </section>
         )}
         {story && (story.lineaTiempo.length > 0 || story.contexto) && (
@@ -259,7 +265,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {quotes.length > 0 && (
           <section id="citas" className="sec">
             <h2 className="disp">Lo que dijeron</h2>
-            {quotes.map((c, i) => <figure key={i} className="f-quote"><blockquote>“{c.text}”</blockquote><figcaption>{c.who} · <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer">{c.sourceTitle}</a></figcaption></figure>)}
+            {quotes.map((c, i) => <figure key={i} className="f-quote"><blockquote>“{c.text}”</blockquote><figcaption>{c.who} · <a className="srcl" href={c.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={c.sourceUrl} size={14} label={c.sourceTitle} />{c.sourceTitle}</a></figcaption></figure>)}
           </section>
         )}
         {story && (story.influidoPor.length > 0 || (research?.connections?.length ?? 0) > 0) && (
@@ -286,10 +292,17 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
               </a>); })}</div>
           </section>
         )}
-        {revealed && (story?.recepcion || findings.some((f) => f.kind === "recepcion")) && (
+        {revealed && (critics?.reviews.length || story?.recepcion || findings.some((f) => f.kind === "recepcion")) && (
           <section id="critica" className="sec">
             <h2 className="disp">La crítica</h2>
-            {story?.recepcion && <p>{story.recepcion}</p>}
+            {critics?.consensus ? <p className="f-lead">{critics.consensus}</p> : story?.recepcion ? <p>{story.recepcion}</p> : null}
+            {critics && critics.reviews.length > 0 && (
+              <div className="f-crit">{critics.reviews.map((r) => (
+                <a key={r.url} className="f-cr glass press" href={r.url} target="_blank" rel="noopener noreferrer">
+                  <span className="f-cr-h"><Brand url={r.url} size={28} label={r.outlet} /><b>{r.outlet}</b>{r.score && <span className="disp num">{r.score}</span>}</span>
+                  <p>{r.summary}</p>
+                </a>))}</div>
+            )}
           </section>
         )}
         {findings.length > 0 && (
@@ -319,19 +332,19 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             {extras.artist.disco.length > 1 && <>
               <h3 className="h3">Discografía</h3>
               <div className="f-next">{extras.artist.disco.map((d) => (
-                <a key={d.url} className={`f-nx press ${d.isThis ? "this" : ""}`} href={d.url} target="_blank" rel="noopener noreferrer">
+                <a key={d.url} className={`f-nx press ${d.isThis ? "this" : ""}`} href={ytmSearch(d.title, extras.artist!.name)} target="_blank" rel="noopener noreferrer">
                   <span className="f-nx-cv">{d.cover ? <img src={d.cover} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <i>{d.title.charAt(0)}</i>}</span>
                   <small>{d.isThis ? "Este disco" : d.year ?? ""}</small><b>{d.title}</b>
                 </a>))}</div>
             </>}
-            {extras.artist.wikiUrl && <p className="src"><a href={extras.artist.wikiUrl} target="_blank" rel="noopener noreferrer">Wikipedia ↗</a></p>}
+            {extras.artist.wikiUrl && <p className="src"><a className="srcl" href={extras.artist.wikiUrl} target="_blank" rel="noopener noreferrer"><Brand k="wikipedia" size={14} />Wikipedia</a></p>}
           </section>
         )}
         {extras && extras.next.length > 0 && (
           <section id="despues" className="sec">
             <h2 className="disp">Escuchar después</h2>
             <div className="f-next">{extras.next.map((x) => (
-              <a key={x.url} className="f-nx press" href={x.url} target="_blank" rel="noopener noreferrer">
+              <a key={x.url} className="f-nx press" href={ytmSearch(x.title, x.artist)} target="_blank" rel="noopener noreferrer">
                 <span className="f-nx-cv">{x.image ? <img src={x.image} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <i>{x.title.charAt(0)}</i>}</span>
                 <small>{x.why === "artista" ? `Más de ${x.artist}` : "Si te gustó esto"}</small>
                 <b>{x.title}</b><span>{x.artist}</span>
@@ -341,7 +354,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         )}
         <section id="fuentes" className="sec">
           <h2 className="disp">Fuentes</h2>
-          {story?.fuentes?.length ? <ul className="f-src">{story.fuentes.slice(0, 18).map((f, i) => <li key={f.url + i}><a href={f.url} target="_blank" rel="noopener noreferrer">{f.title}</a></li>)}</ul> : <p className="muted">Todavía no hay fuentes.</p>}
+          {story?.fuentes?.length ? <ul className="f-src">{story.fuentes.slice(0, 18).map((f, i) => <li key={f.url + i}><a className="srcl" href={f.url} target="_blank" rel="noopener noreferrer"><Brand url={f.url} size={16} label={f.title} />{f.title}</a></li>)}</ul> : <p className="muted">Todavía no hay fuentes.</p>}
           {story && <form action={albumStoryResetAction.bind(null, slug, a.id)} style={{ marginTop: 10 }}><PendingButton pendingText="Rehaciendo" className="lnk">Rehacer la ficha</PendingButton></form>}
         </section>
 
