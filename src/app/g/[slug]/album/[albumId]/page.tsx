@@ -113,16 +113,16 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   if (story?.resumen || story?.queEs) sec.push(["resumen", "Resumen"]);
   // Datos curiosos: lo de todas las fuentes en un solo lugar, sin repetidos ni obviedades (como la lista de temas).
   const nrm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3);
-  const similar = (a: string, b: string) => { const A = new Set(nrm(a)), B = new Set(nrm(b)); if (!A.size || !B.size) return false; let k = 0; for (const w of A) if (B.has(w)) k++; return k / Math.min(A.size, B.size) >= 0.6; };
+  const similar = (a: string, b: string) => { const A = new Set(nrm(a)), B = new Set(nrm(b)); if (!A.size || !B.size) return false; let k = 0; for (const w of A) if (B.has(w)) k++; return k / Math.min(A.size, B.size) >= 0.5; };
   const trackSet = tracks.map((t) => t.title.toLowerCase()).filter((t) => t.length > 2);
-  const obvious = (t: string) => /\b(incluye|contiene|consta de|tiene)\s+\d+\s+(canciones|temas|pistas)|tracklist|lista de (canciones|temas)/i.test(t) || trackSet.filter((x) => t.toLowerCase().includes(x)).length >= 4;
+  const obvious = (t: string) => /\b(incluye|contiene|consta de|tiene)\s+(\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince)\s+(canciones|temas|pistas)|tracklist|lista de (canciones|temas)|^(el (álbum|disco)|\S+) (fue )?(lanzado|publicado|editado) el \d+ de \w+ de \d{4}[^,;]*\.?$/i.test(t.trim()) || trackSet.filter((x) => t.toLowerCase().includes(x)).length >= 4;
   const topicOf = (t: string): Topic => /portada|cubierta|fotograf|arte del disco|dise[nñ]o gr[aá]fico|artwork/i.test(t) ? "portada"
     : /grab|estudio|produc|mezcl|mastering|ingenier|sesi[oó]n/i.test(t) ? "grabacion"
     : /canci[oó]n|tema |sencillo|single|letra/i.test(t) ? "canciones"
     : /cr[ií]tica|rese[nñ]a|calificaci|puntuaci|premio|nominad|lista de (los )?mejores|ranking/i.test(t) ? "critica" : "contexto";
   const KIND: Record<string, Topic> = { grabacion: "grabacion", canciones: "canciones", recepcion: "critica", contexto: "contexto", influencias: "contexto", otros: "contexto" };
   const factItems: FactItem[] = [];
-  const pushFact = (x: FactItem) => { if (!x.text || obvious(x.text) || factItems.some((y) => similar(y.text, x.text))) return; if (x.topic === "critica" && !revealed) return; factItems.push(x); };
+  const pushFact = (x: FactItem) => { if (!x.text || obvious(x.text) || (x.topic === "critica" && !revealed)) return; const j = factItems.findIndex((y) => similar(y.text, x.text)); if (j < 0) factItems.push(x); else if (x.text.length > factItems[j].text.length * 1.3) factItems[j] = x; };
   for (const x of extras?.facts ?? []) pushFact({ text: x.text, topic: topicOf(x.text), url: x.sourceUrl, source: x.sourceTitle });
   for (const x of findings) pushFact({ text: x.fact, topic: KIND[x.kind] ?? topicOf(x.fact), url: x.sourceUrl, source: x.sourceTitle });
   if (factItems.length) sec.push(["curiosidades", "Datos curiosos"]);
