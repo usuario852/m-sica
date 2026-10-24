@@ -33,6 +33,7 @@ import { loadTracks, tracksLine } from "@/lib/music/tracks";
 import { extrasInBackground, extrasStale, getExtras } from "@/lib/music/extras";
 import Linked, { prepTerms, type LinkTerm } from "@/components/rx/Linked";
 import Brand from "@/components/rx/Brand";
+import Facts, { type FactItem, type Topic } from "@/components/rx/Facts";
 import { ytmSearch } from "@/lib/links";
 import { criticsInBackground, getCritics } from "@/lib/ai/critics";
 
@@ -110,7 +111,21 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const VKIND: Record<string, string> = { clip: "Videoclip", en_vivo: "En vivo", entrevista: "Entrevista", documental: "Documental" };
   const sec: [string, string][] = [];
   if (story?.resumen || story?.queEs) sec.push(["resumen", "Resumen"]);
-  if (extras?.facts?.length) sec.push(["curiosidades", "Datos curiosos"]);
+  // Datos curiosos: lo de todas las fuentes en un solo lugar, sin repetidos ni obviedades (como la lista de temas).
+  const nrm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3);
+  const similar = (a: string, b: string) => { const A = new Set(nrm(a)), B = new Set(nrm(b)); if (!A.size || !B.size) return false; let k = 0; for (const w of A) if (B.has(w)) k++; return k / Math.min(A.size, B.size) >= 0.6; };
+  const trackSet = tracks.map((t) => t.title.toLowerCase()).filter((t) => t.length > 2);
+  const obvious = (t: string) => /\b(incluye|contiene|consta de|tiene)\s+\d+\s+(canciones|temas|pistas)|tracklist|lista de (canciones|temas)/i.test(t) || trackSet.filter((x) => t.toLowerCase().includes(x)).length >= 4;
+  const topicOf = (t: string): Topic => /portada|cubierta|fotograf|arte del disco|dise[nñ]o gr[aá]fico|artwork/i.test(t) ? "portada"
+    : /grab|estudio|produc|mezcl|mastering|ingenier|sesi[oó]n/i.test(t) ? "grabacion"
+    : /canci[oó]n|tema |sencillo|single|letra/i.test(t) ? "canciones"
+    : /cr[ií]tica|rese[nñ]a|calificaci|puntuaci|premio|nominad|lista de (los )?mejores|ranking/i.test(t) ? "critica" : "contexto";
+  const KIND: Record<string, Topic> = { grabacion: "grabacion", canciones: "canciones", recepcion: "critica", contexto: "contexto", influencias: "contexto", otros: "contexto" };
+  const factItems: FactItem[] = [];
+  const pushFact = (x: FactItem) => { if (!x.text || obvious(x.text) || factItems.some((y) => similar(y.text, x.text))) return; if (x.topic === "critica" && !revealed) return; factItems.push(x); };
+  for (const x of extras?.facts ?? []) pushFact({ text: x.text, topic: topicOf(x.text), url: x.sourceUrl, source: x.sourceTitle });
+  for (const x of findings) pushFact({ text: x.fact, topic: KIND[x.kind] ?? topicOf(x.fact), url: x.sourceUrl, source: x.sourceTitle });
+  if (factItems.length) sec.push(["curiosidades", "Datos curiosos"]);
   if (extras?.gallery?.length) sec.push(["fotos", "Fotos"]);
   if (story?.comoSeCreo) sec.push(["grabacion", "Cómo se grabó"]);
   if (story?.banda || story?.miembros?.length || story?.creditos?.length) sec.push(["banda", "La banda"]);
@@ -196,10 +211,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             {story.dato && <blockquote className="f-pull">{story.dato}</blockquote>}
           </section>
         )}
-        {extras?.facts && extras.facts.length > 0 && (
+        {factItems.length > 0 && (
           <section id="curiosidades" className="sec">
             <h2 className="disp">Datos curiosos</h2>
-            <ul className="f-facts">{extras.facts.map((x, i) => <li key={i}><p><L t={x.text} /></p><a className="src srcl" href={x.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={x.sourceUrl} size={14} label={x.sourceTitle} />{x.sourceTitle}</a></li>)}</ul>
+            <Facts items={factItems} terms={terms} />
+            {revealed && research?.disputes?.length ? research.disputes.map((d, i) => <details className="fx-disp glass" key={i}><summary>{d.topic}: dos versiones</summary><p>{d.first.claim} <a className="srcl" href={d.first.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={d.first.sourceUrl} size={14} />{d.first.sourceTitle}</a></p><p>{d.second.claim} <a className="srcl" href={d.second.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={d.second.sourceUrl} size={14} />{d.second.sourceTitle}</a></p><p className="sub">{d.explanation}</p></details>) : null}
           </section>
         )}
         {extras?.gallery && extras.gallery.length > 0 && (
@@ -303,14 +319,6 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
                   <p>{r.summary}</p>
                 </a>))}</div>
             )}
-          </section>
-        )}
-        {findings.length > 0 && (
-          <section className="sec">
-            <h2 className="disp">Más hallazgos</h2>
-            <ResearchShelf findings={findings} />
-            {revealed && research?.disputes?.length ? research.disputes.map((d, i) => <details className="glass" key={i} style={{ padding: "12px 14px", marginTop: 8 }}><summary style={{ fontWeight: 700 }}>{d.topic}: versiones distintas</summary><p>{d.first.claim} <a href={d.first.sourceUrl} target="_blank" rel="noopener noreferrer">{d.first.sourceTitle} ↗</a></p><p>{d.second.claim} <a href={d.second.sourceUrl} target="_blank" rel="noopener noreferrer">{d.second.sourceTitle} ↗</a></p><p className="muted">{d.explanation}</p></details>) : null}
-            {!revealed && <p className="src">La crítica, después de la rajada.</p>}
           </section>
         )}
         {revealed && clubConnections.length > 0 && (
