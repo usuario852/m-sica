@@ -84,7 +84,6 @@ export async function prefsAction(f: FormData) {
     auth.updatePrefs(db, u.id, {
       theme: s(f, "theme") || undefined,
       autoplayReveal: f.get("autoplay") === "on",
-      displayName: s(f, "displayName") || undefined,
     }),
   );
   redirect(withMsg("/settings", "m", "Preferencias guardadas."));
@@ -93,8 +92,15 @@ export async function prefsAction(f: FormData) {
 export async function colorAction(f: FormData) {
   const u = await requireUser();
   const db = await getDb();
-  await guarded("/settings", () => auth.setColor(db, u.id, s(f, "color")));
-  redirect(withMsg("/settings", "m", "Listo, ese es tu color."));
+  await guarded("/profile", () => auth.setColor(db, u.id, s(f, "color")));
+  redirect(withMsg("/profile", "m", "Listo, ese es tu color."));
+}
+
+export async function nameAction(f: FormData) {
+  const u = await requireUser();
+  const db = await getDb();
+  await guarded("/profile", () => auth.updatePrefs(db, u.id, { displayName: s(f, "displayName") }));
+  redirect(withMsg("/profile", "m", "Nombre guardado."));
 }
 
 export async function nickAction(slug: string, f: FormData) {
@@ -102,9 +108,9 @@ export async function nickAction(slug: string, f: FormData) {
   const db = await getDb();
   const { setNick } = await import("@/lib/ai/moods");
   const t = s(f, "nick");
-  await guarded("/settings", () => setNick(db, ctx.groupId, user.id, t));
+  await guarded("/profile", () => setNick(db, ctx.groupId, user.id, t));
   revalidatePath(`/g/${slug}/members`);
-  redirect(withMsg("/settings", "m", t.trim() ? "Listo, ese es tu apodo." : "Apodo borrado: El Rajao te pondrá uno."));
+  redirect(withMsg("/profile", "m", t.trim() ? "Listo, ese es tu apodo." : "Apodo borrado: El Rajao te pondrá uno."));
 }
 
 export async function passwordAction(f: FormData) {

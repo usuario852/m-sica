@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Ic } from "./Ic";
 import { useEffect, useState } from "react";
 import Rajao, { defaultFace, isFace, type Face } from "./Rajao";
 
@@ -48,7 +49,12 @@ export function MeButton({ userId, color }: { userId: string; color: string }) {
     on(); window.addEventListener("rx-face", on);
     return () => window.removeEventListener("rx-face", on);
   }, [userId]);
-  return <Link href="/settings" className="meb press" aria-label="Tu perfil y ajustes"><Rajao face={face} label={color} /></Link>;
+  return (
+    <span className="mebs">
+      <Link href="/settings" className="gearb press" aria-label="Ajustes"><Ic.gear /></Link>
+      <Link href="/profile" className="meb press" aria-label="Tu perfil"><Rajao face={face} label={color} /></Link>
+    </span>
+  );
 }
 
 /** Aviso flotante arriba. Se dispara con toast("Título", "texto"). */

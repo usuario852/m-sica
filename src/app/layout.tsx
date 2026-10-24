@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "Tus clubes privados de música: un álbum, todas las perspectivas.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black-translucent" },
-  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
+  icons: { icon: "/icon.svg?v=2", apple: "/apple-touch-icon.png?v=2" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, minimumScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c0d10" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f7" }] };
 

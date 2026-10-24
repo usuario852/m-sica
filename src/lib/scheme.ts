@@ -61,14 +61,15 @@ export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF"): S
   const [h0, s0] = by[0];
   const grey = s0 < 0.1;
   // Claro: papel luminoso con manchas pastel. Oscuro: noche profunda con manchas del color, sin lavarse.
-  const lo = dark ? 0.13 : 0.66, hi = dark ? 0.32 : 0.88;
-  const keep = (s: number) => (s < 0.1 ? s : Math.min(dark ? 0.75 : 0.8, Math.max(s, dark ? 0.42 : 0.5)));
+  // El color del disco manda (un poco más que el claro/oscuro), pero cada modo se sigue notando.
+  const lo = dark ? 0.16 : 0.6, hi = dark ? 0.38 : 0.84;
+  const keep = (s: number) => (s < 0.1 ? s : Math.min(dark ? 0.82 : 0.88, Math.max(s, dark ? 0.55 : 0.62)));
   const fit = ([h, s]: RGB, k: number) => hsl2rgb([h, keep(s), lo + (hi - lo) * (dark ? 1 - k : k)]);
   const blobs = by.slice(0, 4).map((c, i) => hex(fit(c, [0.35, 0.75, 0.55, 0.9][i % 4])));
   while (blobs.length < 4) blobs.push(blobs[blobs.length % Math.max(1, blobs.length)] ?? hex(fit(by[0], 0.5)));
-  const base = hsl2rgb([h0, grey ? s0 : dark ? 0.32 : 0.4, dark ? 0.075 : 0.93]);
+  const base = hsl2rgb([h0, grey ? s0 : dark ? 0.45 : 0.55, dark ? 0.09 : 0.9]);
   const ink = hsl2rgb([h0, grey ? s0 : Math.min(s0, 0.35), dark ? 0.94 : 0.07]);
-  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : 0.22, 0.17]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : 0.5, 0.97]), 0.6);
+  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : 0.4, 0.2]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : 0.7, 0.92]), 0.58);
   return { base: hex(base), ink: hex(ink), sub: rgba(ink, dark ? 0.68 : 0.64), glass, line: rgba(ink, dark ? 0.16 : 0.12), blobs };
 }
 

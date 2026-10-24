@@ -845,3 +845,13 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .pick-rx .actions-bar .btn { width: 100%; }
 .rx .sheet { background: var(--base); color: var(--ink); }
 .rx .pick-rx input:not([type=checkbox]):not([type=radio]), .rx .pick-rx textarea, .rx .pick-rx select { min-height: 48px !important; height: auto !important; }
+
+/* Archivo: hoja de ordenar y filtrar más simple */
+.rx .seg3 { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.rx .seg3 button { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; border-radius: 999px; font-weight: 800; font-size: 14px; color: var(--sub); background: none; }
+.rx .seg3 button[aria-checked="true"] { background: var(--ink); color: var(--base); }
+
+/* arriba a la derecha: ajustes + tu Rajao (perfil) */
+.rx .mebs { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.rx .gearb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.rx .gearb svg { width: 22px; height: 22px; }
