@@ -35,7 +35,7 @@ export default async function SongsPage({ params, searchParams }: { params: Prom
       <Recolor palette={a.palette} fallback={fb} />
       <main className="rx-main push">
         <div className="topbar">
-          {fromCycle ? <Link className="back press" href={`/g/${slug}/archive/${fromCycle}`}><Ic.back />El club</Link> : <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>}
+          {fromCycle ? <Link className="back press" href={`/g/${slug}/archive/${fromCycle}`}><Ic.back />Archivo</Link> : <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>}
         </div>
         <header className="sg-head">
           <div className="cvw"><RxCover url={a.cover_url} title={a.title} priority /></div>

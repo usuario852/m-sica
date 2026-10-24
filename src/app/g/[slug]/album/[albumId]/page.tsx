@@ -19,12 +19,10 @@ import type { StoryPhoto } from "@/lib/ai/oido";
 import PendingButton from "@/components/PendingButton";
 import CoverAlternatives from "@/components/CoverAlternatives";
 import UploadAlbumCover from "@/components/UploadAlbumCover";
-import ConnectionAtlas from "@/components/ConnectionAtlas";
-import ResearchShelf from "@/components/ResearchShelf";
 import CoverMorph from "@/components/CoverMorph";
 import { countryName } from "@/lib/countries";
 import { aiEnabled } from "@/lib/ai/budget";
-import { getResearch, getSourceLinks, researchAlbum } from "@/lib/ai/research";
+import { getResearch, getSourceLinks, researchAlbum, researchStale } from "@/lib/ai/research";
 import { getStory, captionLine, STORY_VERSION, aiInBackground, aiFailure, albumStory } from "@/lib/ai/oido";
 import AutoRefresh from "@/components/AutoRefresh";
 import { normKey } from "@/lib/domain/cycles";
@@ -34,11 +32,14 @@ import { extrasInBackground, extrasStale, getExtras } from "@/lib/music/extras";
 import Linked, { prepTerms, type LinkTerm } from "@/components/rx/Linked";
 import Brand from "@/components/rx/Brand";
 import Facts, { type FactItem, type Topic } from "@/components/rx/Facts";
+import WikiLayer, { type WikiEntry } from "@/components/rx/WikiLayer";
+import InfluenceMap, { type MapData, type MapNode } from "@/components/rx/InfluenceMap";
+import { wikiInBackground } from "@/lib/ai/wiki";
 import { ytmSearch } from "@/lib/links";
 import { criticsInBackground, getCritics } from "@/lib/ai/critics";
 
 export const metadata = { title: "Ficha del álbum" };
-export const maxDuration = 90;
+export const maxDuration = 300;
 
 export default async function AlbumPage({ params, searchParams }: { params: Promise<{ slug: string; albumId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { slug, albumId } = await params;
@@ -78,7 +79,15 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const ai = aiEnabled();
   const heroPhoto = story?.fotos?.[0] ?? null;
   const inlinePhotos = story?.fotos?.slice(1) ?? [];
-  const names = ficha && story ? [...(story.influidoPor ?? []), ...(story.influyoA ?? [])].slice(0, 12) : [];
+  // Árbol de influencias: quién lo influyó, a quién influyó, quién suena parecido y con quién trabajó.
+  const uniq = (xs: string[], not: string[] = []) => { const seen = new Set(not.map((x) => x.toLowerCase())); seen.add(String(a.artist).toLowerCase()); return xs.map((x) => x.trim()).filter((x) => x && !seen.has(x.toLowerCase()) && (seen.add(x.toLowerCase()), true)); };
+  const conns = research?.connections ?? [];
+  const mFrom = ficha ? uniq([...(story?.influidoPor ?? []), ...conns.filter((c) => c.kind === "influencia_recibida").map((c) => c.artist)]).slice(0, 10) : [];
+  const mTo = ficha ? uniq([...(story?.influyoA ?? []), ...conns.filter((c) => c.kind === "influencia_ejercida").map((c) => c.artist)], mFrom).slice(0, 10) : [];
+  const extrasEarly = ficha ? await getExtras(db, a.id) : null;
+  const mLike = ficha ? uniq([...conns.filter((c) => c.kind === "afinidad").map((c) => c.artist), ...(extrasEarly?.next ?? []).filter((x) => x.why === "parecido").map((x) => x.artist)], [...mFrom, ...mTo]).slice(0, 10) : [];
+  const mWith = ficha ? uniq(conns.filter((c) => c.kind === "produccion" || c.kind === "colaboracion").map((c) => c.artist), [...mFrom, ...mTo, ...mLike]).slice(0, 8) : [];
+  const names = [...mFrom, ...mTo, ...mLike, ...mWith].slice(0, 24);
   const photos = await Promise.all(names.map((nm) => artistPhoto(nm).catch(() => null)));
   const photoOf = (nm: string) => photos[names.indexOf(nm)]?.url ?? null;
   const selfTitled = normKey(a.title) === normKey(a.artist);
@@ -86,11 +95,17 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   const country = countryName(a.country);
   const oldStory = !!story && story.v !== STORY_VERSION;
   if (ai && ficha && !a.is_fixture) {
-    if (!research) after(() => aiInBackground(db, ctx.groupId, `webresearch:${a.id}`, () => researchAlbum(db, user.id, a.id)));
+    if (!research || await researchStale(db, a.id)) after(() => aiInBackground(db, ctx.groupId, `webresearch:${a.id}`, () => researchAlbum(db, user.id, a.id), 6));
     else if (!story || oldStory) after(() => aiInBackground(db, ctx.groupId, `story:${a.id}`, () => albumStory(db, user.id, a.id, { force: oldStory })));
   }
-  const extras = ficha ? await getExtras(db, a.id) : null;
+  const extras = extrasEarly;
   if (ficha && !a.is_fixture && (!extras || await extrasStale(db, a.id))) after(() => extrasInBackground(db, user.id, ctx.groupId, a.id));
+  // Lo que más se toca (el artista y su género) se deja buscado de antemano, así «Ver más» abre al toque.
+  if (ai && ficha && !a.is_fixture && research?.v === 3) after(async () => {
+    await wikiInBackground(db, user.id, ctx.groupId, "banda", a.artist, { album: a.title, artist: a.artist }).catch(() => {});
+    const g0 = (research.genres?.[0]?.name ?? (a.genres ?? [])[0]) as string | undefined;
+    if (g0) await wikiInBackground(db, user.id, ctx.groupId, "genero", g0, { album: a.title, artist: a.artist }).catch(() => {});
+  });
   // La crítica externa: solo después de la rajada.
   const critics = revealed ? await getCritics(db, a.id) : null;
   if (revealed && !critics && !a.is_fixture) after(() => criticsInBackground(db, user.id, ctx.groupId, a.id));
@@ -120,11 +135,12 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
     : /grab|estudio|produc|mezcl|mastering|ingenier|sesi[oó]n/i.test(t) ? "grabacion"
     : /canci[oó]n|tema |sencillo|single|letra/i.test(t) ? "canciones"
     : /cr[ií]tica|rese[nñ]a|calificaci|puntuaci|premio|nominad|lista de (los )?mejores|ranking/i.test(t) ? "critica" : "contexto";
-  const KIND: Record<string, Topic> = { grabacion: "grabacion", canciones: "canciones", recepcion: "critica", contexto: "contexto", influencias: "contexto", otros: "contexto" };
+  const KIND: Record<string, Topic> = { grabacion: "grabacion", canciones: "canciones", recepcion: "critica", contexto: "contexto", influencias: "contexto", portada: "portada", otros: "contexto" };
   const factItems: FactItem[] = [];
   const pushFact = (x: FactItem) => { if (!x.text || obvious(x.text) || (x.topic === "critica" && !revealed)) return; const j = factItems.findIndex((y) => similar(y.text, x.text)); if (j < 0) factItems.push(x); else if (x.text.length > factItems[j].text.length * 1.3) factItems[j] = x; };
+  // Primero la investigación nueva (trae detalle y varias fuentes por dato), después lo de Wikipedia/Genius.
+  for (const x of findings) pushFact({ text: x.fact, topic: KIND[x.kind] ?? topicOf(x.fact), url: x.sourceUrl, source: x.sourceTitle, detail: x.detail, more: x.more });
   for (const x of extras?.facts ?? []) pushFact({ text: x.text, topic: topicOf(x.text), url: x.sourceUrl, source: x.sourceTitle });
-  for (const x of findings) pushFact({ text: x.fact, topic: KIND[x.kind] ?? topicOf(x.fact), url: x.sourceUrl, source: x.sourceTitle });
   if (factItems.length) sec.push(["curiosidades", "Datos curiosos"]);
   if (extras?.gallery?.length) sec.push(["fotos", "Fotos"]);
   if (story?.comoSeCreo) sec.push(["grabacion", "Cómo se grabó"]);
@@ -134,15 +150,60 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   if (story?.lineaTiempo?.length || story?.contexto) sec.push(["tiempo", "Su momento"]);
   sec.push(["datos", "Datos"]);
   if (quotes.length) sec.push(["citas", "Lo que dijeron"]);
-  if (story?.influidoPor?.length || research?.connections?.length) sec.push(["influencias", "De dónde viene"]);
-  if (story?.influencia || story?.influyoA?.length) sec.push(["legado", "Lo que dejó"]);
+  if (names.length || story?.influencia) sec.push(["conexiones", "Influencias"]);
   if (videos.length) sec.push(["videos", "Videos"]);
   if (revealed && (critics?.reviews.length || story?.recepcion || findings.some((f) => f.kind === "recepcion"))) sec.push(["critica", "La crítica"]);
   if (extras?.artist) sec.push(["artista", "El artista"]);
   if (extras?.next.length) sec.push(["despues", "Escuchar después"]);
   sec.push(["fuentes", "Fuentes"]);
-  // Palabras enlazadas (como Wikipedia): canciones, músicos, influencias, discos del artista y del club.
-  const T: LinkTerm[] = [];
+  const wd = story?.datos;
+  // ---------- Glosario: tocar una palabra subrayada abre una hoja con lo que sabemos (como Wikipedia) ----------
+  const wikiMore = (name: string, k: string) => `/g/${slug}/wiki?q=${encodeURIComponent(name)}&k=${k}&a=${a.id}${fromCycle ? `&from=${fromCycle}` : ""}`;
+  const KL: Record<string, string> = { persona: "Persona", banda: "Artista", sello: "Sello", estudio: "Estudio", lugar: "Lugar", genero: "Género", disco: "Disco", otro: "Tema" };
+  const entries: WikiEntry[] = [];
+  const eIdx = new Map<string, string>();
+  const addE = (k: string, title: string, e: Partial<WikiEntry> = {}, idHint?: string): string => {
+    const key = title.toLowerCase().trim();
+    const prev = eIdx.get(key);
+    if (prev) {
+      const p = entries.find((x) => x.id === prev)!;
+      if (!p.about && e.about) p.about = e.about; if (!p.photo && e.photo) p.photo = e.photo;
+      if (!p.meta && e.meta) p.meta = e.meta; if (!p.src && e.src) p.src = e.src; if (!p.refs?.length && e.refs?.length) p.refs = e.refs;
+      return prev;
+    }
+    const id = idHint ?? `e${entries.length}`;
+    entries.push({ id, title, kind: KL[k] ?? "Tema", about: e.about ?? null, meta: e.meta ?? null, photo: e.photo ?? null, refs: e.refs ?? [], src: e.src ?? null, listen: ["banda", "persona", "genero", "disco"].includes(k) ? ytmSearch(title) : null, more: wikiMore(title, k) });
+    eIdx.set(key, id);
+    return id;
+  };
+  const ra = research?.artist;
+  const artistId = addE("banda", a.artist, {
+    about: ra?.about ?? extras?.artist?.antes ?? story?.banda ?? null, meta: ra?.origin || null, photo: extras?.artist?.photo ?? null,
+    refs: (ra?.members ?? []).map((m) => m.name).slice(0, 8), src: ra?.sourceUrl ? { url: ra.sourceUrl, title: ra.sourceTitle ?? "" } : extras?.artist?.wikiUrl ? { url: extras.artist.wikiUrl, title: "Wikipedia" } : null,
+  }, "artist");
+  for (const m of ra?.members ?? []) addE("persona", m.name, { meta: m.role || null });
+  const gnorm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, "");
+  const rgenres = research?.genres ?? [];
+  const genreIds: string[] = [];
+  for (const g of [...new Set([...(a.genres ?? []) as string[], ...rgenres.map((x) => x.name)])].slice(0, 8)) {
+    const m = rgenres.find((x) => gnorm(x.name) === gnorm(g) || gnorm(x.name).includes(gnorm(g)) || gnorm(g).includes(gnorm(x.name)));
+    const sg = story?.genero && gnorm(story.genero.nombre) === gnorm(g) ? story.genero.explicacion : null;
+    genreIds.push(addE("genero", g, { about: m?.about ?? sg, meta: m?.origin || null, refs: m?.refs ?? [] }));
+  }
+  for (const gl of research?.glossary ?? []) addE(gl.kind, gl.term, { about: gl.about, src: gl.sourceUrl ? { url: gl.sourceUrl, title: gl.sourceTitle ?? "" } : null });
+  const CK: Record<string, string> = { influencia_recibida: "Lo influyó", influencia_ejercida: "Influido por este disco o artista", produccion: "Producción", colaboracion: "Colaboración", afinidad: "Suena parecido" };
+  for (const c of conns) addE("banda", c.artist, { about: c.detail, meta: CK[c.kind] ?? null, photo: photoOf(c.artist), src: { url: c.sourceUrl, title: c.sourceTitle } });
+  for (const nm of names) addE("banda", nm, { photo: photoOf(nm), meta: mFrom.includes(nm) ? "Lo influyó" : mTo.includes(nm) ? "Recibió su influencia" : mLike.includes(nm) ? "Suena parecido" : "Trabajaron juntos" });
+  for (const c of extras?.credits ?? []) for (const nm of c.names) addE("persona", nm, { meta: `${c.role} en este disco` });
+  for (const m of story?.miembros ?? []) addE("persona", m.nombre, { meta: m.rol || null });
+  for (const x of wd?.sello ?? []) addE("sello", x, {});
+  for (const x of wd?.grabado ?? []) addE("estudio", x, {});
+  for (const x of wd?.productores ?? []) addE("persona", x, { meta: "Producción" });
+  const node = (nm: string): MapNode => ({ name: nm, photo: photoOf(nm), wiki: eIdx.get(nm.toLowerCase()) ?? addE("banda", nm) });
+  const mapData: MapData = { center: { name: a.artist, photo: extras?.artist?.photo ?? null, wiki: artistId }, from: mFrom.map(node), to: mTo.map(node), like: mLike.map(node), with: mWith.map(node) };
+  const W = (title: string) => { const id = eIdx.get(title.toLowerCase().trim()); return id ? `#w:${id}` : null; };
+  // Palabras enlazadas (como Wikipedia): primero el glosario (abre la hoja), después canciones, discos y secciones.
+  const T: LinkTerm[] = entries.filter((e) => e.id !== "artist" || !selfTitled).map((e) => ({ term: e.title, href: `#w:${e.id}` }));
   (extras?.songs ?? []).forEach((x, i) => T.push({ term: x.title, href: `#song-${i}` }));
   for (const t of tracks) if (!T.some((x) => x.term === t.title)) T.push({ term: t.title, href: `/g/${slug}/songs/${a.id}${fromCycle ? `?from=${fromCycle}` : ""}` });
   for (const c of extras?.credits ?? []) for (const nm of c.names) T.push({ term: nm, href: "#toca" });
@@ -153,7 +214,6 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   if (!selfTitled) T.push({ term: a.artist, href: "#artista" });
   const terms = prepTerms(T.filter((t) => t.term.toLowerCase() !== a.title.toLowerCase()));
   const L = ({ t, self }: { t: string; self?: string }) => <Linked text={t} terms={terms} self={self} />;
-  const wd = story?.datos;
   const dataRows = [
     ["Salió", wd?.publicado ? fmtDate(wd.publicado) : year],
     ["Sello", wd?.sello?.length ? wd.sello.join(", ") : a.label],
@@ -170,7 +230,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
     <main className="rx-main push rx-form">
       <article className="ficha">
         <div className="topbar">
-          {fromCycle ? <Link className="back press" href={`/g/${slug}/archive/${fromCycle}`}><Ic.back />El club</Link> : <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>}
+          {fromCycle ? <Link className="back press" href={`/g/${slug}/archive/${fromCycle}`}><Ic.back />Archivo</Link> : <Link className="back press" href={`/g/${slug}`}><Ic.back />Semana</Link>}
           <span className="rpill">{revealed ? "revelado" : "en escucha"}</span>
         </div>
         {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
@@ -182,7 +242,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             <p className="mt">{[year, pk ? (cyc?.picker_id === user.id ? "lo trajiste tú" : `la eligió ${pk.display_name}`) : null].filter(Boolean).join(" · ")}</p>
           </div>
         </header>
-        {(a.genres ?? []).length > 0 && <div className="gchips">{(a.genres as string[]).slice(0, 4).map((g) => <span key={g} className="gchip">{g}</span>)}</div>}
+        {genreIds.length > 0 && <div className="gchips">{genreIds.slice(0, 5).map((id) => { const e = entries.find((x) => x.id === id)!; return <a key={id} href={`#w:${id}`} className="gchip press">{e.title}{e.about ? <Ic.chev /> : null}</a>; })}</div>}
         {revealed && cyc && (
           <nav className="seg2" aria-label="Vista del disco">
             <Link href={`/g/${slug}/archive/${cyc.id}`}>El club</Link>
@@ -214,7 +274,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {factItems.length > 0 && (
           <section id="curiosidades" className="sec">
             <h2 className="disp">Datos curiosos</h2>
-            <Facts items={factItems} terms={terms} />
+            <Facts items={factItems} />
             {revealed && research?.disputes?.length ? research.disputes.map((d, i) => <details className="fx-disp glass" key={i}><summary>{d.topic}: dos versiones</summary><p>{d.first.claim} <a className="srcl" href={d.first.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={d.first.sourceUrl} size={14} />{d.first.sourceTitle}</a></p><p>{d.second.claim} <a className="srcl" href={d.second.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={d.second.sourceUrl} size={14} />{d.second.sourceTitle}</a></p><p className="sub">{d.explanation}</p></details>) : null}
           </section>
         )}
@@ -284,18 +344,11 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
             {quotes.map((c, i) => <figure key={i} className="f-quote"><blockquote>“{c.text}”</blockquote><figcaption>{c.who} · <a className="srcl" href={c.sourceUrl} target="_blank" rel="noopener noreferrer"><Brand url={c.sourceUrl} size={14} label={c.sourceTitle} />{c.sourceTitle}</a></figcaption></figure>)}
           </section>
         )}
-        {story && (story.influidoPor.length > 0 || (research?.connections?.length ?? 0) > 0) && (
-          <section id="influencias" className="sec">
-            <h2 className="disp">De dónde viene</h2>
-            {story.influidoPor.length > 0 && <div className="mag-people">{story.influidoPor.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div>}
-            <ConnectionAtlas artist={a.artist} album={a.title} connections={research?.connections ?? []} />
-          </section>
-        )}
-        {story && (story.influencia || story.influyoA.length > 0) && (
-          <section id="legado" className="sec">
-            <h2 className="disp">Lo que dejó</h2>
-            {story.influencia && <p><L t={story.influencia} self="#legado" /></p>}
-            {story.influyoA.length > 0 && <div className="mag-people">{story.influyoA.map((x) => <ArtistChip key={x} name={x} photo={photoOf(x)} />)}</div>}
+        {(names.length > 0 || story?.influencia) && (
+          <section id="conexiones" className="sec">
+            <h2 className="disp">Influencias</h2>
+            {story?.influencia && <p><L t={story.influencia} /></p>}
+            {names.length > 0 && <InfluenceMap data={mapData} />}
           </section>
         )}
         {videos.length > 0 && (
@@ -330,11 +383,13 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
         {extras?.artist && (
           <section id="artista" className="sec">
             <h2 className="disp">El artista</h2>
-            <div className="f-art">
+            <a className="f-art press" href="#w:artist">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {extras.artist.photo && <img src={extras.artist.photo} alt={extras.artist.name} loading="lazy" referrerPolicy="no-referrer" />}
-              <b className="disp">{extras.artist.name}</b>
-            </div>
+              <span><b className="disp">{extras.artist.name}</b>{ra?.origin && <small>{ra.origin}</small>}</span>
+            </a>
+            {ra?.about && <p><L t={ra.about} self="#w:artist" /></p>}
+            {(ra?.members?.length ?? 0) > 0 && <dl className="f-grid">{ra!.members.map((m) => <div key={m.name}><dt>{m.role || "Integrante"}</dt><dd>{W(m.name) ? <a className="wl" href={W(m.name)!}>{m.name}</a> : m.name}</dd></div>)}</dl>}
             {extras.artist.antes && <><h3 className="h3">Antes de este disco</h3><p><L t={extras.artist.antes} self="#artista" /></p></>}
             {extras.artist.despues && <><h3 className="h3">Después</h3><p><L t={extras.artist.despues} self="#artista" /></p></>}
             {extras.artist.disco.length > 1 && <>
@@ -403,6 +458,7 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
           </details>
         )}
       </article>
+      <WikiLayer entries={entries} />
     </main>
     </div>
   );

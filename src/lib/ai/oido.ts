@@ -294,9 +294,9 @@ export interface Story {
   createdAt: string;
 }
 
-export const STORY_VERSION = 6;
-const STORY_KEY = (id: string) => `story6:${id}`;
-const OLD_KEYS = (id: string) => [`story5:${id}`, `story4:${id}`, `story3:${id}`, `story2:${id}`];
+export const STORY_VERSION = 7;
+const STORY_KEY = (id: string) => `story7:${id}`;
+const OLD_KEYS = (id: string) => [`story6:${id}`, `story5:${id}`, `story4:${id}`, `story3:${id}`, `story2:${id}`];
 
 /** La ficha guardada (o la versión anterior, si todavía no se rehízo). */
 export async function getStory(db: Db, albumId: string): Promise<Story | null> {
@@ -373,7 +373,7 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
   // Una biografia de la banda no es prueba de lo ocurrido en ESTE album.
   const hasAlbumEvidence = sources.some((source) => source.kind === "album") || !!dg?.notes || !!dg?.credits?.length || webFindings.length > 0;
   // Discos indie: si no hay nada del disco pero sí del artista, igual se arma la ficha con lo que hay (sin inventar).
-  const hasArtistEvidence = sources.some((source) => source.kind === "artist") || (research?.connections?.length ?? 0) > 0;
+  const hasArtistEvidence = sources.some((source) => source.kind === "artist") || (research?.connections?.length ?? 0) > 0 || !!research?.artist;
   if (!hasAlbumEvidence && !hasArtistEvidence) throw new DomainError("NO_SOURCES", "Casi no hay información de este disco en internet.");
   const photoLists = await Promise.all([
     ...sources.map((s) => wikiPhotos(s.lang, s.title, 6)),
@@ -388,13 +388,15 @@ export async function albumStory(db: Db, userId: string, albumId: string, opts: 
       album: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, temas: tracks,
       fuentes: sources.map((s) => ({ titulo: s.title, tipo: s.kind, texto: s.text.slice(0, s.kind === "album" ? 8000 : 3500) })),
       discogs: dg ? { pais: dg.country, año: dg.year, notas: dg.notes, creditos: dg.credits.slice(0, 24) } : null,
-      evidencias_web: webFindings.map((f) => ({ tipo: f.kind, dato: f.fact, url: f.sourceUrl, medio: f.sourceTitle })),
+      evidencias_web: webFindings.map((f) => ({ tipo: f.kind, dato: f.detail ? `${f.fact} ${f.detail}` : f.fact, url: f.sourceUrl, medio: f.sourceTitle })),
+      artista_web: research?.artist ? { resumen: research.artist.about, origen: research.artist.origin, integrantes: research.artist.members } : null,
+      conexiones_web: (research?.connections ?? []).map((c) => ({ artista: c.artist, tipo: c.kind, detalle: c.detail })),
       wikidata: wd ? { publicado: wd.publicado, sello: wd.sello, productores: wd.productores, grabado_en: wd.grabado, generos: wd.generos, premios: wd.premios, influido_por: wd.influidoPor, influyo_a: wd.influyoA } : null,
       fotos_candidatas: candidates.map((p) => ({ id: p.id, fuente: p.source, descripcion: p.caption })),
     }),
     maxOut: 2200,
   }, 55_000);
-  const all = [...sources.map((s) => s.text), ...webFindings.map((f) => f.fact), dg?.notes ?? "", ...(dg?.credits ?? []).map((c) => c.name), ...(wd ? [...wd.influidoPor, ...wd.influyoA, ...wd.premios, ...wd.productores, ...wd.sello, ...wd.grabado] : []), wd?.publicado ?? ""].join("\n").toLowerCase();
+  const all = [...sources.map((s) => s.text), ...webFindings.map((f) => `${f.fact} ${f.detail ?? ""}`), research?.artist?.about ?? "", ...(research?.artist?.members ?? []).map((m) => m.name), ...(research?.connections ?? []).map((c) => c.artist), dg?.notes ?? "", ...(dg?.credits ?? []).map((c) => c.name), ...(wd ? [...wd.influidoPor, ...wd.influyoA, ...wd.premios, ...wd.productores, ...wd.sello, ...wd.grabado] : []), wd?.publicado ?? ""].join("\n").toLowerCase();
   const keep = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => String(x).trim()).filter((x: string) => x.length > 1 && all.includes(x.toLowerCase())).slice(0, 8);
   const t = (x: any, max = 600) => plain(String(x ?? "")).slice(0, max);
   const fotos: StoryPhoto[] = (Array.isArray(out.fotos) ? out.fotos : [])

@@ -666,3 +666,11 @@ export async function importLinkEvidenceAction(slug: string, f: FormData) {
   revalidatePath(back);
   redirect(withMsg(back, 'm', 'Evidencia vinculada y cambio auditado.'));
 }
+
+/** Cambia el tema al instante (lo aplica el teléfono antes de guardar); sin recargar ni salir de la página. */
+export async function themeAction(theme: string): Promise<{ ok: boolean }> {
+  const u = await requireUser();
+  if (!["system", "light", "dark"].includes(theme)) return { ok: false };
+  await auth.updatePrefs(await getDb(), u.id, { theme });
+  return { ok: true };
+}

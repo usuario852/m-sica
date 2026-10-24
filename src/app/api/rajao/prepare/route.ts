@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   // 1) Rehacer la investigación (con citas de otros músicos): se encola una sola vez por pedido.
   if (data?.research) {
     for (const c of cycles) {
-      await db.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`, [ctx.groupId, [`research2:${c.album_id}`, `fail:webresearch:${c.album_id}`]]);
+      await db.query(`DELETE FROM ai_outputs WHERE group_id=$1 AND key = ANY($2::text[])`, [ctx.groupId, [`research3:${c.album_id}`, `fail:webresearch:${c.album_id}`]]);
       await enqueueAlbumJob(db, ctx.groupId, c.album_id, user.id, "album_research", { rerun: true });
     }
     done.push(`investigación encolada (${cycles.length})`);

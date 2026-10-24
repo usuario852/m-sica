@@ -2,6 +2,7 @@ import SoundToggle from "@/components/SoundToggle";
 import PushToggle from "@/components/PushToggle";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
+import ThemePicker from "@/components/rx/ThemePicker";
 import { logoutAction, passwordAction, prefsAction } from "../actions";
 import { homeFor, requireUser } from "@/lib/session";
 import { schemeVars } from "@/lib/scheme";
@@ -30,11 +31,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <form action={prefsAction} className="set glass">
           <div className="setrow col">
             <label htmlFor="theme">Tema</label>
-            <select id="theme" name="theme" defaultValue={user.theme}>
-              <option value="system">Como el teléfono</option>
-              <option value="light">Claro</option>
-              <option value="dark">Oscuro</option>
-            </select>
+            <ThemePicker current={user.theme} />
           </div>
           <div className="setrow">
             <label htmlFor="autoplay" style={{ margin: 0, color: "var(--ink)", fontSize: 15 }}>Que la revelación avance sola</label>

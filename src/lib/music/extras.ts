@@ -27,7 +27,7 @@ export interface Extras { credits: Credit[]; perTrack: TrackCredits[]; discogsUr
 
 const TTL = 30 * 86_400_000;
 const UA = () => process.env.MB_USER_AGENT ?? "musica/0.1";
-const KEY = (albumId: string) => `extras2:${albumId}`;
+const KEY = (albumId: string) => `extras3:${albumId}`;
 const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
 
 async function cachedJson(key: string, url: string, headers: Record<string, string> = {}): Promise<any> {
@@ -42,12 +42,16 @@ async function cachedJson(key: string, url: string, headers: Record<string, stri
 }
 
 export async function getExtras(db: Db, albumId: string): Promise<Extras | null> {
-  const r = await db.query<any>(`SELECT key, payload FROM ai_outputs WHERE key = ANY($1::text[]) ORDER BY key DESC`, [[KEY(albumId), `extras1:${albumId}`]]);
+  const r = await db.query<any>(`SELECT key, payload FROM ai_outputs WHERE key = ANY($1::text[]) ORDER BY key DESC`, [[KEY(albumId), `extras2:${albumId}`, `extras1:${albumId}`]]);
   return r[0]?.payload ?? null;
 }
 /** true si todavía no está la versión nueva (con artista, curiosidades y galería). */
+/** También se rehace cuando llega una investigación web más nueva (más fuentes para los datos curiosos). */
 export async function extrasStale(db: Db, albumId: string): Promise<boolean> {
-  return !(await db.query(`SELECT 1 FROM ai_outputs WHERE key=$1`, [KEY(albumId)]))[0];
+  const r = await db.query<any>(`SELECT key, created_at FROM ai_outputs WHERE key = ANY($1::text[])`, [[KEY(albumId), `research3:${albumId}`]]);
+  const ex = r.find((x) => x.key === KEY(albumId)); const rs = r.find((x) => x.key !== KEY(albumId));
+  if (!ex) return true;
+  return !!rs && new Date(rs.created_at).getTime() > new Date(ex.created_at).getTime() + 1000;
 }
 
 // ---------- el artista: discografía (Deezer) ----------
@@ -200,7 +204,7 @@ async function buildExtras(db: Db, userId: string, albumId: string): Promise<voi
     ...wiki.map((w) => ({ title: `Wikipedia (${w.lang}): ${w.title}`, url: w.url, text: w.text.slice(0, w.kind === "album" ? 9000 : 5000) })),
     ...(dgRel?.notes ? [{ title: "Discogs: notas del lanzamiento", url: dg?.url ?? "https://www.discogs.com", text: dgRel.notes.slice(0, 2500) }] : []),
     ...gn.slice(0, 6).map((g) => ({ title: `Genius: ${g.title}`, url: g.url, text: g.about.slice(0, 900) })),
-    ...((research?.findings ?? []).slice(0, 20).map((f) => ({ title: f.sourceTitle, url: f.sourceUrl, text: f.fact }))),
+    ...((research?.findings ?? []).slice(0, 24).map((f) => ({ title: f.sourceTitle, url: f.sourceUrl, text: f.detail ? `${f.fact} ${f.detail}` : f.fact }))),
   ];
   const artistWiki = wiki.find((w) => w.kind === "artist") ?? null;
   let facts: Fact[] = [];
@@ -244,5 +248,9 @@ async function buildExtras(db: Db, userId: string, albumId: string): Promise<voi
 }
 
 export async function extrasInBackground(db: Db, userId: string, groupId: string, albumId: string): Promise<void> {
-  await aiInBackground(db, groupId, KEY(albumId), () => buildExtras(db, userId, albumId), 10);
+  if (!(await extrasStale(db, albumId))) return;
+  // aiInBackground no repite si la clave ya existe: la clave del trabajo incluye la versión de la investigación.
+  const rs = (await db.query<any>(`SELECT created_at FROM ai_outputs WHERE key=$1`, [`research3:${albumId}`]))[0];
+  const job = `extrasjob:${albumId}:${rs ? new Date(rs.created_at).getTime() : 0}`;
+  await aiInBackground(db, groupId, job, async () => { await buildExtras(db, userId, albumId); await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,'{}') ON CONFLICT (key) DO NOTHING`, [job, groupId]); }, 10);
 }

@@ -54,3 +54,16 @@ export async function generateTrajectoryReading(db: Db, viewerId: string, groupI
     ON CONFLICT(key) DO UPDATE SET payload=$3, created_at=now()`, [CACHE(groupId, memberId), groupId, JSON.stringify(reading)]);
   return reading;
 }
+
+/** Sin botones: la lectura se arma sola (al abrir el perfil o en el cron diario) cuando hay reseñas nuevas. */
+export async function trajectoryInBackground(db: Db, viewerId: string, groupId: string, memberId: string): Promise<void> {
+  if (!aiEnabled()) return;
+  const { entries, fingerprint, total } = await context(db, viewerId, groupId, memberId);
+  if (entries.length < 2 || await readCache(db, groupId, memberId, fingerprint, total)) return;
+  const { aiInBackground } = await import("./oido");
+  await aiInBackground(db, groupId, `trajrun:${memberId}:${fingerprint.slice(0, 16)}`, () => generateTrajectoryReading(db, viewerId, groupId, memberId), 4);
+}
+export async function trajectoriesInBackground(db: Db, viewerId: string, groupId: string): Promise<void> {
+  const { listTrajectoryMembers } = await import("../domain/memberTrajectory");
+  for (const m of await listTrajectoryMembers(db, viewerId, groupId)) if (m.reviewed >= 2) await trajectoryInBackground(db, viewerId, groupId, m.id).catch(() => {});
+}

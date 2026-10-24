@@ -1,56 +1,69 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Brand, { brandOf } from "./Brand";
-import Linked, { type LinkTerm } from "./Linked";
+import Sheet from "./Sheet";
+import { Ic } from "./Ic";
 import { buzz, tick } from "@/lib/sfx";
 
 /**
- * Datos del disco en un solo lugar: lo curioso de todas las fuentes, sin repetidos ni obviedades.
- * Tarjetas con el logo y el nombre de la fuente (tocar la tarjeta abre la fuente), filtros por tema
- * y 6 de entrada con «Ver más».
+ * «¿Sabías que…?»: un dato a la vez, en una sola tarjeta que ocupa poco. Se pasa con las flechas o deslizando.
+ * Tocar el dato abre una hoja con el detalle y de dónde sale (la fuente no se muestra en la tarjeta).
  */
 export type Topic = "grabacion" | "contexto" | "canciones" | "portada" | "critica";
-export interface FactItem { text: string; topic: Topic; url: string; source: string }
+export interface FactItem { text: string; topic: Topic; url: string; source: string; detail?: string; more?: { url: string; title: string }[] }
 const LABEL: Record<Topic, string> = { grabacion: "Grabación", contexto: "Contexto", canciones: "Canciones", portada: "Portada", critica: "Crítica" };
-const ORDER: Topic[] = ["grabacion", "canciones", "contexto", "portada", "critica"];
 
-/** Nombre corto y legible de la fuente: «Pitchfork», «Wikipedia», «subpop.com». */
 function sourceName(url: string, title: string): string {
   const b = brandOf(url);
   if (b.file) return b.name;
   const t = title.replace(/\s*[|·–-]\s*.*$/, "").trim();
-  return t && t.length <= 28 && !/^https?:/.test(t) ? t : b.name.replace(/^www\./, "");
+  return t && t.length <= 32 && !/^https?:/.test(t) ? t : b.name.replace(/^www\./, "");
 }
 
-export default function Facts({ items, terms }: { items: FactItem[]; terms: LinkTerm[] }) {
-  const [topic, setTopic] = useState<Topic | "todo">("todo");
-  const [all, setAll] = useState(false);
-  const topics = ORDER.filter((t) => items.some((x) => x.topic === t));
-  const list = items.filter((x) => topic === "todo" || x.topic === topic);
-  const shown = all ? list : list.slice(0, 6);
-  const pick = (t: Topic | "todo") => { setTopic(t); setAll(false); tick(1100, 0.03); buzz(5); };
+export default function Facts({ items }: { items: FactItem[] }) {
+  const [i, setI] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [open, setOpen] = useState(false);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const n = items.length;
+  if (!n) return null;
+  const go = (d: 1 | -1) => { setDir(d); setI((x) => (x + d + n) % n); tick(d > 0 ? 1200 : 1000, 0.025); buzz(4); };
+  const x = items[i];
+  const srcs = [{ url: x.url, title: x.source }, ...(x.more ?? [])];
   return (
     <>
-      {topics.length > 1 && (
-        <div className="fx-chips" role="tablist" aria-label="Temas">
-          <button type="button" role="tab" aria-selected={topic === "todo"} onClick={() => pick("todo")}>Todo <small>{items.length}</small></button>
-          {topics.map((t) => <button key={t} type="button" role="tab" aria-selected={topic === t} onClick={() => pick(t)}>{LABEL[t]} <small>{items.filter((x) => x.topic === t).length}</small></button>)}
+      <div className="fd glass"
+        onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        onTouchEnd={(e) => {
+          const t = touch.current; touch.current = null; if (!t) return;
+          const dx = e.changedTouches[0].clientX - t.x, dy = e.changedTouches[0].clientY - t.y;
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1);
+        }}>
+        <span className="eyebrow">¿Sabías que…?<em>{LABEL[x.topic]}</em></span>
+        <button type="button" className="fd-card" key={i} style={{ animationName: dir > 0 ? "fdIn" : "fdInL" }} onClick={() => { setOpen(true); buzz(5); }} aria-label={`${x.text}. Ver detalle`}>
+          <p>{x.text}</p>
+          <small>Tocar para ver más</small>
+        </button>
+        {n > 1 && (
+          <div className="fd-nav">
+            <button type="button" className="press" onClick={() => go(-1)} aria-label="Dato anterior"><Ic.back /></button>
+            <span className="num">{i + 1} de {n}</span>
+            <button type="button" className="press fd-next" onClick={() => go(1)} aria-label="Dato siguiente"><Ic.back /></button>
+          </div>
+        )}
+      </div>
+      <Sheet open={open} onClose={() => setOpen(false)} label="Dato curioso">
+        <div className="wk">
+          <span className="eyebrow">{LABEL[x.topic]}</span>
+          <h3 className="disp fd-h">{x.text}</h3>
+          {x.detail && <p className="wk-about">{x.detail}</p>}
+          <p className="wk-lb">De dónde sale</p>
+          <div className="fd-srcs">{srcs.map((s) => (
+            <a key={s.url} className="fd-src press" href={s.url} target="_blank" rel="noopener noreferrer"><Brand url={s.url} size={20} label={sourceName(s.url, s.title)} /><span>{sourceName(s.url, s.title)}</span><Ic.chev /></a>
+          ))}</div>
+          {n > 1 && <button type="button" className="wk-more press" style={{ marginTop: 14 }} onClick={() => go(1)}>Siguiente dato<Ic.chev /></button>}
         </div>
-      )}
-      <ul className="fx-list">
-        {shown.map((x, i) => (
-          <li key={x.text} className="fx glass" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
-            <span className="fx-t">{LABEL[x.topic]}</span>
-            <p><Linked text={x.text} terms={terms} /></p>
-            <a className="fx-src press" href={x.url} target="_blank" rel="noopener noreferrer">
-              <Brand url={x.url} size={18} label={sourceName(x.url, x.source)} /><span>{sourceName(x.url, x.source)}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      {list.length > 6 && (
-        <button type="button" className="fx-more press" onClick={() => { setAll(!all); buzz(5); }}>{all ? "Ver menos" : `Ver ${list.length - 6} más`}</button>
-      )}
+      </Sheet>
     </>
   );
 }

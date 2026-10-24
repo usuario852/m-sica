@@ -56,7 +56,8 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
       m.content = s.base;
       document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][media]').forEach((x) => (x.content = s.base));
     };
-    const set = () => { const next = make(); from = target.current ? cur() : null; target.current = next; k = from ? 0 : 1; paintChrome(); };
+    // instant: al cambiar claro/oscuro el fondo cambia de golpe junto con los textos (sin un segundo de colores cruzados).
+    const set = (instant = false) => { const next = make(); from = target.current && !instant ? cur() : null; target.current = next; k = from ? 0 : 1; paintChrome(); if (instant) draw(performance.now()); };
     set();
     const draw = (now: number) => {
       const dt = now - last; last = now;
@@ -82,7 +83,10 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     const onPal = (e: Event) => { const d = (e as CustomEvent).detail as { palette: unknown; fallback?: string } | null; pal.current = d ? d.palette : base.current.palette; fb.current = d ? d.fallback : base.current.fallback; set(); };
     const onMotion = () => { motion = getMotion(); };
     const mq = matchMedia("(prefers-color-scheme: dark)");
-    const onScheme = () => set();
+    const onScheme = () => set(true);
+    // El tema elegido en Ajustes cambia el atributo de <html>: se repinta en el momento.
+    const mo = new MutationObserver(() => set(true));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     window.addEventListener("rx-kick", onKick);
     window.addEventListener("rx-palette", onPal);
     window.addEventListener("rx-motion", onMotion);
@@ -93,6 +97,7 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
       window.removeEventListener("rx-palette", onPal);
       window.removeEventListener("rx-motion", onMotion);
       mq.removeEventListener("change", onScheme);
+      mo.disconnect();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
