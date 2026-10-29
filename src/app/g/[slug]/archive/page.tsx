@@ -28,16 +28,16 @@ export default async function ArchivePage({ params }: { params: Promise<{ slug: 
   // Integrantes en orden de turno (y quien ya no está, al final, para no perder sus notas).
   const mem: ArMember[] = [...members.map((m) => ({ id: m.user_id, name: m.display_name, color: m.avatar_color })), ...extra.values()];
   for (const a of all) if (!mem.some((m) => m.id === a.pickerId)) mem.push({ id: a.pickerId, name: a.pickerName, color: a.pickerColor });
-  const gmap = await getGenresMap(db, all.map((a) => a.albumId));
+  const { map: gmap, fresh } = await getGenresMap(db, all.map((a) => a.albumId));
   // Los discos sin géneros ordenados se ordenan en segundo plano (de a pocos por visita).
-  const missing = all.filter((a) => !gmap.has(a.albumId)).slice(0, 12);
+  const missing = all.filter((a) => !fresh.has(a.albumId)).slice(0, 12);
   if (missing.length) after(() => Promise.all(missing.map((a) => genresInBackground(db, user.id, ctx.groupId, a.albumId).catch(() => {}))).then(() => {}));
   const items: ArItem[] = all.map((a) => {
     const g = gmap.get(a.albumId) ?? fallbackGenres(a.genres);
     const s = scores.get(a.cycleId) ?? {};
     const v = Object.values(s);
     return {
-      id: a.cycleId, n: a.ordinal, title: a.title, artist: a.artist, cover: a.coverUrl, genres: a.genres, gmain: g.main, gsub: g.sub,
+      id: a.cycleId, n: a.ordinal, title: a.title, artist: a.artist, cover: a.coverUrl, genres: a.genres, gmain: g.main, gsub: g.sub, gdeep: ("deep" in g && Array.isArray(g.deep) ? g.deep : []) as { name: string; parent: string }[],
       avg: v.length ? Math.round((v.reduce((x, y) => x + y, 0) / v.length) * 100) / 100 : null,
       scores: s, picker: a.pickerId,
       month: new Date(a.revealedAt.getTime() - 5 * 3600_000).toISOString().slice(0, 7),

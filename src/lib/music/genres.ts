@@ -13,8 +13,10 @@ import { MAIN_GENRES, mainOf, type MainGenre } from "./genreFamilies";
  * y El Rajao los ordena: quita repetidos, traduce y decide cuál es el principal.
  * Se guarda en ai_outputs (`genres2:<album>`). Sin IA, se usa el mapeo fijo de genreFamilies.
  */
-export interface AlbumGenres { main: MainGenre[]; sub: string[]; sources: string[]; createdAt: string }
-const KEY = (albumId: string) => `genres2:${albumId}`;
+/** Tres niveles: principal (lista fija) › subgénero › sub-subgénero (con su subgénero «padre»). */
+export interface AlbumGenres { main: MainGenre[]; sub: string[]; deep?: { name: string; parent: string }[]; sources: string[]; createdAt: string }
+const KEY = (albumId: string) => `genres3:${albumId}`;
+const OLD = (albumId: string) => `genres2:${albumId}`;
 const TTL = 30 * 86_400_000;
 const UA = () => process.env.MB_USER_AGENT ?? "musica/0.1 (club privado)";
 const n = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
@@ -30,10 +32,14 @@ async function cachedJson(key: string, url: string, headers: Record<string, stri
   return j;
 }
 
-export async function getGenresMap(db: Db, albumIds: string[]): Promise<Map<string, AlbumGenres>> {
-  if (!albumIds.length) return new Map();
-  const r = await db.query<any>(`SELECT key, payload FROM ai_outputs WHERE key = ANY($1::text[])`, [albumIds.map(KEY)]);
-  return new Map(r.map((x: any) => [String(x.key).slice(8), x.payload as AlbumGenres]));
+/** Los géneros ordenados de cada disco; `fresh` dice cuáles ya tienen los tres niveles. */
+export async function getGenresMap(db: Db, albumIds: string[]): Promise<{ map: Map<string, AlbumGenres>; fresh: Set<string> }> {
+  const map = new Map<string, AlbumGenres>(); const fresh = new Set<string>();
+  if (!albumIds.length) return { map, fresh };
+  const r = await db.query<any>(`SELECT key, payload FROM ai_outputs WHERE key = ANY($1::text[])`, [[...albumIds.map(KEY), ...albumIds.map(OLD)]]);
+  for (const x of r.filter((y: any) => String(y.key).startsWith("genres2:"))) map.set(String(x.key).slice(8), x.payload);
+  for (const x of r.filter((y: any) => String(y.key).startsWith("genres3:"))) { map.set(String(x.key).slice(8), x.payload); fresh.add(String(x.key).slice(8)); }
+  return { map, fresh };
 }
 
 /** Sin la versión ordenada todavía: familias a partir de los géneros que trae el disco. */
@@ -84,17 +90,21 @@ async function build(db: Db, userId: string, albumId: string): Promise<void> {
   const found = await collect(a.title, a.artist, a.id, db);
   const own = (a.genres ?? []) as string[];
   const all = [...own, ...found.flatMap((f) => f.tags)];
-  let res: { main: MainGenre[]; sub: string[] } = fallbackGenres(all);
+  let res: { main: MainGenre[]; sub: string[]; deep?: { name: string; parent: string }[] } = fallbackGenres(all);
   if (aiEnabled() && all.length) {
     const out = await callOpenAI(db, userId, a.group_id, "genres", {
-      system: `Ordenas los géneros de un disco. Te paso etiquetas de varias fuentes (pueden tener ruido: años, países, opiniones). Elige 1 o 2 géneros PRINCIPALES SOLO de esta lista: ${MAIN_GENRES.join(", ")}. Luego hasta 6 SUBGÉNEROS concretos y reconocidos (ej.: shoegaze, dream pop, son cubano, bolero, salsa dura, post-punk, trip hop), escritos como se dicen en español (minúscula salvo nombres propios), sin repetir los principales, sin años, países, décadas ni adjetivos. Ordénalos del más al menos representativo. Si las fuentes no coinciden, prefiere lo que dicen MusicBrainz y Discogs. JSON {"principales":[string],"subgeneros":[string]}.`,
+      system: `Ordenas los géneros de un disco. Te paso etiquetas de varias fuentes (pueden tener ruido: años, países, opiniones). Elige 1 o 2 géneros PRINCIPALES SOLO de esta lista: ${MAIN_GENRES.join(", ")}. Luego arma DOS niveles más: "subgeneros" son estilos amplios dentro de un principal (ej.: indie rock, post-punk, rock alternativo, dream pop, salsa, son cubano, bolero, house, trip hop) y "estilos" son variantes más específicas que cuelgan de uno de esos subgéneros (ej.: shoegaze cuelga de indie rock o de dream pop; salsa dura cuelga de salsa; new wave cuelga de post-punk). Usa nombres reconocidos, como se dicen en español (minúscula salvo nombres propios; «rock alternativo», no «alternative rock»), sin años, países, décadas ni adjetivos, sin repetir niveles. Hasta 5 subgéneros y 4 estilos, del más al menos representativo. Si no hay un estilo específico, deja "estilos" vacío. Si las fuentes no coinciden, prefiere MusicBrainz y Discogs. JSON {"principales":[string],"subgeneros":[string],"estilos":[{"nombre":string,"subgenero":string}]}.`,
       user: JSON.stringify({ disco: a.title, artista: a.artist, año: a.release_date?.slice(0, 4) ?? null, del_disco: own, fuentes: found }),
-      maxOut: 220,
+      maxOut: 320,
     }, 30_000).catch(() => null);
     const main = (Array.isArray(out?.principales) ? out.principales : []).map((x: any) => MAIN_GENRES.find((m) => n(m) === n(String(x)))).filter(Boolean) as MainGenre[];
     const sub = (Array.isArray(out?.subgeneros) ? out.subgeneros : []).map((x: any) => fixText(String(x)).replace(/\s+/g, " ").trim().slice(0, 32))
       .filter((x: string) => x.length > 1 && !MAIN_GENRES.some((m) => n(m) === n(x)));
-    if (main.length) res = { main: [...new Set(main)].slice(0, 2), sub: [...new Set<string>(sub.map((x: string) => x.charAt(0).toUpperCase() + x.slice(1)))].slice(0, 6) };
+    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+    const subs = [...new Set<string>(sub.map(cap))].slice(0, 5);
+    const deep = (Array.isArray(out?.estilos) ? out.estilos : []).map((x: any) => ({ name: cap(fixText(String(x?.nombre ?? "")).replace(/\s+/g, " ").trim().slice(0, 32)), parent: subs.find((p) => n(p) === n(String(x?.subgenero ?? ""))) ?? "" }))
+      .filter((x: { name: string; parent: string }) => x.name.length > 1 && x.parent && !subs.some((p) => n(p) === n(x.name))).slice(0, 4);
+    if (main.length) res = { main: [...new Set(main)].slice(0, 2), sub: subs, deep };
   }
   const payload: AlbumGenres = { ...res, sources: found.map((f) => f.from), createdAt: new Date().toISOString() };
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [KEY(albumId), a.group_id, JSON.stringify(payload)]);
