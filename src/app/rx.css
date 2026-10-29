@@ -21,6 +21,12 @@
 }
 /* Un bloque con otro disco (archivo, disco pasado) redefine sus colores. */
 .rx-scope { --base: var(--l-base); --ink: var(--l-ink); --sub: var(--l-sub); --glass: var(--l-glass); --line: var(--l-line); --label: var(--l-label); color: var(--ink); }
+/* Color «Intensa» (Ajustes): mismas reglas, con la versión más saturada. */
+:root[data-color="intensa"] .rx, :root[data-color="intensa"] .rx-scope { --base: var(--li-base); --ink: var(--li-ink); --sub: var(--li-sub); --glass: var(--li-glass); --line: var(--li-line); }
+:root[data-color="intensa"][data-theme="dark"] .rx, :root[data-color="intensa"][data-theme="dark"] .rx-scope { --base: var(--di-base); --ink: var(--di-ink); --sub: var(--di-sub); --glass: var(--di-glass); --line: var(--di-line); }
+@media (prefers-color-scheme: dark) {
+  :root[data-color="intensa"][data-theme="system"] .rx, :root[data-color="intensa"][data-theme="system"] .rx-scope { --base: var(--di-base); --ink: var(--di-ink); --sub: var(--di-sub); --glass: var(--di-glass); --line: var(--di-line); }
+}
 
 .rx *, .rx *::before, .rx *::after { box-sizing: border-box; }
 .rx button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
@@ -1050,3 +1056,6 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .rv-top li a .ic { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 .rx .rv-full .rv-top { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .rx .sc-card .sc-sum { font-size: 16.5px; line-height: 1.45; font-weight: 550; margin: 14px 0 0; }
+.rx .logos-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.rx .logos-row img { width: 40px; height: 40px; border-radius: 10px; opacity: .55; }
+.rx .logos-row img.on { opacity: 1; width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 0 0 3px var(--ink); }

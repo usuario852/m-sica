@@ -967,3 +967,4 @@ html[data-nav-mini] .home-dock { opacity: 0; transform: translateY(24px); pointe
 .oido-wait { display: flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; }
 .bubble-src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .bubble-src a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1.5px solid currentColor; font-size: 0.8rem; font-weight: 700; text-decoration: none; color: inherit; opacity: 0.85; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth2-logo { width: 88px; height: 88px; border-radius: 22px; box-shadow: 0 14px 28px -14px rgba(0,0,0,.5); position: relative; z-index: 1; }

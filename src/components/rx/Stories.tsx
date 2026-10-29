@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RevealPayload, Perspective } from "@/lib/domain/reveal";
 import type { WrappedData } from "@/lib/domain/wrapped";
+import { intense } from "./ColorPicker2";
 import { scheme, personPalette } from "@/lib/scheme";
 import { buzz, chord, tick } from "@/lib/sfx";
 import Rajao, { defaultFace, type Face } from "./Rajao";
@@ -88,7 +89,7 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
     const cur = () => { if (!from || k >= 1) return to!; const e = 1 - Math.pow(1 - k, 3); return { base: lerp(from.base, to!.base, e), blobs: to!.blobs.map((b, i) => lerp(from!.blobs[i % from!.blobs.length], b, e)) }; };
     live.current = {
       set(pal, fb) {
-        const s = scheme(pal, isDark(), fb); const el = root.current;
+        const s = scheme(pal, isDark(), fb, intense()); const el = root.current;
         if (el) { el.style.setProperty("--base", s.base); el.style.setProperty("--ink", s.ink); el.style.setProperty("--sub", s.sub); el.style.setProperty("--glass", s.glass); el.style.setProperty("--line", s.line); }
         const next = { base: toRgb(s.base), blobs: s.blobs.map(toRgb) }; from = to ? cur() : null; to = next; k = from ? 0 : 1;
       },

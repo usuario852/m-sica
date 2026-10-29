@@ -3,6 +3,8 @@ import PushToggle from "@/components/PushToggle";
 import InstallApp from "@/components/InstallApp";
 import Link from "next/link";
 import ThemePicker from "@/components/rx/ThemePicker";
+import ColorIntensity from "@/components/rx/ColorPicker2";
+import { LOGOS, logoOfToday } from "@/lib/logos";
 import { logoutAction, passwordAction, prefsAction } from "../actions";
 import { homeFor, requireUser } from "@/lib/session";
 import { schemeVars } from "@/lib/scheme";
@@ -41,6 +43,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
 
         <div className="set glass" style={{ marginTop: 12 }}>
+          <div className="setrow col"><span>Color del disco</span><ColorIntensity /><small className="sub" style={{ margin: 0 }}>Cuánto pinta la portada el fondo y las tarjetas, solo en este teléfono.</small></div>
+          <div className="setrow col"><span>El logo de hoy</span><LogoToday /></div>
           <div className="setrow col"><span>Movimiento del fondo</span><MotionPicker /></div>
           <div className="setrow col"><SoundToggle /></div>
           <div className="setrow col"><PushToggle /></div>
@@ -56,6 +60,20 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
         <form action={logoutAction} style={{ marginTop: 24 }}><button className="lnk" type="submit" style={{ color: "#c62828" }}>Cerrar sesión</button></form>
       </main>
+    </div>
+  );
+}
+
+/** El ícono de inicio es siempre el mismo (la C); dentro de la app cambia cada día. */
+function LogoToday() {
+  const today = logoOfToday();
+  return (
+    <div className="logos-row">
+      {LOGOS.map((k) => {
+        const src = `/logos/${k}.svg`;
+        // eslint-disable-next-line @next/next/no-img-element
+        return <img key={k} src={src} alt="" width={40} height={40} className={src === today ? "on" : ""} />;
+      })}
     </div>
   );
 }

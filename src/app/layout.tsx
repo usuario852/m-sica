@@ -12,15 +12,17 @@ export const metadata: Metadata = {
   description: "Tus clubes privados de música: un álbum, todas las perspectivas.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: NAME, statusBarStyle: "black-translucent" },
-  icons: { icon: "/icon.svg?v=2", apple: "/apple-touch-icon.png?v=2" },
+  icons: { icon: "/icon.svg?v=3", apple: "/apple-touch-icon.png?v=3" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, minimumScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#0c0d10" }, { media: "(prefers-color-scheme: light)", color: "#f4f5f7" }] };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   return (
-    <html lang="es" data-theme={user?.theme ?? "system"} className={GeistSans.variable}>
+    <html lang="es" data-theme={user?.theme ?? "system"} className={GeistSans.variable} suppressHydrationWarning>
       <body>
+        {/* Intensidad del color elegida en este teléfono: antes de pintar, para que no parpadee. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("musica-color")==="intensa")document.documentElement.dataset.color="intensa"}catch(e){}` }} />
         {children}
         <ServiceWorker />
       </body>

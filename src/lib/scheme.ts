@@ -52,7 +52,8 @@ export function primaryIndex(hs: RGB[]): number {
   return best;
 }
 
-export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF"): Scheme {
+/** `intense`: la opción «Intensa» de Ajustes (más saturación en fondo, manchas y tarjetas). */
+export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF", intense = false): Scheme {
   let pal = valid(palette);
   if (pal.length === 0) pal = personPalette(fallback);
   const hs = pal.map((h) => rgb2hsl(h2r(h)));
@@ -62,14 +63,15 @@ export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF"): S
   const grey = s0 < 0.1;
   // Claro: papel luminoso con manchas pastel. Oscuro: noche profunda con manchas del color, sin lavarse.
   // El color del disco manda (un poco más que el claro/oscuro), pero cada modo se sigue notando.
+  const sat = (v: number) => (intense ? Math.min(1, v * 1.25) : v);
   const lo = dark ? 0.2 : 0.6, hi = dark ? 0.46 : 0.84;
-  const keep = (s: number) => (s < 0.1 ? s : Math.min(dark ? 0.92 : 0.88, Math.max(s, dark ? 0.66 : 0.62)));
+  const keep = (s: number) => (s < 0.1 ? s : sat(Math.min(dark ? 0.92 : 0.88, Math.max(s, dark ? 0.66 : 0.62))));
   const fit = ([h, s]: RGB, k: number) => hsl2rgb([h, keep(s), lo + (hi - lo) * (dark ? 1 - k : k)]);
   const blobs = by.slice(0, 4).map((c, i) => hex(fit(c, [0.35, 0.75, 0.55, 0.9][i % 4])));
   while (blobs.length < 4) blobs.push(blobs[blobs.length % Math.max(1, blobs.length)] ?? hex(fit(by[0], 0.5)));
-  const base = hsl2rgb([h0, grey ? s0 : dark ? 0.6 : 0.55, dark ? 0.1 : 0.9]);
+  const base = hsl2rgb([h0, grey ? s0 : sat(dark ? 0.6 : 0.55), dark ? 0.1 : intense ? 0.87 : 0.9]);
   const ink = hsl2rgb([h0, grey ? s0 : Math.min(s0, 0.35), dark ? 0.94 : 0.07]);
-  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : 0.5, 0.21]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : 0.7, 0.92]), 0.58);
+  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : sat(0.5), 0.21]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : sat(0.7), intense ? 0.89 : 0.92]), 0.58);
   return { base: hex(base), ink: hex(ink), sub: rgba(ink, dark ? 0.68 : 0.64), glass, line: rgba(ink, dark ? 0.16 : 0.12), blobs };
 }
 
@@ -79,6 +81,9 @@ export function schemeVars(palette: unknown, fallback = "#3A5BFF"): Record<strin
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(l)) if (typeof v === "string") out[`--l-${k}`] = v;
   for (const [k, v] of Object.entries(d)) if (typeof v === "string") out[`--d-${k}`] = v;
+  const li = scheme(palette, false, fallback, true), di = scheme(palette, true, fallback, true);
+  for (const [k, v] of Object.entries(li)) if (typeof v === "string") out[`--li-${k}`] = v;
+  for (const [k, v] of Object.entries(di)) if (typeof v === "string") out[`--di-${k}`] = v;
   out["--l-label"] = l.blobs[1] ?? l.blobs[0];
   out["--d-label"] = l.blobs[1] ?? l.blobs[0];
   return out;
