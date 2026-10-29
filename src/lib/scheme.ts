@@ -52,8 +52,19 @@ export function primaryIndex(hs: RGB[]): number {
   return best;
 }
 
-/** `intense`: la opción «Intensa» de Ajustes (más saturación en fondo, manchas y tarjetas). */
-export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF", intense = false): Scheme {
+/** Intensidad elegida en Ajustes: sin color (neutro), suave, media (la de siempre) o intensa. */
+export type ColorLevel = "sin" | "suave" | "media" | "intensa";
+const SAT_K: Record<ColorLevel, number> = { sin: 0, suave: 0.6, media: 1, intensa: 1.25 };
+export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF", level: ColorLevel | boolean = "media"): Scheme {
+  const lv: ColorLevel = level === true ? "intensa" : level === false ? "media" : level;
+  if (lv === "sin") {
+    // Neutro: gris muy claro u oscuro, sin manchas de color.
+    const base: RGB = dark ? [0.075, 0.075, 0.08] : [0.95, 0.95, 0.94];
+    const ink: RGB = dark ? [0.94, 0.94, 0.95] : [0.07, 0.07, 0.08];
+    const b = hex(base);
+    return { base: b, ink: hex(ink), sub: rgba(ink, dark ? 0.66 : 0.6), glass: dark ? rgba([0.16, 0.16, 0.17], 0.7) : rgba([1, 1, 1], 0.7), line: rgba(ink, dark ? 0.14 : 0.1), blobs: [b, b, b, b] };
+  }
+  const intense = lv !== "media";
   let pal = valid(palette);
   if (pal.length === 0) pal = personPalette(fallback);
   const hs = pal.map((h) => rgb2hsl(h2r(h)));
@@ -63,15 +74,15 @@ export function scheme(palette: unknown, dark: boolean, fallback = "#3A5BFF", in
   const grey = s0 < 0.1;
   // Claro: papel luminoso con manchas pastel. Oscuro: noche profunda con manchas del color, sin lavarse.
   // El color del disco manda (un poco más que el claro/oscuro), pero cada modo se sigue notando.
-  const sat = (v: number) => (intense ? Math.min(1, v * 1.25) : v);
+  const sat = (v: number) => (intense ? Math.min(1, v * SAT_K[lv]) : v);
   const lo = dark ? 0.2 : 0.6, hi = dark ? 0.46 : 0.84;
   const keep = (s: number) => (s < 0.1 ? s : sat(Math.min(dark ? 0.92 : 0.88, Math.max(s, dark ? 0.66 : 0.62))));
   const fit = ([h, s]: RGB, k: number) => hsl2rgb([h, keep(s), lo + (hi - lo) * (dark ? 1 - k : k)]);
   const blobs = by.slice(0, 4).map((c, i) => hex(fit(c, [0.35, 0.75, 0.55, 0.9][i % 4])));
   while (blobs.length < 4) blobs.push(blobs[blobs.length % Math.max(1, blobs.length)] ?? hex(fit(by[0], 0.5)));
-  const base = hsl2rgb([h0, grey ? s0 : sat(dark ? 0.6 : 0.55), dark ? 0.1 : intense ? 0.87 : 0.9]);
+  const base = hsl2rgb([h0, grey ? s0 : sat(dark ? 0.6 : 0.55), dark ? 0.1 : lv === "intensa" ? 0.87 : lv === "suave" ? 0.92 : 0.9]);
   const ink = hsl2rgb([h0, grey ? s0 : Math.min(s0, 0.35), dark ? 0.94 : 0.07]);
-  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : sat(0.5), 0.21]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : sat(0.7), intense ? 0.89 : 0.92]), 0.58);
+  const glass = dark ? rgba(hsl2rgb([h0, grey ? s0 : sat(0.5), 0.21]), 0.55) : rgba(hsl2rgb([h0, grey ? s0 : sat(0.7), lv === "intensa" ? 0.89 : lv === "suave" ? 0.93 : 0.92]), 0.58);
   return { base: hex(base), ink: hex(ink), sub: rgba(ink, dark ? 0.68 : 0.64), glass, line: rgba(ink, dark ? 0.16 : 0.12), blobs };
 }
 
@@ -81,9 +92,11 @@ export function schemeVars(palette: unknown, fallback = "#3A5BFF"): Record<strin
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(l)) if (typeof v === "string") out[`--l-${k}`] = v;
   for (const [k, v] of Object.entries(d)) if (typeof v === "string") out[`--d-${k}`] = v;
-  const li = scheme(palette, false, fallback, true), di = scheme(palette, true, fallback, true);
-  for (const [k, v] of Object.entries(li)) if (typeof v === "string") out[`--li-${k}`] = v;
-  for (const [k, v] of Object.entries(di)) if (typeof v === "string") out[`--di-${k}`] = v;
+  for (const [lv, tag] of [["intensa", "i"], ["suave", "s"]] as const) {
+    const li = scheme(palette, false, fallback, lv), di = scheme(palette, true, fallback, lv);
+    for (const [k, v] of Object.entries(li)) if (typeof v === "string") out[`--l${tag}-${k}`] = v;
+    for (const [k, v] of Object.entries(di)) if (typeof v === "string") out[`--d${tag}-${k}`] = v;
+  }
   out["--l-label"] = l.blobs[1] ?? l.blobs[0];
   out["--d-label"] = l.blobs[1] ?? l.blobs[0];
   return out;

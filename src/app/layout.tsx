@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="es" data-theme={user?.theme ?? "system"} className={GeistSans.variable} suppressHydrationWarning>
       <body>
         {/* Intensidad del color elegida en este teléfono: antes de pintar, para que no parpadee. */}
-        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("musica-color")==="intensa")document.documentElement.dataset.color="intensa"}catch(e){}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `try{var c=localStorage.getItem("musica-color");if(c==="intensa"||c==="suave"||c==="sin")document.documentElement.dataset.color=c}catch(e){}` }} />
         {children}
         <ServiceWorker />
       </body>

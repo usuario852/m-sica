@@ -21,12 +21,19 @@
 }
 /* Un bloque con otro disco (archivo, disco pasado) redefine sus colores. */
 .rx-scope { --base: var(--l-base); --ink: var(--l-ink); --sub: var(--l-sub); --glass: var(--l-glass); --line: var(--l-line); --label: var(--l-label); color: var(--ink); }
-/* Color «Intensa» (Ajustes): mismas reglas, con la versión más saturada. */
+/* Intensidad del color (Ajustes): suave, intensa o sin color (neutro, igual para todos los discos). */
 :root[data-color="intensa"] .rx, :root[data-color="intensa"] .rx-scope { --base: var(--li-base); --ink: var(--li-ink); --sub: var(--li-sub); --glass: var(--li-glass); --line: var(--li-line); }
 :root[data-color="intensa"][data-theme="dark"] .rx, :root[data-color="intensa"][data-theme="dark"] .rx-scope { --base: var(--di-base); --ink: var(--di-ink); --sub: var(--di-sub); --glass: var(--di-glass); --line: var(--di-line); }
+:root[data-color="suave"] .rx, :root[data-color="suave"] .rx-scope { --base: var(--ls-base); --ink: var(--ls-ink); --sub: var(--ls-sub); --glass: var(--ls-glass); --line: var(--ls-line); }
+:root[data-color="suave"][data-theme="dark"] .rx, :root[data-color="suave"][data-theme="dark"] .rx-scope { --base: var(--ds-base); --ink: var(--ds-ink); --sub: var(--ds-sub); --glass: var(--ds-glass); --line: var(--ds-line); }
+:root[data-color="sin"] .rx, :root[data-color="sin"] .rx-scope { --base: #f2f2f0; --ink: #121214; --sub: rgba(18,18,20,.6); --glass: rgba(255,255,255,.7); --line: rgba(18,18,20,.1); }
+:root[data-color="sin"][data-theme="dark"] .rx, :root[data-color="sin"][data-theme="dark"] .rx-scope { --base: #131315; --ink: #f0f0f2; --sub: rgba(240,240,242,.66); --glass: rgba(41,41,43,.7); --line: rgba(240,240,242,.14); }
 @media (prefers-color-scheme: dark) {
   :root[data-color="intensa"][data-theme="system"] .rx, :root[data-color="intensa"][data-theme="system"] .rx-scope { --base: var(--di-base); --ink: var(--di-ink); --sub: var(--di-sub); --glass: var(--di-glass); --line: var(--di-line); }
+  :root[data-color="suave"][data-theme="system"] .rx, :root[data-color="suave"][data-theme="system"] .rx-scope { --base: var(--ds-base); --ink: var(--ds-ink); --sub: var(--ds-sub); --glass: var(--ds-glass); --line: var(--ds-line); }
+  :root[data-color="sin"][data-theme="system"] .rx, :root[data-color="sin"][data-theme="system"] .rx-scope { --base: #131315; --ink: #f0f0f2; --sub: rgba(240,240,242,.66); --glass: rgba(41,41,43,.7); --line: rgba(240,240,242,.14); }
 }
+
 
 .rx *, .rx *::before, .rx *::after { box-sizing: border-box; }
 .rx button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
@@ -1059,3 +1066,4 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .logos-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .rx .logos-row img { width: 40px; height: 40px; border-radius: 10px; opacity: .55; }
 .rx .logos-row img.on { opacity: 1; width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 0 0 3px var(--ink); }
+.rx .seg4 button { font-size: 12.5px; padding: 0 4px; }

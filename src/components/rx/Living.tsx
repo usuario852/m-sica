@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { intense } from "./ColorPicker2";
+import { level } from "./ColorPicker2";
 import { scheme } from "@/lib/scheme";
 
 type RGB = [number, number, number];
@@ -40,7 +40,7 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const seeds = [[0.31, 0.17, 0], [0.23, 0.29, 2.1], [0.19, 0.21, 4.2], [0.27, 0.13, 5.3]];
     let from: { base: RGB; blobs: RGB[] } | null = null, k = 1, last = performance.now(), pulse = 0, raf = 0, motion = getMotion();
-    const make = () => { const s = scheme(pal.current, isDark(), fb.current, intense()); return { base: toRgb(s.base), blobs: s.blobs.map(toRgb) }; };
+    const make = () => { const s = scheme(pal.current, isDark(), fb.current, level()); return { base: toRgb(s.base), blobs: s.blobs.map(toRgb) }; };
     const cur = () => {
       const to = target.current!;
       if (!from || k >= 1) return to;
@@ -49,7 +49,7 @@ export default function Living({ palette, fallback }: { palette: unknown; fallba
     };
     // Pantalla completa: la barra del sistema (iPhone y Android) toma el color de la base, sin franja blanca.
     const paintChrome = () => {
-      const s = scheme(pal.current, isDark(), fb.current, intense());
+      const s = scheme(pal.current, isDark(), fb.current, level());
       document.documentElement.style.background = s.base;
       document.body.style.background = s.base;
       let m = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
