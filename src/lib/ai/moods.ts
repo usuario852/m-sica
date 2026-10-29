@@ -184,11 +184,11 @@ export async function nicksInBackground(db: Db, userId: string, groupId: string)
 }
 
 // ---------- descripción de perfil (debajo del apodo, en Club) ----------
-const BLURB_KEY = (groupId: string, n: number) => `blurbs1:${groupId}:${n}`;
+const BLURB_KEY = (groupId: string, n: number) => `blurbs2:${groupId}:${n}`;
 
 /** Una frase corta e irónica por persona, sobre TODO su historial (se rehace sola tras cada rajada). */
 export async function blurbs(db: Db, groupId: string): Promise<Record<string, string>> {
-  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE group_id=$1 AND key LIKE $2 AND payload ? 'byUser' ORDER BY created_at DESC LIMIT 1`, [groupId, `blurbs1:${groupId}:%`]);
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE group_id=$1 AND key LIKE $2 AND payload ? 'byUser' ORDER BY created_at DESC LIMIT 1`, [groupId, `blurbs2:${groupId}:%`]);
   return r[0]?.payload?.byUser ?? {};
 }
 
@@ -206,15 +206,16 @@ async function inventBlurbs(db: Db, userId: string, groupId: string, n: number) 
   if (rows.filter((r: any) => r.n > 0).length < 2) return;
   const nk = await nicks(db, groupId);
   const out = await callOpenAI(db, userId, groupId, "blurbs", {
-    system: `Eres El Rajao, el melómano irónico de este club de discos. Para cada persona escribe UNA frase de perfil, máximo 55 caracteres, irónica y con cariño, como la diría un amigo del grupo. Habla de su gusto y su forma de puntuar o reseñar según TODO su historial, no de un solo disco. Copia el humor y las palabras del grupo (mira cómo escriben en sus reseñas y sus apodos). Ejemplos del largo y tono: "Un 10 le cuesta un riñón.", "Vive en 1958 y no piensa volver.", "Guitarra limpia o nada.", "Notario del promedio.", "Llora con boleros, lo niega con salsa.". Sin repetir su apodo, nada ofensivo de verdad, nada sobre el cuerpo ni la vida privada. Todas distintas. Devuelve JSON {"perfiles":[{"nombre":string,"frase":string}]}.`,
+    system: `Eres El Rajao, el melómano irónico de este club de discos. Para cada persona escribe UNA frase de perfil MUY corta: entre 18 y 38 caracteres contando espacios (que quepa en dos líneas de celular), completa, sin puntos suspensivos, irónica y con cariño, como la diría un amigo del grupo. Habla de su gusto y su forma de puntuar o reseñar según TODO su historial, no de un solo disco. Copia el humor y las palabras del grupo (mira cómo escriben en sus reseñas y sus apodos). Ejemplos del largo y tono: "Un 10 le cuesta un riñón.", "Vive en 1958 y no piensa volver.", "Guitarra limpia o nada.", "Notario del promedio.", "Llora con boleros, lo niega con salsa.". Sin repetir su apodo, nada ofensivo de verdad, nada sobre el cuerpo ni la vida privada. Todas distintas. Devuelve JSON {"perfiles":[{"nombre":string,"frase":string}]}.`,
     user: JSON.stringify(rows.map((r: any) => ({ nombre: r.display_name, apodo: nk[r.id]?.text ?? null, promedio: r.mean ? Math.round(r.mean * 10) / 10 : null, variacion: Math.round(Number(r.sd) * 10) / 10, reseñas: r.n, trajo: r.trajo, generos_que_escuchó: (r.generos ?? []).filter(Boolean), historial: (r.historial ?? []).filter(Boolean) }))),
     maxOut: 400,
   }, 40_000);
   const byUser: Record<string, string> = {};
   for (const x of Array.isArray(out?.perfiles) ? out.perfiles : []) {
     const r = rows.find((y: any) => y.display_name === String(x?.nombre ?? "").trim());
-    const t = plain(String(x?.frase ?? "")).replace(/^["«]|["»]$/g, "").trim().slice(0, 70);
-    if (r && t) byUser[r.id] = t;
+    const t = plain(String(x?.frase ?? "")).replace(/^["«]|["»]$/g, "").replace(/…$/, ".").trim();
+    // Nunca se recorta a mitad: si se pasó de largo, no se muestra (queda la anterior o nada).
+    if (r && t && t.length <= 46) byUser[r.id] = t;
   }
   if (!Object.keys(byUser).length) throw new Error("sin frases");
   await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [BLURB_KEY(groupId, n), groupId, JSON.stringify({ byUser })]);
@@ -225,4 +226,40 @@ export async function blurbsInBackground(db: Db, userId: string, groupId: string
   const n = await revealedCount(db, groupId);
   if (n < 1) return;
   await aiInBackground(db, groupId, BLURB_KEY(groupId, n), () => inventBlurbs(db, userId, groupId, n), 6);
+}
+
+// ---------- resumen de cada reseña (para la revelación) ----------
+const RSUM_KEY = (cycleId: string) => `revsum1:${cycleId}`;
+
+/** El resumen de lo que pensó cada uno, escrito por El Rajao (2 o 3 frases, fiel a la reseña). */
+export async function reviewSummaries(db: Db, cycleId: string): Promise<Record<string, string>> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE key=$1`, [RSUM_KEY(cycleId)]);
+  return r[0]?.payload?.byUser ?? {};
+}
+
+async function writeSummaries(db: Db, userId: string, cycleId: string) {
+  const c = (await db.query<any>(`SELECT c.group_id, a.title, a.artist FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.id=$1 AND c.status='revealed'`, [cycleId]))[0];
+  if (!c) return;
+  const rows = await db.query<any>(
+    `SELECT u.id, u.display_name, r.rating, r.body, r.top FROM reviews r JOIN users u ON u.id=r.user_id
+      WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false AND char_length(btrim(r.body)) > 0`, [cycleId]);
+  if (!rows.length) return;
+  const out = await callOpenAI(db, userId, c.group_id, "revsum", {
+    system: `Resumes reseñas de un club de discos para mostrarlas en una historia del celular. Para cada persona escribe un resumen de 2 o 3 frases (entre 150 y 280 caracteres) de lo que pensó del disco: qué le gustó, qué no y por qué puso esa nota, usando sus mismas ideas y algunas de sus palabras. En tercera persona, natural, sin inventar nada que no diga la reseña, sin calificar a la persona y sin repetir la nota. Que se entienda solo, con frases completas (nunca cortes a mitad). JSON {"resumenes":[{"nombre":string,"resumen":string}]}.`,
+    user: JSON.stringify({ disco: c.title, artista: c.artist, reseñas: rows.map((r: any) => ({ nombre: r.display_name, nota: Number(r.rating), top: Array.isArray(r.top) ? r.top : [], texto: String(r.body ?? "").slice(0, 5000) })) }),
+    maxOut: 900,
+  }, 45_000);
+  const byUser: Record<string, string> = {};
+  for (const x of Array.isArray(out?.resumenes) ? out.resumenes : []) {
+    const r = rows.find((y: any) => y.display_name === String(x?.nombre ?? "").trim());
+    const t = plain(String(x?.resumen ?? "")).replace(/\s+/g, " ").trim();
+    if (r && t.length > 20) byUser[r.id] = t.length > 340 ? t.slice(0, 340).replace(/[^.!?…]*$/, "").trim() || t.slice(0, 337) + "…" : t;
+  }
+  if (!Object.keys(byUser).length) throw new Error("sin resúmenes");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [RSUM_KEY(cycleId), c.group_id, JSON.stringify({ byUser })]);
+}
+
+export async function reviewSummariesInBackground(db: Db, userId: string, groupId: string, cycleId: string): Promise<void> {
+  if (!aiEnabled()) return;
+  await aiInBackground(db, groupId, RSUM_KEY(cycleId), () => writeSummaries(db, userId, cycleId), 4);
 }

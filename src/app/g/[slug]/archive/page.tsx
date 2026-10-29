@@ -30,8 +30,8 @@ export default async function ArchivePage({ params }: { params: Promise<{ slug: 
   for (const a of all) if (!mem.some((m) => m.id === a.pickerId)) mem.push({ id: a.pickerId, name: a.pickerName, color: a.pickerColor });
   const gmap = await getGenresMap(db, all.map((a) => a.albumId));
   // Los discos sin géneros ordenados se ordenan en segundo plano (de a pocos por visita).
-  const missing = all.filter((a) => !gmap.has(a.albumId)).slice(0, 4);
-  if (missing.length) after(async () => { for (const a of missing) await genresInBackground(db, user.id, ctx.groupId, a.albumId).catch(() => {}); });
+  const missing = all.filter((a) => !gmap.has(a.albumId)).slice(0, 12);
+  if (missing.length) after(() => Promise.all(missing.map((a) => genresInBackground(db, user.id, ctx.groupId, a.albumId).catch(() => {}))).then(() => {}));
   const items: ArItem[] = all.map((a) => {
     const g = gmap.get(a.albumId) ?? fallbackGenres(a.genres);
     const s = scores.get(a.cycleId) ?? {};

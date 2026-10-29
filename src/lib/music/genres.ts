@@ -40,7 +40,8 @@ export async function getGenresMap(db: Db, albumIds: string[]): Promise<Map<stri
 export function fallbackGenres(raw: string[]): { main: MainGenre[]; sub: string[] } {
   const main = [...new Set(raw.map(mainOf).filter((x): x is MainGenre => !!x))];
   const sub = [...new Set(raw.map((g) => fixText(g).trim()).filter((g) => g && !MAIN_GENRES.some((m) => n(m) === n(g))))];
-  return { main: main.length ? main : ["Otros"], sub: sub.slice(0, 6) };
+  // Sin datos no se inventa «Otros»: el disco queda fuera del filtro hasta que se ordenen sus géneros.
+  return { main, sub: sub.slice(0, 6) };
 }
 
 async function collect(title: string, artist: string, albumId: string, db: Db): Promise<{ from: string; tags: string[] }[]> {

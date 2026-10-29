@@ -10,7 +10,7 @@ import { canReadRevealedCycle } from "@/lib/domain/groups";
 import { getWrappedAI, wrappedInBackground } from "@/lib/ai/oido";
 import { aiEnabled } from "@/lib/ai/budget";
 import { after } from "next/server";
-import { moodsFor, moodsInBackground, rajadaComment } from "@/lib/ai/moods";
+import { moodsFor, moodsInBackground, rajadaComment, reviewSummaries, reviewSummariesInBackground } from "@/lib/ai/moods";
 
 export const metadata = { title: "Revelación" };
 export const maxDuration = 60;
@@ -39,7 +39,9 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   if (!wai && aiEnabled() && payload.perspectives.length >= 2) after(() => wrappedInBackground(db, user.id, cycleId, wrapped.choque ? { a: wrapped.choque.a.name, b: wrapped.choque.b.name } : null));
   const moods = await moodsFor(db, cycleId);
   const comment = await rajadaComment(db, cycleId);
-  after(() => moodsInBackground(db, user.id, ctx.groupId, cycleId));
+  const sums = await reviewSummaries(db, cycleId);
+  after(async () => { await moodsInBackground(db, user.id, ctx.groupId, cycleId); if (!Object.keys(sums).length) await reviewSummariesInBackground(db, user.id, ctx.groupId, cycleId); });
+  for (const p of payload.perspectives) if (sums[p.userId]) { p.excerpt = sums[p.userId]; p.summarized = true; }
   // Puesto en el archivo (por promedio, entre los discos ya revelados).
   const arch = await listArchive(db, user.id, ctx.groupId, { sort: "rating" });
   const pos = arch.findIndex((x) => x.cycleId === cycleId);

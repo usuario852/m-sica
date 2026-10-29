@@ -30,6 +30,15 @@ export default async function GroupLayout({ children, params }: { children: Reac
       }
     } catch { /* nunca rompe la navegación */ }
     try {
+      // Portadas sin colores (p. ej. sacadas de Wikipedia): se leen sus colores una vez, sin pisar nada.
+      const [np] = await db.query<{ id: string; cover_url: string }>(`SELECT id, cover_url FROM albums WHERE group_id=$1 AND cover_url IS NOT NULL AND palette IS NULL AND NOT is_fixture LIMIT 1`, [ctx.groupId]);
+      if (np) {
+        const { paletteFromUrl } = await import("@/lib/palette");
+        const pal = await paletteFromUrl(np.cover_url).catch(() => null);
+        if (pal?.length) await db.query(`UPDATE albums SET palette=$2::jsonb WHERE id=$1 AND palette IS NULL`, [np.id, JSON.stringify(pal)]);
+      }
+    } catch { /* sin colores: se usa el de quien lo eligió */ }
+    try {
       // Recordatorio de 24 h sin depender del cron (idempotente por reclamación en push_sent).
       const { remindMissing } = await import("@/lib/push");
       await remindMissing(db, new Date(), { groupId: ctx.groupId });

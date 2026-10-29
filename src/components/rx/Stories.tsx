@@ -47,7 +47,7 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
         <span className="sc-k in1">{labs(i, ps.length)}</span>
         <div className="sc-card in2">
           <div className="sc-who"><Rajao face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} /><b className="disp">{p.name}</b><span className="bignum sm disp num" data-count={p.rating}>0</span></div>
-          {p.excerpt && <p className="quote">“{p.excerpt}”</p>}
+          {p.excerpt && (p.summarized ? <p className="sc-sum">{p.excerpt}</p> : <p className="quote">“{p.excerpt}”</p>)}
           {top.length > 0 && <>
             <p className="sc-l">Su top</p>
             <ol className="sc-top">{top.map((t, k) => <li key={t}><span className="num">{k + 1}</span>{t}</li>)}</ol>

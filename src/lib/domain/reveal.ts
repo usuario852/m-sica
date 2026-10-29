@@ -140,6 +140,8 @@ export interface Perspective {
   late?: boolean;
   /** Lo más fuerte de su reseña: su frase destacada o el comienzo de lo que escribió. */
   excerpt?: string | null;
+  /** true si `excerpt` es el resumen de El Rajao (no una cita textual). */
+  summarized?: boolean;
 }
 export interface RevealPayload {
   cycleId: string;
@@ -275,11 +277,13 @@ export function groupTop(ps: { top: string[] }[], n = 3): { title: string; point
 /** Frase para la historia de cada persona: la que eligió como destacada o las primeras oraciones (máx. ~170 caracteres). */
 export function excerptOf(quote: string | null, body: string | null): string | null {
   const q = (quote ?? "").trim();
-  if (q) return q;
   const b = String(body ?? "").replace(/\s+/g, " ").trim();
+  // Una «frase» que es solo el comienzo cortado de la reseña no sirve: se usan oraciones completas.
+  const cut = q && b.startsWith(q) && !/[.!?…»"”]$/.test(q);
+  if (q && !cut) return q;
   if (!b) return null;
   const parts = b.split(/(?<=[.!?…])\s+/);
   let out = "";
-  for (const p of parts) { if ((out + " " + p).trim().length > 170) break; out = (out + " " + p).trim(); }
-  return out || b.slice(0, 160).replace(/\s+\S*$/, "") + "…";
+  for (const p of parts) { if ((out + " " + p).trim().length > 260) break; out = (out + " " + p).trim(); }
+  return out || b.slice(0, 240).replace(/\s+\S*$/, "") + "…";
 }

@@ -52,7 +52,7 @@ export default async function Club({ params, searchParams }: { params: Promise<{
     <main className="rx-main">
       <div className="topbar"><span className="eyebrow">{n} integrantes · {stats.albums} discos</span><MeButton userId={user.id} color={user.avatarColor} /></div>
       <h1 className="ttlA disp">Club</h1>
-      <p className="sub">{last ? <>Por turno · con <b>{last.title}</b></> : "Por turno"}</p>
+      <p className="sub">{last ? <>Por turno · notas de <b>{last.title}</b></> : "Por turno"}</p>
       {(q.e || q.m) && <div className={`rflash ${q.e ? "err" : ""}`} role={q.e ? "alert" : "status"}>{q.e ?? q.m}</div>}
 
       <div className="mems">
@@ -66,10 +66,10 @@ export default async function Club({ params, searchParams }: { params: Promise<{
               <div>
                 <b>{m.display_name}{m.user_id === user.id ? " · tú" : ""}</b>
                 <span className="nick">«{apodo(m.user_id)}»</span>
-                {(bl[m.user_id] ?? mood?.why) && <span className="why">{bl[m.user_id] ?? mood?.why}</span>}
+                {bl[m.user_id] && <span className="why">{bl[m.user_id]}</span>}
                 {k === 0 && cyc?.title && <span>Eligió {cyc.title}</span>}
               </div>
-              {last && <span className="avg disp num">{v != null ? f1(v) : "–"}<small>{last.title}</small></span>}
+              {last && <span className="avg disp num" aria-label={`Nota a ${last.title}: ${v != null ? f1(v) : "sin nota"}`}>{v != null ? f1(v) : "–"}</span>}
             </Link>
           );
         })}

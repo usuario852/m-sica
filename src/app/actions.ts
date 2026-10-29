@@ -350,6 +350,8 @@ export async function revealAction(slug: string, cycleId: string) {
       after(async () => {
         const db = await getDb();
         const { loadWrapped } = await import("@/lib/domain/wrapped");
+        const g0 = (await db.query<any>(`SELECT group_id FROM cycles WHERE id=$1`, [cycleId]))[0];
+        if (g0) await (await import("@/lib/ai/moods")).reviewSummariesInBackground(db, user.id, g0.group_id, cycleId).catch(() => {});
         const w = await loadWrapped(db, cycleId, user.id);
         const o = await import("@/lib/ai/oido");
         await o.wrappedInBackground(db, user.id, cycleId, w.choque ? { a: w.choque.a.name, b: w.choque.b.name } : null);

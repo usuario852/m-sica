@@ -411,7 +411,7 @@
 .rx .mem .avg { font-size: 30px; text-align: right; color: var(--ink); line-height: 1; }
 .rx .mem .avg small { display: block; font: 700 11px var(--ui); max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sub); margin-top: 4px; }
 .rx .mem .nick { font-weight: 800; color: var(--ink); font-size: 14px; }
-.rx .mem .why { font-weight: 500; font-style: italic; margin-top: 2px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rx .mem .why { font-weight: 500; font-style: italic; margin-top: 2px; line-height: 1.3; }
 .rx .mem.now .nick { color: var(--base); }
 .rx .mem.now { background: var(--ink); color: var(--base); }
 .rx .mem.now span, .rx .mem.now small, .rx .mem.now .avg { color: color-mix(in srgb, var(--base) 80%, transparent); }
@@ -1049,3 +1049,4 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .rv-top li a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .rx .rv-top li a .ic { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 .rx .rv-full .rv-top { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.rx .sc-card .sc-sum { font-size: 16.5px; line-height: 1.45; font-weight: 550; margin: 14px 0 0; }

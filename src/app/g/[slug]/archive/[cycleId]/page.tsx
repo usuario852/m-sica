@@ -17,7 +17,7 @@ import { normKey } from "@/lib/domain/cycles";
 import { aiEnabled } from "@/lib/ai/budget";
 import { getSummary, summarize, aiInBackground } from "@/lib/ai/oido";
 import { after } from "next/server";
-import { moodsFor, moodsInBackground } from "@/lib/ai/moods";
+import { moodsFor, moodsInBackground, reviewSummariesInBackground } from "@/lib/ai/moods";
 import ScorePicker from "@/components/ScorePicker";
 import TopPicker from "@/components/TopPicker";
 import { fixText } from "@/lib/text";
@@ -50,7 +50,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
   const corrections = await ratingCorrections(db, cycleId);
   const correctionsFor = (uid: string) => corrections.filter((x) => x.userId === uid);
   const moods = await moodsFor(db, cycleId);
-  after(() => moodsInBackground(db, user.id, ctx.groupId, cycleId));
+  after(async () => { await moodsInBackground(db, user.id, ctx.groupId, cycleId); await reviewSummariesInBackground(db, user.id, ctx.groupId, cycleId); });
   const canEditCover = isOwner || same[0]?.picker_id === user.id;
   const members = isOwner ? await db.query<{ user_id: string; display_name: string }>(
     `SELECT DISTINCT m.user_id, u.display_name FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=$1 ORDER BY u.display_name`,
