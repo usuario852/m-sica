@@ -5,6 +5,7 @@ import { csvCell } from "../csv";
 
 export interface ArchiveItem {
   cycleId: string;
+  albumId: string;
   ordinal: number;
   title: string;
   artist: string;
@@ -33,7 +34,7 @@ export interface ArchiveFilters {
 export async function listArchive(db: Db, userId: string, groupId: string, f: ArchiveFilters = {}): Promise<ArchiveItem[]> {
   await requireMember(db, userId, groupId);
   const rows = await db.query<any>(
-    `SELECT c.id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
+    `SELECT c.id, c.ordinal, c.revealed_at, a.id AS album_id, a.title, a.artist, a.cover_url, a.palette, a.genres, a.release_date,
             u.display_name AS picker_name, u.id AS picker_id, u.avatar_color AS picker_color,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS mean,
             (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS votes,
@@ -45,6 +46,7 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
   );
   let items: ArchiveItem[] = rows.map((r: any) => ({
     cycleId: r.id,
+    albumId: r.album_id,
     ordinal: r.ordinal,
     title: r.title,
     artist: r.artist,

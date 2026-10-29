@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setup } from "./helpers";
 import { aiConfig, release, reserve, settle, usageSummary } from "@/lib/ai/budget";
 
-const cfg = { ...aiConfig({} as any), monthlyBudgetUsd: 0.01, dailyUserCapUsd: 0.004, safety: 1, priceInPerM: 100, priceOutPerM: 100 };
+const cfg = { ...aiConfig({} as any), monthlyBudgetUsd: 0.01, dailyUserCapUsd: 0.004, safety: 1, priceInPerM: 100, priceOutPerM: 100, prices: {} };
 
 describe("presupuesto de IA", () => {
   it("reservas concurrentes no sobrepasan el tope mensual", async () => {

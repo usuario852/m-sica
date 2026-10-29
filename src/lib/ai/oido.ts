@@ -102,20 +102,74 @@ export async function summarize(db: Db, userId: string, cycleId: string): Promis
 }
 
 // ---------- contexto del archivo (solo revelado) ----------
-async function archiveContext(db: Db, groupId: string, viewerId: string) {
+/**
+ * Todo lo del club que El Rajao puede leer: cada disco revelado con la nota, la reseña COMPLETA y el top de canciones
+ * de cada uno, más estadísticas del club. Si el archivo crece mucho, las reseñas más viejas se resumen (las de los discos
+ * que se nombran en la pregunta y las recientes siempre van enteras).
+ */
+async function archiveContext(db: Db, groupId: string, viewerId: string, question = "") {
   const rows = await db.query<any>(
-    `SELECT c.ordinal, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, left(r.body, 240) AS body
+    `SELECT c.ordinal, a.id AS album_id, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, r.body, r.top, r.fav_track
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users p ON p.id=c.picker_id
        JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.ordinal DESC LIMIT 320`,
+      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.ordinal DESC LIMIT 600`,
     [groupId, viewerId],
   );
+  const q = question.toLowerCase();
   const albums = new Map<number, any>();
   for (const r of rows) {
-    if (!albums.has(r.ordinal)) albums.set(r.ordinal, { ciclo: r.ordinal, album: r.title, artista: r.artist, año: r.release_date?.slice(0, 4) ?? null, generos: r.genres ?? [], trajo: r.picker, notas: [] as any[] });
-    albums.get(r.ordinal).notas.push({ quien: r.name, nota: Number(r.rating), dijo: r.body });
+    if (!albums.has(r.ordinal)) albums.set(r.ordinal, { ciclo: r.ordinal, album_id: r.album_id, album: r.title, artista: r.artist, año: r.release_date?.slice(0, 4) ?? null, generos: r.genres ?? [], trajo: r.picker, notas: [] as any[] });
+    const top = (Array.isArray(r.top) ? r.top : []).map(String).filter(Boolean);
+    albums.get(r.ordinal).notas.push({ quien: r.name, nota: Number(r.rating), top_canciones: top.length ? top : r.fav_track ? [r.fav_track] : [], reseña: String(r.body ?? "") });
   }
-  return [...albums.values()];
+  const list = [...albums.values()];
+  // Presupuesto de texto: ~90 mil caracteres de reseñas. Lo nombrado en la pregunta y lo reciente va completo.
+  const named = (a: any) => q.includes(String(a.album).toLowerCase()) || q.includes(String(a.artista).toLowerCase());
+  let budget = 90_000;
+  for (const a of [...list.filter(named), ...list.filter((x) => !named(x))]) {
+    for (const n of a.notas) {
+      if (n.reseña.length <= budget) budget -= n.reseña.length;
+      else { n.reseña = n.reseña.slice(0, 500) + " […resumida por espacio]"; budget = Math.max(0, budget - 500); }
+    }
+  }
+  return list.map(({ album_id: _id, ...a }) => a);
+}
+
+/** Estadísticas del club para que El Rajao pueda comparar sin inventar números. */
+async function statsContext(db: Db, groupId: string, viewerId: string) {
+  const r = await db.query<any>(
+    `SELECT u.display_name AS name, count(*)::int AS n, round(avg(r.rating)::numeric, 2)::float AS media, min(r.rating)::float AS min, max(r.rating)::float AS max
+       FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
+      WHERE c.group_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false AND ${visibleCycleSql("c", "$2")}
+      GROUP BY u.display_name ORDER BY media DESC`, [groupId, viewerId]).catch(() => []);
+  const picks = await db.query<any>(
+    `SELECT p.display_name AS name, count(DISTINCT c.id)::int AS trajo, round(avg(r.rating)::numeric, 2)::float AS media_de_lo_que_trajo
+       FROM cycles c JOIN users p ON p.id=c.picker_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false
+      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} GROUP BY p.display_name`, [groupId, viewerId]).catch(() => []);
+  return { por_persona: r, por_quien_trajo: picks };
+}
+
+/** La ficha de los discos que se nombran en la pregunta (datos curiosos, créditos, influencias, géneros). */
+async function fichaContext(db: Db, groupId: string, viewerId: string, question: string) {
+  const q = question.toLowerCase();
+  const rows = await db.query<any>(`SELECT a.id, a.title, a.artist FROM albums a WHERE a.group_id=$1
+      AND EXISTS (SELECT 1 FROM cycles c WHERE c.album_id=a.id AND c.group_id=a.group_id AND (c.status='listening' OR ${visibleCycleSql("c", "$2")}))`, [groupId, viewerId]).catch(() => []);
+  const hit = rows.filter((a: any) => q.includes(String(a.title).toLowerCase()) || (String(a.artist).length > 3 && q.includes(String(a.artist).toLowerCase()))).slice(0, 2);
+  if (!hit.length) return [];
+  const { getResearch } = await import("./research");
+  const { getExtras } = await import("../music/extras");
+  return Promise.all(hit.map(async (a: any) => {
+    const [r, x] = await Promise.all([getResearch(db, a.id).catch(() => null), getExtras(db, a.id).catch(() => null)]);
+    const revealedNow = (await db.query(`SELECT 1 FROM cycles c WHERE c.album_id=$1 AND ${visibleCycleSql("c", "$2")}`, [a.id, viewerId]))[0];
+    return {
+      album: a.title, artista: a.artist,
+      datos: [...(r?.findings ?? []).filter((f) => revealedNow || f.kind !== "recepcion").map((f) => f.detail ? `${f.fact} ${f.detail}` : f.fact), ...(x?.facts ?? []).map((f) => f.text)].slice(0, 24),
+      artista_info: r?.artist?.about ?? x?.artist?.antes ?? null,
+      generos: (r?.genres ?? []).map((g) => g.name),
+      conexiones: (r?.connections ?? []).map((c) => `${c.artist} (${c.kind}): ${c.detail}`).slice(0, 12),
+      creditos: (x?.credits ?? []).map((c) => `${c.role}: ${c.names.join(", ")}`).slice(0, 14),
+    };
+  }));
 }
 
 // ---------- 2. pregúntale ----------
@@ -187,8 +241,9 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   const cfg = aiConfig();
   const q = question.trim().slice(0, 300);
   if (q.length < 3) throw invalid("Escribe una pregunta.");
-  const arch = await archiveContext(db, groupId, userId);
+  const arch = await archiveContext(db, groupId, userId, question);
   const club = await clubContext(db, groupId);
+  const [stats, fichas] = await Promise.all([statsContext(db, groupId, userId), fichaContext(db, groupId, userId, question).catch(() => [])]);
   const currentTitle = String(club.esta_semana?.album ?? "").toLowerCase();
   const namesThisDisc = currentTitle && q.toLowerCase().includes(currentTitle);
   const currentReference = /(?:este|esta|del|de la)\s+(?:disco|[aá]lbum|semana|obra)/i.test(q);
@@ -196,8 +251,8 @@ export async function ask(db: Db, userId: string, groupId: string, question: str
   if (opinionQuery && (namesThisDisc || currentReference)) throw invalid("Las opiniones de la crítica y las notas externas del disco vigente se desbloquean tras la rajada. Puedo ayudarte con sus créditos, grabación o lista de temas sin condicionarte.");
   const hist = (await chatHistory(db, userId, groupId)).slice(-6).map((m) => ({ role: m.role, text: m.text.slice(0, 400) }));
   const me = (await db.query<any>(`SELECT display_name FROM users WHERE id=$1`, [userId]))[0]?.display_name ?? "";
-  const rules = `${VOICE} Puedes hablar de música en general con total libertad (artistas, discos, historia, géneros, recomendaciones, noticias) y también del club. Para lo del club usa el archivo que te doy: discos ya revelados con la nota y lo que escribió cada uno (incluye las reseñas importadas del chat de WhatsApp). No reveles notas del disco de esta semana (aún no se revelan). Si citas lo que alguien escribió, cópialo tal cual. Quien pregunta es ${me}. Responde en máximo 6 frases. Te llamas El Rajao, eres un melómano irónico. Cuando nombres una canción concreta escríbela así: «Título» de Artista (con esas comillas), para que puedan escucharla; los discos van sin esas comillas.`;
-  const ctxText = JSON.stringify({ club, archivo: arch, conversacion_previa: hist });
+  const rules = `${VOICE} Puedes hablar de música en general con total libertad (artistas, discos, historia, géneros, recomendaciones, noticias) y también del club. Para lo del club usa el archivo que te doy: discos ya revelados con la nota, la reseña completa y el top de canciones de cada uno (incluye las reseñas importadas del chat de WhatsApp), estadísticas del club y la ficha de los discos que se nombran. Tienes las reseñas enteras: nunca digas que están cortadas ni hables de JSON, archivos o datos técnicos; habla como alguien que leyó todo. Si de verdad algo no está, di simplemente que no lo escribió. No reveles notas del disco de esta semana (aún no se revelan). Si citas lo que alguien escribió, cópialo tal cual. Quien pregunta es ${me}. Responde en máximo 6 frases. Te llamas El Rajao, eres un melómano irónico. Cuando nombres una canción concreta escríbela así: «Título» de Artista (con esas comillas), para que puedan escucharla; los discos van sin esas comillas.`;
+  const ctxText = JSON.stringify({ club, estadisticas: stats, fichas, archivo: arch, conversacion_previa: hist });
   const web = await askWeb(db, userId, groupId, `${rules} Si la pregunta necesita datos actuales o que no están en el archivo, busca en internet y cita. Escribe en texto plano.`, `Contexto del club (JSON): ${ctxText}\n\nPregunta: ${q}`);
   let answer: string; let sources: { title: string; url: string }[] = [];
   if (web) { answer = web.text.slice(0, 1600); sources = web.sources; }

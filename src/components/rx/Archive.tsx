@@ -6,15 +6,17 @@ import { Ic } from "./Ic";
 import Rajao from "./Rajao";
 import { buzz, tick } from "@/lib/sfx";
 
-export interface ArItem { id: string; n: number; title: string; artist: string; cover: string | null; genres: string[]; avg: number | null; scores: Record<string, number>; picker: string; month: string }
+export interface ArItem { id: string; n: number; title: string; artist: string; cover: string | null; genres: string[]; gmain: string[]; gsub: string[]; avg: number | null; scores: Record<string, number>; picker: string; month: string }
 export interface ArMember { id: string; name: string; color: string }
 
 type Sort = "reciente" | "prom";
-interface State { view: "muro" | "lista"; sort: Sort; group: "jornada" | "mes"; pick: string[]; gen: string[] }
-const DEF: State = { view: "muro", sort: "reciente", group: "jornada", pick: [], gen: [] };
+type Group = "no" | "jornada" | "mes";
+interface State { view: "muro" | "lista"; sort: Sort; group: Group; pick: string[]; gen: string[] }
+const DEF: State = { view: "muro", sort: "reciente", group: "no", pick: [], gen: [] };
 /** Lo guardado por versiones anteriores (orden por persona, ascendente, sin agrupar) vuelve a valores válidos. */
-const clean = (v: any): State => ({ ...DEF, ...v, sort: v?.sort === "prom" ? "prom" : "reciente", group: v?.group === "mes" ? "mes" : "jornada", pick: Array.isArray(v?.pick) ? v.pick : [], gen: Array.isArray(v?.gen) ? v.gen : [] });
-const KEY = "musica-archivo";
+const clean = (v: any): State => ({ ...DEF, ...v, sort: v?.sort === "prom" ? "prom" : "reciente", group: v?.group === "mes" || v?.group === "jornada" ? v.group : "no", pick: Array.isArray(v?.pick) ? v.pick : [], gen: Array.isArray(v?.gen) ? v.gen.filter((g: unknown) => typeof g === "string" && /^[ms]:/.test(g)) : [] });
+const KEY = "musica-archivo2";
+const gnorm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const f2 = (x: number | null | undefined) => (x == null ? "–" : x.toFixed(2));
 const f1 = (x: number | null | undefined) => (x == null ? "–" : Number.isInteger(x) ? String(x) : x.toFixed(1));
 const ini = (s: string) => s.trim().charAt(0).toUpperCase();
@@ -33,18 +35,32 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
   const M = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const who = (id: string) => M.get(id) ?? { id, name: "?", color: "#888" };
   const hl: string | null = null;
-  const allG = useMemo(() => [...new Set(items.flatMap((a) => a.genres))].sort((a, b) => a.localeCompare(b, "es")), [items]);
+  // Géneros: familias principales con su cantidad y, dentro de cada una, sus subgéneros.
+  const fam = useMemo(() => {
+    const m = new Map<string, { n: number; subs: Map<string, number> }>();
+    for (const a of items) for (const g of a.gmain) {
+      const e = m.get(g) ?? m.set(g, { n: 0, subs: new Map() }).get(g)!; e.n++;
+      for (const s of a.gsub) e.subs.set(s, (e.subs.get(s) ?? 0) + 1);
+    }
+    return [...m.entries()].map(([name, e]) => ({ name, n: e.n, subs: [...e.subs.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], "es")) })).sort((x, y) => y.n - x.n || x.name.localeCompare(y.name, "es"));
+  }, [items]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const allSubs = useMemo(() => { const m = new Map<string, number>(); for (const a of items) for (const s of a.gsub) m.set(s, (m.get(s) ?? 0) + 1); return [...m.entries()].sort((x, y) => y[1] - x[1]); }, [items]);
+  const hasGen = (a: ArItem, k: string) => (k.startsWith("m:") ? a.gmain.includes(k.slice(2)) : a.gsub.includes(k.slice(2)));
+  const togG = (k: string) => upd({ gen: st.gen.includes(k) ? st.gen.filter((x) => x !== k) : [...st.gen, k] });
   const pickers = useMemo(() => members.filter((m) => items.some((a) => a.picker === m.id)), [members, items]);
 
   const key = (a: ArItem) => (st.sort === "reciente" ? a.n : a.avg ?? -1);
   const list = useMemo(() => items
-    .filter((a) => (!st.pick.length || st.pick.includes(a.picker)) && (!st.gen.length || a.genres.some((g) => st.gen.includes(g))))
+    .filter((a) => (!st.pick.length || st.pick.includes(a.picker)) && (!st.gen.length || st.gen.some((k) => hasGen(a, k))))
     .sort((a, b) => (key(b) - key(a)) || (b.n - a.n)), [items, st]); // eslint-disable-line react-hooks/exhaustive-deps
   const jor = (a: ArItem) => Math.ceil(a.n / perJornada);
   const best = (g: ArItem[]) => { const vals = g.map((a) => a.avg ?? -1); const m = Math.max(...vals); return m < 0 ? [] : g.filter((a) => a.avg === m).map((a) => a.id); };
 
   const groups = useMemo(() => {
     const map = new Map<string, ArItem[]>();
+    if (st.group === "no") return [{ key: "all", head: "", full: [] as ArItem[], list }];
     for (const a of list) { const k = st.group === "jornada" ? String(jor(a)).padStart(4, "0") : a.month; (map.get(k) ?? map.set(k, []).get(k)!).push(a); }
     const keys = [...map.keys()].sort((x, y) => y.localeCompare(x));
     return keys.map((k) => {
@@ -63,7 +79,7 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
       <Link key={a.id} className={`tile press ${isBest ? "best" : ""}`} href={href(a)} style={{ animationDelay: `${i * 35}ms` }} aria-label={`${a.title}, ${hl ? `nota de ${who(hl).name} ${f1(v)}` : `promedio ${f2(a.avg)}`}, lo eligió ${p.name}`}>
         <RxCover url={a.cover} title={a.title} />
         <span className="ttag"><b className="disp num">{hl ? f1(v) : f2(v)}</b><small>{hl ? `nota de ${who(hl).name}` : `de ${p.name}`}</small></span>
-        {isBest && <span className="bestb">{st.group === "mes" ? "mejor del mes" : "mejor de la jornada"}</span>}
+        {isBest && st.group !== "no" && <span className="bestb">{st.group === "mes" ? "mejor del mes" : "mejor de la jornada"}</span>}
       </Link>
     );
   };
@@ -92,9 +108,9 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
       </div>
       <div className="actf">
         <span className="af">{sortLabel}</span>
-        <span className="af">{st.group === "jornada" ? "Por jornada" : "Por mes"}</span>
+        {st.group !== "no" && <span className="af">{st.group === "jornada" ? "Por jornada" : "Por mes"}</span>}
         {st.pick.map((k) => <button key={k} type="button" className="af x" onClick={() => upd({ pick: st.pick.filter((x) => x !== k) })}>De {who(k).name} ✕</button>)}
-        {st.gen.map((g) => <button key={g} type="button" className="af x" onClick={() => upd({ gen: st.gen.filter((x) => x !== g) })}>{g} ✕</button>)}
+        {st.gen.map((g) => <button key={g} type="button" className="af x" onClick={() => upd({ gen: st.gen.filter((x) => x !== g) })}>{g.slice(2)} ✕</button>)}
         <span className="afn">{list.length} de {items.length}</span>
       </div>
 
@@ -125,20 +141,37 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
             </div>
             <p className="h3">Agrupar</p>
             <div className="seg3" role="radiogroup" aria-label="Agrupar">
-              {([["jornada", "Por jornada"], ["mes", "Por mes"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={st.group === k} onClick={() => upd({ group: k })}>{l}</button>)}
+              {([["no", "Sin agrupar"], ["jornada", "Por jornada"], ["mes", "Por mes"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={st.group === k} onClick={() => upd({ group: k })}>{l}</button>)}
             </div>
             <p className="h3">Quién lo recomendó</p>
             <div className="optg">
               {pickers.map((m) => <button key={m.id} type="button" aria-pressed={st.pick.includes(m.id)} onClick={() => upd({ pick: st.pick.includes(m.id) ? st.pick.filter((x) => x !== m.id) : [...st.pick, m.id] })}><span className="av" style={{ ["--pc" as string]: m.color }}>{ini(m.name)}</span>{m.name}</button>)}
             </div>
-            {allG.length > 0 && <>
+            {fam.length > 0 && <>
               <p className="h3">Género</p>
-              <div className="optg">
-                {allG.map((g) => <button key={g} type="button" aria-pressed={st.gen.includes(g)} onClick={() => upd({ gen: st.gen.includes(g) ? st.gen.filter((x) => x !== g) : [...st.gen, g] })}>{g}</button>)}
-              </div>
+              <label className="gsearch"><Ic.search /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar género…" aria-label="Buscar género" /></label>
+              {q.trim() ? (
+                <div className="optg">
+                  {[...fam.map((f) => [`m:${f.name}`, f.name, f.n] as const), ...allSubs.map(([sn, c]) => [`s:${sn}`, sn, c] as const)]
+                    .filter(([, name]) => gnorm(name).includes(gnorm(q.trim())))
+                    .map(([k, name, c]) => <button key={k} type="button" aria-pressed={st.gen.includes(k)} onClick={() => togG(k)}>{name} <small className="num">{c}</small></button>)}
+                </div>
+              ) : (
+                <div className="gfam">
+                  {fam.map((f) => (
+                    <div key={f.name} className={`gf ${open === f.name ? "open" : ""}`}>
+                      <div className="gf-h">
+                        <button type="button" aria-pressed={st.gen.includes(`m:${f.name}`)} onClick={() => togG(`m:${f.name}`)}>{f.name} <small className="num">{f.n}</small></button>
+                        {f.subs.length > 0 && <button type="button" className="gf-x" aria-expanded={open === f.name} aria-label={`Subgéneros de ${f.name}`} onClick={() => { setOpen(open === f.name ? null : f.name); tick(1000, 0.03); }}><Ic.down /></button>}
+                      </div>
+                      {open === f.name && <div className="optg gf-subs">{f.subs.map(([sn, c]) => <button key={sn} type="button" aria-pressed={st.gen.includes(`s:${sn}`)} onClick={() => togG(`s:${sn}`)}>{sn} <small className="num">{c}</small></button>)}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </>}
             <div className="shfoot">
-              <button className="lnk" type="button" onClick={() => upd({ sort: "reciente", group: "jornada", pick: [], gen: [] })}>Limpiar</button>
+              <button className="lnk" type="button" onClick={() => upd({ sort: "reciente", group: "no", pick: [], gen: [] })}>Limpiar</button>
               <button className="rcta press" type="button" onClick={() => setSheet(false)}>Ver {list.length} {list.length === 1 ? "disco" : "discos"}</button>
             </div>
           </div>

@@ -5,6 +5,8 @@ import { aiEnabled } from "@/lib/ai/budget";
 import { extrasInBackground } from "@/lib/music/extras";
 import { criticsInBackground } from "@/lib/ai/critics";
 import { trajectoriesInBackground } from "@/lib/ai/trajectory";
+import { blurbsInBackground } from "@/lib/ai/moods";
+import { genresInBackground } from "@/lib/music/genres";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 /**
@@ -34,12 +36,14 @@ export async function GET(req: Request) {
       if (left() < 200_000 || !d.owner) break;
       await extrasInBackground(db, d.owner, d.group_id, d.album_id).catch(() => {});
       await criticsInBackground(db, d.owner, d.group_id, d.album_id).catch(() => {});
+      await genresInBackground(db, d.owner, d.group_id, d.album_id).catch(() => {});
     }
     const groups = [...new Set(done.map((d) => `${d.group_id}|${d.owner}`))];
     for (const g of groups) {
       if (left() < 190_000) break;
       const [groupId, owner] = g.split("|");
       if (owner) await trajectoriesInBackground(db, owner, groupId).catch(() => {});
+      if (owner) await blurbsInBackground(db, owner, groupId).catch(() => {});
     }
   }
   const results = await drainAiJobs(db, { maxJobs: 6, budgetMs: Math.max(0, left()), jobMs: 170_000 });

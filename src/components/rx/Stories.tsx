@@ -6,7 +6,7 @@ import type { WrappedData } from "@/lib/domain/wrapped";
 import { scheme, personPalette } from "@/lib/scheme";
 import { buzz, chord, tick } from "@/lib/sfx";
 import Rajao, { defaultFace, type Face } from "./Rajao";
-import { FitTitle, RxCover } from "./Bits";
+import { RxCover } from "./Bits";
 import { Ic } from "./Ic";
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -30,69 +30,37 @@ export default function Stories({ payload, wrapped, slug, exitHref, rank, resume
   const labs = (i: number, n: number) => (i === 0 ? "La nota más baja" : i === n - 1 ? "La más alta" : i === n - 2 ? "Casi arriba" : "Le sigue");
   const verdictFace = mean >= 8 ? "emocionado" : mean < 6.5 ? "indignado" : "esceptico";
 
+  // Solo lo importante: el disco, la nota y la opinión de cada uno, lo que opina El Rajao y el promedio.
   const scenes: Scene[] = useMemo(() => {
     const S: Scene[] = [];
-    S.push({ key: "intro", pal: a.palette, fb: payload.picker?.color, dur: 5200, body: <>
-      <div className="beam" />
+    S.push({ key: "intro", pal: a.palette, fb: payload.picker?.color, dur: 5000, body: <div className="sc-mid">
       <span className="sc-k in1">Se abrió la rajada</span>
-      <div className="easel"><RxCover url={a.coverUrl} title={a.title} /></div>
-      <FitTitle text={a.title} max={56} className="sc-h disp in2" />
-      <p className="sc-p in3">{a.artist}{year ? ` · ${year}` : ""}.{payload.picker ? ` La eligió ${payload.picker.name}.` : ""}</p>
-    </> });
-    S.push({ key: "crowd", pal: a.palette, fb: payload.picker?.color, dur: 4600, body: <>
-      <span className="sc-k in1">Lo escucharon</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 52 }}>{ps.length} de {ps.length + payload.abstained.length}</h1>
-      <div className="crowd">{ps.map((p) => <Rajao key={p.userId} face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} />)}</div>
-      <p className="sc-p in3">Ahora sí: quién puso qué, de la nota más baja a la más alta.</p>
-    </> });
-    ps.forEach((p: Perspective, i) => S.push({ key: `p-${p.userId}`, pal: personPalette(p.color), dur: 5800, count: p.rating, body: <>
-      <span className="sc-k in1">{labs(i, ps.length)}</span>
-      <div className="sc-who in2"><Rajao face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} /><h1 className="sc-h disp" style={{ fontSize: 56 }}>{p.name}</h1></div>
-      <div className="bignum disp num in3" data-count={p.rating}>0</div>
-      {moods[p.userId]?.why && <p className="sc-p in4">{moods[p.userId]!.why}</p>}
-      {(p.top[0] || p.favTrack) && <p className="sc-p in4">Su top 1: {p.top[0] ?? p.favTrack}</p>}
-      {p.quote && <p className="quote in5">“{p.quote}”</p>}
-    </> }));
-    if (wrapped.tema) S.push({ key: "tema", pal: a.palette, fb: payload.picker?.color, dur: 5600, body: <>
-      <span className="sc-k in1">La canción del club</span>
-      <FitTitle text={wrapped.tema.title} max={52} className="sc-h disp in2" />
-      <p className="sc-p in3">Está en {wrapped.tema.inTops} de {wrapped.tema.of} tops.</p>
-      <ol className="stops in4">{wrapped.tema.positions.map((x, i) => <li key={x.name}><span>{x.name}</span><span>puesto {x.pos}</span><span className="tr"><b style={{ width: `${100 - (x.pos - 1) * 20}%`, background: x.color, animationDelay: `${0.5 + i * 0.12}s` }} /></span></li>)}</ol>
-      {wrapped.tema.nobody && <p className="sc-p in5" style={{ fontSize: 14, marginTop: 14 }}>Nadie eligió «{wrapped.tema.nobody}».</p>}
-    </> });
-    if (wrapped.choque) { const c = wrapped.choque; S.push({ key: "choque", pal: [c.a.color, c.b.color, ...(Array.isArray(a.palette) ? a.palette : [])], dur: 7000, body: <>
-      <span className="sc-k in1">Donde chocaron</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 44 }}>{c.a.name} {fmt(c.a.rating)} contra {c.b.name} {fmt(c.b.rating)}</h1>
-      {c.pregunta && <p className="sc-p in3">{c.pregunta}</p>}
-      <p className="quote in4" style={{ borderColor: c.a.color }}><b>{c.a.name}:</b> “{c.a.quote}”</p>
-      <p className="quote in5" style={{ borderColor: c.b.color }}><b>{c.b.name}:</b> “{c.b.quote}”</p>
-    </> }); }
-    if (wrapped.coinciden) { const c = wrapped.coinciden; S.push({ key: "coinciden", pal: a.palette, fb: payload.picker?.color, dur: 6400, body: <>
-      <span className="sc-k in1">En algo coincidieron</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 40 }}>{c.tema}</h1>
-      {c.citas.slice(0, 3).map((x, i) => <p key={x.name} className={`quote in${3 + i}`} style={{ borderColor: x.color }}><b>{x.name}:</b> “{x.frase}”</p>)}
-    </> }); }
-    if (wrapped.palabra) { const w = wrapped.palabra; S.push({ key: "palabra", pal: a.palette, fb: payload.picker?.color, dur: 4800, body: <>
-      <span className="sc-k in1">La palabra de la semana</span>
-      <FitTitle text={`«${w.word}»`} max={64} className="sc-h disp in2" />
-      <p className="sc-p in3">La escribieron {w.count} veces, {w.people} de ustedes.{w.next.length ? ` Después: ${w.next.slice(0, 2).map((x) => x.word).join(" y ")}.` : ""}</p>
-    </> }); }
-    if (wrapped.atino) { const t = wrapped.atino; S.push({ key: "atino", pal: personPalette(t.colors[0] ?? "#888"), dur: 5200, body: <>
-      <span className="sc-k in1">Le atinó al promedio</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 52 }}>{t.names.join(" y ")}</h1>
-      <p className="sc-p in3">{t.diff === 0 ? "Clavó el promedio exacto." : `Quedó a ${fmt(Math.round(t.diff * 10) / 10)} del promedio del club.`}</p>
-    </> }); }
-    if (wrapped.trajo) { const t = wrapped.trajo; S.push({ key: "trajo", pal: personPalette(t.color), dur: 5200, body: <>
-      <span className="sc-k in1">Quien lo trajo</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 52 }}>{t.picker}</h1>
-      <p className="sc-p in3">Se puso {fmt(t.own)}; el resto le dio {fmt(Math.round(t.others * 10) / 10)} en promedio. {t.verdict}</p>
-    </> }); }
-    S.push({ key: "rajao", pal: ["#2B2724", "#F3E3A6", ...(Array.isArray(a.palette) ? a.palette.slice(0, 2) : [])], dur: 6000, body: <div className="verdict">
+      <div className="easel sm"><RxCover url={a.coverUrl} title={a.title} /></div>
+      <h1 className="sc-t disp in2">{a.title}</h1>
+      <p className="sc-p in3">{a.artist}{year ? ` · ${year}` : ""}{payload.picker ? ` · la eligió ${payload.picker.name}` : ""}</p>
+      <div className="crowd sm in4">{ps.map((p) => <Rajao key={p.userId} face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} />)}</div>
+      <p className="sc-p in4 sc-s">{ps.length} {ps.length === 1 ? "nota" : "notas"}{payload.abstained.length ? ` · ${payload.abstained.length} sin entregar` : ""}. De la más baja a la más alta.</p>
+    </div> });
+    ps.forEach((p: Perspective, i) => {
+      const top = (p.top.length ? p.top : p.favTrack ? [p.favTrack] : []).slice(0, 3);
+      S.push({ key: `p-${p.userId}`, pal: personPalette(p.color), dur: 6500, count: p.rating, body: <div className="sc-mid">
+        <span className="sc-k in1">{labs(i, ps.length)}</span>
+        <div className="sc-card in2">
+          <div className="sc-who"><Rajao face={moods[p.userId]?.face ?? defaultFace(p.userId)} label={p.color} /><b className="disp">{p.name}</b><span className="bignum sm disp num" data-count={p.rating}>0</span></div>
+          {p.excerpt && <p className="quote">“{p.excerpt}”</p>}
+          {top.length > 0 && <>
+            <p className="sc-l">Su top</p>
+            <ol className="sc-top">{top.map((t, k) => <li key={t}><span className="num">{k + 1}</span>{t}</li>)}</ol>
+          </>}
+        </div>
+      </div> });
+    });
+    S.push({ key: "rajao", pal: ["#2B2724", "#F3E3A6", ...(Array.isArray(a.palette) ? a.palette.slice(0, 2) : [])], dur: 6500, body: <div className="verdict sc-mid">
       <span className="sc-k in1">El Rajao opina</span>
       <Rajao face={verdictFace} label="#F3E3A6" />
-      <h1 className="sc-h disp in2" style={{ fontSize: 40 }}>{rank ? (rank.pos === 1 ? "El mejor del archivo" : `Puesto ${rank.pos} de ${rank.of}`) : mean >= 8 ? "Este se queda" : "Ahí nomás"}</h1>
+      <h1 className="sc-t disp in2">{rank ? (rank.pos === 1 ? "El mejor del archivo" : `Puesto ${rank.pos} de ${rank.of}`) : mean >= 8 ? "Este se queda" : "Ahí nomás"}</h1>
       {comment && <p className="sc-p in3">{comment}</p>}
-      <p className="sc-p in3" style={comment ? { opacity: .75, fontSize: 15 } : undefined}>{wrapped.anterior ? `La semana pasada, ${wrapped.anterior.prevTitle} sacó ${fmt(Math.round(wrapped.anterior.prevMean * 10) / 10)}. ${mean > wrapped.anterior.prevMean ? "Este le ganó." : mean < wrapped.anterior.prevMean ? "Este no llegó." : "Empate exacto."}` : payload.stats.summary}</p>
+      <p className="sc-p in3 sc-s">{wrapped.anterior ? `La semana pasada, ${wrapped.anterior.prevTitle} sacó ${fmt(Math.round(wrapped.anterior.prevMean * 10) / 10)}. ${mean > wrapped.anterior.prevMean ? "Este le ganó." : mean < wrapped.anterior.prevMean ? "Este no llegó." : "Empate exacto."}` : payload.stats.summary}</p>
     </div> });
     S.push({ key: "final", pal: a.palette, fb: payload.picker?.color, dur: 0, final: true, body: null });
     return S;
@@ -222,7 +190,7 @@ function Final({ payload, ps, mean, exitHref, again, kick }: { payload: RevealPa
   return (
     <>
       <span className="sc-k in1">El promedio</span>
-      <h1 className="sc-h disp in2" style={{ fontSize: 48 }}>Saca el disco</h1>
+      <h1 className="sc-t disp in2">Saca el disco</h1>
       <div className="fin-stage" ref={fs}
         onPointerDown={(e) => { if (done) return; setDrag(true); x0.current = e.clientX - p; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { if (!drag) return; const v = Math.max(0, Math.min(maxX() + 40, e.clientX - x0.current)); setP(v); const st = Math.floor(v / 24); if (st !== lastStep.current) { lastStep.current = st; tick(1500 + st * 40, 0.015, 0.03); buzz(4); } }}
@@ -239,6 +207,7 @@ function Final({ payload, ps, mean, exitHref, again, kick }: { payload: RevealPa
         {!done && <div className="pull">Arrastra a la derecha <Ic.arrow /></div>}
         {!done && <button className="sr" type="button" onClick={fin}>Mostrar el promedio</button>}
       </div>
+      {done && <ol className="fin-rank">{[...ps].reverse().map((x, i) => <li key={x.userId} style={{ animationDelay: `${0.6 + i * 0.12}s` }}><span className="av" style={{ ["--pc" as string]: x.color }}>{ini(x.name)}</span><b>{x.name}</b><span className="tr"><i style={{ width: `${x.rating * 10}%`, background: x.color }} /></span><b className="num">{fmt(x.rating)}</b></li>)}</ol>}
       <div className={`fin-btns ${done ? "show" : ""}`}>
         <button className="a press" type="button" onClick={again}>Ver otra vez</button>
         <Link className="b press" href={exitHref}>Ir al disco</Link>

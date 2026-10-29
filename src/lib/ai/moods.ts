@@ -182,3 +182,47 @@ export async function nicksInBackground(db: Db, userId: string, groupId: string)
   if (n < 1) return;
   await aiInBackground(db, groupId, AUTO_KEY(groupId, n), () => inventNicks(db, userId, groupId, n), 6);
 }
+
+// ---------- descripción de perfil (debajo del apodo, en Club) ----------
+const BLURB_KEY = (groupId: string, n: number) => `blurbs1:${groupId}:${n}`;
+
+/** Una frase corta e irónica por persona, sobre TODO su historial (se rehace sola tras cada rajada). */
+export async function blurbs(db: Db, groupId: string): Promise<Record<string, string>> {
+  const r = await db.query<any>(`SELECT payload FROM ai_outputs WHERE group_id=$1 AND key LIKE $2 AND payload ? 'byUser' ORDER BY created_at DESC LIMIT 1`, [groupId, `blurbs1:${groupId}:%`]);
+  return r[0]?.payload?.byUser ?? {};
+}
+
+async function inventBlurbs(db: Db, userId: string, groupId: string, n: number) {
+  const rows = await db.query<any>(
+    `SELECT u.id, u.display_name, avg(r.rating)::float AS mean, coalesce(stddev_pop(r.rating),0)::float AS sd, count(r.cycle_id)::int AS n,
+            (SELECT count(*) FROM cycles c2 WHERE c2.group_id=$1 AND c2.picker_id=u.id AND c2.status='revealed')::int AS trajo,
+            (array_agg(a.title || ' de ' || a.artist || ': ' || r.rating || ' — ' || left(coalesce(r.body,''),450) ORDER BY c.ordinal DESC))[1:14] AS historial,
+            (array_agg(DISTINCT g) FILTER (WHERE g IS NOT NULL))[1:12] AS generos
+       FROM memberships m JOIN users u ON u.id=m.user_id
+       LEFT JOIN (reviews r JOIN cycles c ON c.id=r.cycle_id AND c.group_id=$1 AND c.status='revealed' JOIN albums a ON a.id=c.album_id LEFT JOIN LATERAL unnest(a.genres) g ON true)
+              ON r.user_id=u.id AND r.submitted_at IS NOT NULL AND r.late=false
+      WHERE m.group_id=$1 AND m.status='active'
+      GROUP BY u.id, u.display_name`, [groupId]);
+  if (rows.filter((r: any) => r.n > 0).length < 2) return;
+  const nk = await nicks(db, groupId);
+  const out = await callOpenAI(db, userId, groupId, "blurbs", {
+    system: `Eres El Rajao, el melómano irónico de este club de discos. Para cada persona escribe UNA frase de perfil, máximo 55 caracteres, irónica y con cariño, como la diría un amigo del grupo. Habla de su gusto y su forma de puntuar o reseñar según TODO su historial, no de un solo disco. Copia el humor y las palabras del grupo (mira cómo escriben en sus reseñas y sus apodos). Ejemplos del largo y tono: "Un 10 le cuesta un riñón.", "Vive en 1958 y no piensa volver.", "Guitarra limpia o nada.", "Notario del promedio.", "Llora con boleros, lo niega con salsa.". Sin repetir su apodo, nada ofensivo de verdad, nada sobre el cuerpo ni la vida privada. Todas distintas. Devuelve JSON {"perfiles":[{"nombre":string,"frase":string}]}.`,
+    user: JSON.stringify(rows.map((r: any) => ({ nombre: r.display_name, apodo: nk[r.id]?.text ?? null, promedio: r.mean ? Math.round(r.mean * 10) / 10 : null, variacion: Math.round(Number(r.sd) * 10) / 10, reseñas: r.n, trajo: r.trajo, generos_que_escuchó: (r.generos ?? []).filter(Boolean), historial: (r.historial ?? []).filter(Boolean) }))),
+    maxOut: 400,
+  }, 40_000);
+  const byUser: Record<string, string> = {};
+  for (const x of Array.isArray(out?.perfiles) ? out.perfiles : []) {
+    const r = rows.find((y: any) => y.display_name === String(x?.nombre ?? "").trim());
+    const t = plain(String(x?.frase ?? "")).replace(/^["«]|["»]$/g, "").trim().slice(0, 70);
+    if (r && t) byUser[r.id] = t;
+  }
+  if (!Object.keys(byUser).length) throw new Error("sin frases");
+  await db.query(`INSERT INTO ai_outputs (key, group_id, payload) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET payload=$3, created_at=now()`, [BLURB_KEY(groupId, n), groupId, JSON.stringify({ byUser })]);
+}
+
+export async function blurbsInBackground(db: Db, userId: string, groupId: string): Promise<void> {
+  if (!aiEnabled()) return;
+  const n = await revealedCount(db, groupId);
+  if (n < 1) return;
+  await aiInBackground(db, groupId, BLURB_KEY(groupId, n), () => inventBlurbs(db, userId, groupId, n), 6);
+}

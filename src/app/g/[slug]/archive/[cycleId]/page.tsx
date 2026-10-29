@@ -140,7 +140,7 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <h2 className="h2 disp">Lo que dijo cada uno</h2>
         {full.reviews.map((r: any) => (
           <ReviewCard key={r.user_id} name={r.display_name} me={r.user_id === user.id} late={r.late} face={moods[r.user_id]?.face ?? defaultFace(r.user_id)} color={r.avatar_color}
-            rating={fmt(Number(r.rating))} body={String(r.body ?? "")} top={Array.isArray(r.top) && r.top.length ? r.top : r.fav_track ? [r.fav_track] : []}>
+            rating={fmt(Number(r.rating))} body={String(r.body ?? "")} artist={payload.album.artist} top={Array.isArray(r.top) && r.top.length ? r.top : r.fav_track ? [r.fav_track] : []}>
             {correctionsFor(r.user_id).length > 0 && (
               <details className="tops"><summary>Nota corregida (antes {fmt(correctionsFor(r.user_id)[0].previous)})</summary>
                 {correctionsFor(r.user_id).map((x, i) => <p key={i} className="tops">{fmt(x.previous)} → {fmt(x.corrected)} · {new Date(x.at).toLocaleDateString("es-PE", { timeZone: "America/Lima" })} · {x.by}: {x.reason}</p>)}

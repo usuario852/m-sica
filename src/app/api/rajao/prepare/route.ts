@@ -5,7 +5,7 @@ import { currentUser } from "@/lib/session";
 import { memberContext } from "@/lib/domain/groups";
 import { aiEnabled } from "@/lib/ai/budget";
 import { aiInBackground, summarize } from "@/lib/ai/oido";
-import { moodsInBackground, nicksInBackground } from "@/lib/ai/moods";
+import { blurbsInBackground, moodsInBackground, nicksInBackground } from "@/lib/ai/moods";
 import { extrasInBackground } from "@/lib/music/extras";
 import { criticsInBackground } from "@/lib/ai/critics";
 import { enqueueAlbumJob } from "@/lib/ai/workQueue";
@@ -48,6 +48,7 @@ export async function POST(req: Request) {
   }
   done.push("caras y resúmenes");
   await nicksInBackground(db, user.id, ctx.groupId).catch(() => {});
+  await blurbsInBackground(db, user.id, ctx.groupId).catch(() => {});
   done.push("apodos");
   // 3) Créditos, historia de cada canción y qué escuchar después.
   for (const c of cycles) {

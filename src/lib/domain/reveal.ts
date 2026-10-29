@@ -138,6 +138,8 @@ export interface Perspective {
   favTrack: string | null;
   top: string[];
   late?: boolean;
+  /** Lo más fuerte de su reseña: su frase destacada o el comienzo de lo que escribió. */
+  excerpt?: string | null;
 }
 export interface RevealPayload {
   cycleId: string;
@@ -187,12 +189,12 @@ export async function getRevealPayload(db: Db, userId: string, cycleId: string):
   const [coverAtReveal] = await db.query<{ cover_url: string | null; cover_palette: string[] | null }>(
     `SELECT cover_url,cover_palette FROM reveal_events WHERE cycle_id=$1`, [cycleId]);
   const rows = await db.query<any>(
-    `SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.fav_track, r.top, r.late
+    `SELECT u.id, u.display_name, u.avatar_color, r.rating, r.quote, r.fav_track, r.top, r.late, left(r.body, 600) AS body
        FROM reviews r JOIN users u ON u.id = r.user_id
       WHERE r.cycle_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false ORDER BY r.submitted_at`,
     [cycleId],
   );
-  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null, favTrack: r.fav_track ?? null, top: Array.isArray(r.top) ? r.top : [], late: !!r.late }));
+  const perspectives: Perspective[] = rows.map((r: any) => ({ userId: r.id, name: r.display_name, color: r.avatar_color, rating: Number(r.rating), quote: r.quote ?? null, favTrack: r.fav_track ?? null, top: Array.isArray(r.top) ? r.top : [], late: !!r.late, excerpt: excerptOf(r.quote, r.body) }));
   const abst = await db.query<any>(
     `SELECT u.display_name FROM cycle_exceptions e JOIN users u ON u.id=e.user_id
       WHERE e.cycle_id=$1 AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.cycle_id=e.cycle_id AND r.user_id=e.user_id AND r.submitted_at IS NOT NULL)`,
@@ -268,4 +270,16 @@ export function groupTop(ps: { top: string[] }[], n = 3): { title: string; point
     });
   }
   return [...score.entries()].map(([title, e]) => ({ title, ...e })).sort((a, b) => b.points - a.points || b.votes - a.votes || a.title.localeCompare(b.title)).slice(0, n);
+}
+
+/** Frase para la historia de cada persona: la que eligió como destacada o las primeras oraciones (máx. ~170 caracteres). */
+export function excerptOf(quote: string | null, body: string | null): string | null {
+  const q = (quote ?? "").trim();
+  if (q) return q;
+  const b = String(body ?? "").replace(/\s+/g, " ").trim();
+  if (!b) return null;
+  const parts = b.split(/(?<=[.!?…])\s+/);
+  let out = "";
+  for (const p of parts) { if ((out + " " + p).trim().length > 170) break; out = (out + " " + p).trim(); }
+  return out || b.slice(0, 160).replace(/\s+\S*$/, "") + "…";
 }

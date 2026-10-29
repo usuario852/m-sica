@@ -4,6 +4,8 @@ import { listArchive } from "@/lib/domain/archive";
 import { listMembers } from "@/lib/domain/groups";
 import { MeButton } from "@/components/rx/Bits";
 import Archive, { type ArItem, type ArMember } from "@/components/rx/Archive";
+import { after } from "next/server";
+import { fallbackGenres, genresInBackground, getGenresMap } from "@/lib/music/genres";
 
 export const metadata = { title: "Archivo" };
 
@@ -26,11 +28,16 @@ export default async function ArchivePage({ params }: { params: Promise<{ slug: 
   // Integrantes en orden de turno (y quien ya no está, al final, para no perder sus notas).
   const mem: ArMember[] = [...members.map((m) => ({ id: m.user_id, name: m.display_name, color: m.avatar_color })), ...extra.values()];
   for (const a of all) if (!mem.some((m) => m.id === a.pickerId)) mem.push({ id: a.pickerId, name: a.pickerName, color: a.pickerColor });
+  const gmap = await getGenresMap(db, all.map((a) => a.albumId));
+  // Los discos sin géneros ordenados se ordenan en segundo plano (de a pocos por visita).
+  const missing = all.filter((a) => !gmap.has(a.albumId)).slice(0, 4);
+  if (missing.length) after(async () => { for (const a of missing) await genresInBackground(db, user.id, ctx.groupId, a.albumId).catch(() => {}); });
   const items: ArItem[] = all.map((a) => {
+    const g = gmap.get(a.albumId) ?? fallbackGenres(a.genres);
     const s = scores.get(a.cycleId) ?? {};
     const v = Object.values(s);
     return {
-      id: a.cycleId, n: a.ordinal, title: a.title, artist: a.artist, cover: a.coverUrl, genres: a.genres,
+      id: a.cycleId, n: a.ordinal, title: a.title, artist: a.artist, cover: a.coverUrl, genres: a.genres, gmain: g.main, gsub: g.sub,
       avg: v.length ? Math.round((v.reduce((x, y) => x + y, 0) / v.length) * 100) / 100 : null,
       scores: s, picker: a.pickerId,
       month: new Date(a.revealedAt.getTime() - 5 * 3600_000).toISOString().slice(0, 7),

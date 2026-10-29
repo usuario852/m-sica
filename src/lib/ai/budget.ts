@@ -51,9 +51,10 @@ function parsePrices(raw: string | undefined): Record<string, { in: number; out:
 
 export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
-  const generalModel = env.AI_MODEL || "gpt-4o";
-  const chatModel = env.AI_MODEL_CHAT || generalModel;
-  const chatOnly = env.AI_MODEL_CHAT || CHAT_DEFAULT;
+  // Todo El Rajao usa el modelo más barato de GPT-6 (Luna). AI_MODEL_CHAT solo existe para cambiarlo a mano.
+  const generalModel = env.AI_MODEL_CHAT || CHAT_DEFAULT;
+  const chatModel = generalModel;
+  const chatOnly = generalModel;
   return {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 15),
     safety: 0.95,
@@ -64,10 +65,10 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     model: generalModel,
     chatModel,
     models: {
-      whatsapp: env.AI_MODEL_WHATSAPP || generalModel,
-      research: env.AI_MODEL_RESEARCH || chatModel,
-      writing: env.AI_MODEL_WRITING || generalModel,
-      light: env.AI_MODEL_LIGHT || generalModel,
+      whatsapp: generalModel,
+      research: generalModel,
+      writing: generalModel,
+      light: generalModel,
       chat: chatOnly,
     },
     prices: { ...KNOWN_PRICES, ...parsePrices(env.AI_PRICES_JSON) },

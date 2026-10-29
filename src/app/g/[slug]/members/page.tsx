@@ -8,7 +8,7 @@ import { groupStats } from "@/lib/domain/archive";
 import { leaveGroupAction } from "@/app/actions";
 import Rajao, { defaultFace, FACE_WORD } from "@/components/rx/Rajao";
 import { after } from "next/server";
-import { lastMoods, moodsInBackground, nicks, nicksInBackground } from "@/lib/ai/moods";
+import { blurbs, blurbsInBackground, lastMoods, moodsInBackground, nicks, nicksInBackground } from "@/lib/ai/moods";
 import { MeButton } from "@/components/rx/Bits";
 import { Ic } from "@/components/rx/Ic";
 
@@ -28,7 +28,8 @@ export default async function Club({ params, searchParams }: { params: Promise<{
   const lastR = last ? new Map((await db.query<any>(`SELECT user_id, rating FROM reviews WHERE cycle_id=$1 AND submitted_at IS NOT NULL AND late=false`, [last.id])).map((r: any) => [r.user_id, Number(r.rating)])) : new Map<string, number>();
   const { moods } = await lastMoods(db, user.id, ctx.groupId);
   const nk = await nicks(db, ctx.groupId);
-  if (last) after(async () => { await moodsInBackground(db, user.id, ctx.groupId, last.id); await nicksInBackground(db, user.id, ctx.groupId); });
+  const bl = await blurbs(db, ctx.groupId);
+  if (last) after(async () => { await moodsInBackground(db, user.id, ctx.groupId, last.id); await nicksInBackground(db, user.id, ctx.groupId); await blurbsInBackground(db, user.id, ctx.groupId); });
   const n = members.length;
   const start = Math.max(0, members.findIndex((m) => m.user_id === cyc?.picker_id));
   const rotation = members.map((_, k) => members[(start + k) % n]);
@@ -65,7 +66,7 @@ export default async function Club({ params, searchParams }: { params: Promise<{
               <div>
                 <b>{m.display_name}{m.user_id === user.id ? " · tú" : ""}</b>
                 <span className="nick">«{apodo(m.user_id)}»</span>
-                {mood?.why && <span className="why">{mood.why}</span>}
+                {(bl[m.user_id] ?? mood?.why) && <span className="why">{bl[m.user_id] ?? mood?.why}</span>}
                 {k === 0 && cyc?.title && <span>Eligió {cyc.title}</span>}
               </div>
               {last && <span className="avg disp num">{v != null ? f1(v) : "–"}<small>{last.title}</small></span>}

@@ -4,13 +4,28 @@ import { createPortal } from "react-dom";
 import Rajao, { type Face } from "./Rajao";
 import { Ic } from "./Ic";
 import { buzz } from "@/lib/sfx";
+import Brand from "./Brand";
+import { ytmSearch } from "@/lib/links";
+
+/** Su top numerado, completo, cada tema con su botón para escucharlo en YouTube Music. */
+function Top({ top, artist }: { top: string[]; artist?: string }) {
+  if (!top.length) return null;
+  return (
+    <div className="rv-top">
+      <p>Su top</p>
+      <ol>{top.map((t, i) => (
+        <li key={t + i}><span className="num">{i + 1}</span><b>{t}</b><a className="press" href={ytmSearch(t, artist)} target="_blank" rel="noopener noreferrer" aria-label={`Escuchar ${t}`}><Brand k="ytm" size={16} /><Ic.play /></a></li>
+      ))}</ol>
+    </div>
+  );
+}
 
 /**
  * Reseña en un disco pasado: se ven 4 líneas y, al tocar «Leer reseña completa», sube una hoja con todo el texto
  * (sin resumir ni recortar), la nota y su top. Se cierra deslizando hacia abajo, con la X o tocando afuera.
  */
-export default function ReviewCard({ name, me, face, color, rating, body, top, late, children }: {
-  name: string; me: boolean; face: Face; color: string; rating: string; body: string; top: string[]; late?: boolean; children?: React.ReactNode;
+export default function ReviewCard({ name, me, face, color, rating, body, top, late, artist, children }: {
+  name: string; me: boolean; face: Face; color: string; rating: string; body: string; top: string[]; late?: boolean; artist?: string; children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
@@ -32,6 +47,7 @@ export default function ReviewCard({ name, me, face, color, rating, body, top, l
         <b>{name}{me ? " · tú" : ""}{late ? <small> · llegó después</small> : null}</b>
         <span className="disp num">{rating}</span>
       </header>
+      <Top top={top} artist={artist} />
       <p className="rv2-body">{body}</p>
       {long && <button type="button" className="rv2-more" onClick={() => { setOpen(true); setDy(0); buzz(6); }}>Leer reseña completa</button>}
       {children}
@@ -45,12 +61,12 @@ export default function ReviewCard({ name, me, face, color, rating, body, top, l
               <span className="handle" aria-hidden="true" />
               <div className="rv-h">
                 <Rajao face={face} label={color} />
-                <div><b>{name}</b><span>{top.length ? `Top: ${top.map((t, i) => `${i + 1}. ${t}`).join(" · ")}` : "sin top"}</span></div>
+                <div><b>{name}</b><span>{top.length ? `${top.length} ${top.length === 1 ? "tema" : "temas"} en su top` : "sin top"}</span></div>
                 <span className="disp num">{rating}</span>
                 <button className="rj-x press" type="button" onClick={() => setOpen(false)} aria-label="Cerrar"><Ic.x /></button>
               </div>
             </div>
-            <div className="rv-full">{body}</div>
+            <div className="rv-full"><Top top={top} artist={artist} />{body}</div>
           </div>
         </div>, host)}
     </article>
