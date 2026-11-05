@@ -29,7 +29,7 @@ npm test                 # Vitest sobre PGlite
 npm run check:static     # invariantes y seguridad
 MUSICA_ALLOW_E2E_RESET=1 bash scripts/run-e2e.sh   # E2E en base local desechable
 ```
-La CI (`.github/workflows/ci.yml`) repite esto sobre PostgreSQL 16 en cada push y PR.
+La CI (`.github/workflows/ci.yml`) repite esto sobre PostgreSQL 17 (igual que producción) en cada push y PR.
 
 ## Proceso de un cambio
 1. Rama desde `origin/main` → 2. Cambio pequeño con prueba específica → 3. Verificación local → 4. Push y CI → 5. Preview con base aislada → 6. PR con riesgos, evidencia y resultados (plantilla en `.github/pull_request_template.md`) → 7. Esperar aprobación.
