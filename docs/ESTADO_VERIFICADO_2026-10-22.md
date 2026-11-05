@@ -1,3 +1,5 @@
+> **Histórico desde 2026-11-05.** Lo vigente está en [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md) y [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md). Desde esta fecha, las migraciones 007–017 ya están aplicadas en producción.
+
 # Estado verificado — Música / Oído — 22 de octubre de 2026
 
 **Autoridad:** este documento sustituye como estado vigente a `docs/QA_RELEASE_STATUS.md`, `docs/ESTADO.md` y a los porcentajes narrativos anteriores (76 % / 67 % / 30 %), que no eran mediciones. Todo lo marcado **PROBADO** se ejecutó en esta sesión; lo marcado **PENDIENTE EXTERNO** necesita acceso que aquí no hubo (Vercel, Supabase real, OpenAI de pago, teléfonos).
