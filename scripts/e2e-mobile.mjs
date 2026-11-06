@@ -49,6 +49,13 @@ for (const p of perfiles) {
   await page.goto(`${BASE}/g/${slug}`, { waitUntil: "load" });
   const navOk = await page.locator("nav").first().waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false);
   ok(`${p.nombre}: navegación inferior visible`, navOk);
+  if (!navOk) {
+    const diag = await page.evaluate(() => [...document.querySelectorAll("nav")].map((n) => {
+      const r = n.getBoundingClientRect(); const cs = getComputedStyle(n);
+      return { cls: n.className, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), display: cs.display, visibility: cs.visibility, opacity: cs.opacity, vh: innerHeight };
+    }));
+    console.log("     diagnóstico nav:", JSON.stringify(diag));
+  }
   ok(`${p.nombre}: sin errores de JavaScript`, errores.length === 0, errores.slice(0, 2).join(" | "));
   fs.mkdirSync("shots", { recursive: true });
   await page.goto(`${BASE}/g/${slug}`);
