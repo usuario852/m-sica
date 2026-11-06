@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
-import { ensureOpenCycle } from "@/lib/domain/cycles";
+import { ensureOpenCycle, clubCalendar } from "@/lib/domain/cycles";
 import { chooseAlbumAction } from "@/app/actions";
 import { Cover, Flash } from "@/components/ui";
 import AlbumSearch from "@/components/AlbumSearch";
@@ -10,7 +10,7 @@ import { schemeVars } from "@/lib/scheme";
 import Recolor from "@/components/rx/Recolor";
 import { Ic } from "@/components/rx/Ic";
 import { ARTIST_COOLDOWN } from "@/lib/domain/cycles";
-import { nextSaturday22Lima } from "@/lib/time";
+import { defaultTarget } from "@/lib/time";
 import { getAlbumByReleaseGroup, type MbAlbum } from "@/lib/music/musicbrainz";
 
 export const metadata = { title: "Elegir álbum" };
@@ -33,7 +33,8 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
 
   const choose = chooseAlbumAction.bind(null, slug, cycle.id);
   const now = new Date();
-  const defaultSat = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
+  const cal = await clubCalendar(db, cycle.group_id);
+  const defaultSat = defaultTarget(now, cal);
   const limaSat = new Date(defaultSat.getTime() - 5 * 3600_000);
   const defDate = limaSat.toISOString().slice(0, 10);
   return (
@@ -129,7 +130,7 @@ export default async function Pick({ params, searchParams }: { params: Promise<{
               </div>
               <div style={{ flex: "1 1 120px" }}>
                 <label htmlFor="targetTime" className="small">Hora (Lima)</label>
-                <input id="targetTime" name="targetTime" type="time" required defaultValue="22:00" />
+                <input id="targetTime" name="targetTime" type="time" required defaultValue={cal.time} />
               </div>
             </div>
             <p className="small muted" style={{ margin: 0 }}>Se puede cambiar después.</p>

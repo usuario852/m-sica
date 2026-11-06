@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
-import { ensureOpenCycle } from "@/lib/domain/cycles";
+import { clubCalendar, ensureOpenCycle } from "@/lib/domain/cycles";
+import { DOW_NAMES } from "@/lib/time";
 import { progressFor } from "@/lib/domain/reviews";
 import { readiness } from "@/lib/domain/reveal";
 import { currentInvite, listMembers, pendingRequests } from "@/lib/domain/groups";
@@ -14,7 +15,7 @@ import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { lastMoods } from "@/lib/ai/moods";
 import PrepareRajao from "@/components/rx/PrepareRajao";
 import {
-  decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction,
+  decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction, setClubCalendarAction,
   revokeExceptionAction, rotateInviteAction, setCyclePickerAction, setTargetAction, transferOwnerAction,
 } from "@/app/actions";
 
@@ -42,6 +43,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
   const n = members.length;
   const { moods } = await lastMoods(db, user.id, ctx.groupId);
   const usage = aiEnabled() ? await usageSummary(db, aiConfig()).catch(() => null) : null;
+  const cal = await clubCalendar(db, ctx.groupId);
 
   return (
     <main className="rx-main rx-form">
@@ -92,8 +94,21 @@ export default async function Admin({ params, searchParams }: { params: Promise<
               <button type="submit" name="preset" value="tonight" formNoValidate>Hoy 22:00</button>
               <button type="submit" name="preset" value="tomorrow" formNoValidate>Mañana 22:00</button>
               <button type="submit" name="preset" value="plus_2d" formNoValidate>+2 días</button>
-              <button type="submit" name="preset" value="next_saturday" formNoValidate>Próximo sábado</button>
+              <button type="submit" name="preset" value="next_default" formNoValidate>Próximo {DOW_NAMES[cal.dow]}</button>
             </div>
+          </form>
+        </div>
+        <div className="setrow col">
+          <span>Calendario del club (hora de Lima)</span>
+          <form action={setClubCalendarAction.bind(null, slug)} className="fld">
+            <div className="two">
+              <select name="dow" defaultValue={String(cal.dow)} aria-label="Día de revelación">
+                {DOW_NAMES.map((d, i) => <option key={d} value={i}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>)}
+              </select>
+              <input name="time" type="time" required defaultValue={cal.time} aria-label="Hora de revelación" />
+            </div>
+            <button className="act press" type="submit">Guardar calendario</button>
+            <span className="muted" style={{ fontSize: 13 }}>Cierre por defecto de cada disco nuevo, con al menos 3 días para escuchar. El cierre de esta semana se cambia arriba.</span>
           </form>
         </div>
         {listening && ready && (

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setup, withAlbum, submitAs } from "./helpers";
 import { saveDraft, submitReview, getMyReview, progressFor, setListened, addReevaluation, autoQuote } from "@/lib/domain/reviews";
 import { getRevealPayload, getRevealedReviews, grantException, readiness, revealCycle, revokeException } from "@/lib/domain/reveal";
-import { ensureOpenCycle, chooseAlbum } from "@/lib/domain/cycles";
+import { ensureOpenCycle, chooseAlbum, clubCalendar, setClubCalendar } from "@/lib/domain/cycles";
 import { register } from "@/lib/domain/auth";
 import { createGroup } from "@/lib/domain/groups";
 import { listArchive, groupStats } from "@/lib/domain/archive";
@@ -34,6 +34,27 @@ describe("ciclo y rotación", () => {
     const { db, ids, cycle } = await setup();
     await expect(withAlbum(db, cycle.id, ids[0], { ytmUrl: "https://music.youtube.com/watch?v=abc123" })).rejects.toThrow(/Confirma|canción/);
     await withAlbum(db, cycle.id, ids[0], { ytmUrl: "https://music.youtube.com/watch?v=abc123", ytmConfirmed: true });
+  });
+});
+
+describe("calendario del club", () => {
+  it("cada club empieza en domingo 22:00; el propietario lo cambia y se aplica al siguiente disco", async () => {
+    const { db, ids, g, cycle } = await setup();
+    expect(await clubCalendar(db, g.id)).toEqual({ dow: 0, time: "22:00" });
+    await expect(setClubCalendar(db, ids[1], g.id, 3, "20:00")).rejects.toThrow(/propietario/);
+    await expect(setClubCalendar(db, ids[0], g.id, 9, "20:00")).rejects.toThrow(/día de la semana/);
+    await setClubCalendar(db, ids[0], g.id, "3", "20:00");
+    expect(await clubCalendar(db, g.id)).toEqual({ dow: 3, time: "20:00" });
+    const before = (await db.query<any>(`SELECT target_at FROM cycles WHERE id=$1`, [cycle.id]))[0].target_at;
+    await withAlbum(db, cycle.id, ids[0]);
+    const after = new Date((await db.query<any>(`SELECT target_at FROM cycles WHERE id=$1`, [cycle.id]))[0].target_at);
+    // Al elegir el disco, el cierre por defecto cae en miércoles 20:00 Lima (jueves 01:00 UTC), con ≥3 días.
+    expect(after.getUTCDay()).toBe(4);
+    expect(after.getUTCHours()).toBe(1);
+    expect(after.getTime() - Date.now()).toBeGreaterThanOrEqual(3 * 86_400_000 - 60_000);
+    expect(after.getTime()).not.toBe(new Date(before).getTime());
+    const audit = await db.query(`SELECT 1 FROM audit_events WHERE group_id=$1 AND action='calendar_changed'`, [g.id]);
+    expect(audit.length).toBe(1);
   });
 });
 

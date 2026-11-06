@@ -463,10 +463,11 @@ export async function setTargetAction(slug: string, cycleId: string, f: FormData
     when = cycles.limaToUtc(addDaysLima(2), "22:00");
   } else if (preset === "plus_7d") {
     when = cycles.limaToUtc(addDaysLima(7), "22:00");
-  } else if (preset === "next_saturday") {
-    const dayOfWeek = nowLima.getUTCDay();
-    const daysUntilSaturday = (6 - dayOfWeek + 7) % 7 || 7;
-    when = cycles.limaToUtc(addDaysLima(daysUntilSaturday), "22:00");
+  } else if (preset === "next_default") {
+    // El próximo día y hora del calendario del club.
+    const { ctx } = await requireGroup(slug);
+    const { nextRevealLima } = await import("@/lib/time");
+    when = nextRevealLima(new Date(), await cycles.clubCalendar(await getDb(), ctx.groupId));
   } else {
     when = cycles.limaToUtc(s(f, "date"), s(f, "time"));
   }
@@ -475,6 +476,14 @@ export async function setTargetAction(slug: string, cycleId: string, f: FormData
     await cycles.setTarget(await getDb(), user.id, cycleId, when);
   });
   redirect(withMsg(back, "m", "Listo, hora de cierre actualizada."));
+}
+
+export async function setClubCalendarAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/admin`;
+  await guarded(back, async () => cycles.setClubCalendar(await getDb(), user.id, ctx.groupId, s(f, "dow"), s(f, "time")));
+  revalidatePath(`/g/${slug}`);
+  redirect(withMsg(back, "m", "Listo, calendario del club actualizado. Se aplica desde el próximo disco."));
 }
 
 export async function reassignReviewAction(slug: string, cycleId: string, fromUserId: string, f: FormData) {

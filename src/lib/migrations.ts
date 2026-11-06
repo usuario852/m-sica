@@ -454,5 +454,13 @@ UPDATE reveal_views SET completed_at=first_opened_at WHERE completed_at IS NULL`
 -- split
 CREATE INDEX IF NOT EXISTS push_subs_session_idx ON push_subs(session_id)`,
   },
+  {
+    // Calendario por club (decisión 2026-11-06): día y hora de revelación por defecto, en hora de Lima.
+    // Valor inicial: domingo (0) 22:00. El cierre de cada ciclo se sigue pudiendo ajustar a mano.
+    id: "018_club_calendar",
+    sql: `ALTER TABLE groups ADD COLUMN IF NOT EXISTS reveal_dow smallint NOT NULL DEFAULT 0 CHECK (reveal_dow BETWEEN 0 AND 6);
+-- split
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS reveal_time text NOT NULL DEFAULT '22:00' CHECK (reveal_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')`,
+  },
 
 ];
