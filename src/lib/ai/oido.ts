@@ -1,4 +1,4 @@
-import { visibleCycleSql } from "../domain/visibility";
+import { settledCycleSql, visibleCycleSql } from "../domain/visibility";
 import "server-only";
 import type { Db } from "../db";
 import { aiConfig, aiEnabled, isReasoningModel, modelFor, reserve, release, settle } from "./budget";
@@ -112,7 +112,7 @@ async function archiveContext(db: Db, groupId: string, viewerId: string, questio
     `SELECT c.ordinal, a.id AS album_id, a.title, a.artist, a.release_date, a.genres, p.display_name AS picker, u.display_name AS name, r.rating, r.body, r.top, r.fav_track
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users p ON p.id=c.picker_id
        JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.ordinal DESC LIMIT 600`,
+      WHERE c.group_id=$1 AND ${settledCycleSql("c", "$2")} ORDER BY c.ordinal DESC LIMIT 600`,
     [groupId, viewerId],
   );
   const q = question.toLowerCase();
@@ -140,12 +140,12 @@ async function statsContext(db: Db, groupId: string, viewerId: string) {
   const r = await db.query<any>(
     `SELECT u.display_name AS name, count(*)::int AS n, round(avg(r.rating)::numeric, 2)::float AS media, min(r.rating)::float AS min, max(r.rating)::float AS max
        FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false AND ${visibleCycleSql("c", "$2")}
+      WHERE c.group_id=$1 AND r.submitted_at IS NOT NULL AND r.late=false AND ${settledCycleSql("c", "$2")}
       GROUP BY u.display_name ORDER BY media DESC`, [groupId, viewerId]).catch(() => []);
   const picks = await db.query<any>(
     `SELECT p.display_name AS name, count(DISTINCT c.id)::int AS trajo, round(avg(r.rating)::numeric, 2)::float AS media_de_lo_que_trajo
        FROM cycles c JOIN users p ON p.id=c.picker_id JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false
-      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} GROUP BY p.display_name`, [groupId, viewerId]).catch(() => []);
+      WHERE c.group_id=$1 AND ${settledCycleSql("c", "$2")} GROUP BY p.display_name`, [groupId, viewerId]).catch(() => []);
   return { por_persona: r, por_quien_trajo: picks };
 }
 

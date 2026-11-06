@@ -1,4 +1,4 @@
-import { visibleCycleSql } from "./visibility";
+import { settledCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { notFound } from "./errors";
 import { requireMember } from "./groups";
@@ -30,7 +30,7 @@ export async function listTrajectoryMembers(db: Db, viewerId: string, groupId: s
     SELECT u.id, u.display_name, u.avatar_color, COUNT(r.user_id)::int AS reviewed
     FROM memberships m JOIN users u ON u.id=m.user_id
     LEFT JOIN reviews r ON r.user_id=u.id AND r.submitted_at IS NOT NULL AND r.late=false
-      AND EXISTS (SELECT 1 FROM cycles c WHERE c.id=r.cycle_id AND c.group_id=m.group_id AND ${visibleCycleSql("c", "$2")})
+      AND EXISTS (SELECT 1 FROM cycles c WHERE c.id=r.cycle_id AND c.group_id=m.group_id AND ${settledCycleSql("c", "$2")})
     WHERE m.group_id=$1 AND m.status='active'
     GROUP BY u.id, u.display_name, u.avatar_color, m.position, m.created_at
     ORDER BY m.position, m.created_at, u.id`, [groupId, viewerId]);
@@ -48,7 +48,7 @@ export async function getMemberTrajectory(db: Db, viewerId: string, groupId: str
   const rows = await db.query<any>(`
     SELECT c.id AS cycle_id, c.ordinal, c.revealed_at, a.title, a.artist, a.cover_url, r.rating, r.body
     FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN albums a ON a.id=c.album_id
-    WHERE c.group_id=$1 AND r.user_id=$2 AND ${visibleCycleSql("c", "$3")}
+    WHERE c.group_id=$1 AND r.user_id=$2 AND ${settledCycleSql("c", "$3")}
       AND r.submitted_at IS NOT NULL AND r.late=false AND r.rating IS NOT NULL
     ORDER BY c.ordinal ASC, c.id ASC`, [groupId, memberId, viewerId]);
   const entries: TrajectoryEntry[] = rows.map((r: any) => ({

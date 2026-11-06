@@ -1,4 +1,4 @@
-import { visibleCycleSql } from "./visibility";
+import { settledCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { requireMember } from "./groups";
 
@@ -54,7 +54,7 @@ export async function records(db: Db, userId: string, groupId: string): Promise<
     `SELECT c.id AS cycle_id, a.title, a.cover_url, c.picker_id, pu.display_name AS picker_name, pu.avatar_color AS picker_color, u.id AS user_id, u.display_name, u.avatar_color, r.rating
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users pu ON pu.id=c.picker_id
        JOIN reviews r ON r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false JOIN users u ON u.id=r.user_id
-      WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")}`,
+      WHERE c.group_id=$1 AND ${settledCycleSql("c", "$2")}`,
     [groupId, userId],
   );
   return computeRecords(rows.map((x: any) => ({ cycleId: x.cycle_id, title: x.title, cover: x.cover_url, pickerId: x.picker_id, pickerName: x.picker_name, pickerColor: x.picker_color, userId: x.user_id, name: x.display_name, color: x.avatar_color, rating: Number(x.rating) })), userId);

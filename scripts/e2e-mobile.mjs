@@ -1,0 +1,56 @@
+// Recorrido móvil con perfiles EMULADOS de Playwright (no son dispositivos reales):
+//  · «iPhone 13» sobre WebKit (el motor de Safari) — si WebKit está instalado;
+//  · «Pixel 7» sobre Chromium (el motor de Chrome Android).
+// Para cada uno: inicia sesión con datos de demostración, abre las pantallas principales y comprueba
+// que responden, que no hay errores de JavaScript, que no hay scroll horizontal y que la navegación inferior existe.
+// Uso: BASE=http://127.0.0.1:3100 node scripts/e2e-mobile.mjs   (E2E_REQUIRE_WEBKIT=1 hace obligatorio WebKit)
+import { chromium, webkit, devices } from "playwright-core";
+import fs from "node:fs";
+
+const BASE = process.env.BASE ?? "http://localhost:3100";
+const PW = "demo-demo-1234";
+let fails = 0;
+const ok = (name, cond, extra = "") => { if (!cond) fails++; console.log((cond ? "PASS " : "FAIL ") + name + (extra ? " — " + extra : "")); };
+
+const chromeOpts = { args: ["--no-sandbox"] };
+if (process.env.CHROME_PATH) chromeOpts.executablePath = process.env.CHROME_PATH;
+
+const perfiles = [
+  { nombre: "iPhone 13 · WebKit (emulado)", engine: webkit, device: devices["iPhone 13"], opts: {}, required: process.env.E2E_REQUIRE_WEBKIT === "1" },
+  { nombre: "Pixel 7 · Chromium (emulado)", engine: chromium, device: devices["Pixel 7"], opts: chromeOpts, required: true },
+];
+
+for (const p of perfiles) {
+  let browser;
+  try {
+    browser = await p.engine.launch(p.opts);
+  } catch (e) {
+    if (p.required) { ok(`${p.nombre}: el navegador arranca`, false, String(e).split("\n")[0]); continue; }
+    console.log(`SKIP ${p.nombre}: navegador no instalado`);
+    continue;
+  }
+  const ctx = await browser.newContext({ ...p.device, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  const errores = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  await page.goto(BASE + "/login");
+  await page.fill("#username", "demo_ana");
+  await page.fill("#password", PW);
+  await Promise.all([page.waitForURL(/\/g\//), page.click("button[type=submit]")]);
+  const slug = page.url().split("/g/")[1].split("/")[0].split("?")[0];
+  for (const ruta of ["", "/review", "/archive", "/members", "/ai", "/admin"]) {
+    const r = await page.goto(`${BASE}/g/${slug}${ruta}`, { waitUntil: "load" });
+    const nombre = `${p.nombre}: /g/…${ruta || "/"}`;
+    ok(`${nombre} responde`, r && r.status() < 400, String(r?.status()));
+    ok(`${nombre} sin scroll horizontal`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    ok(`${nombre} muestra contenido principal`, (await page.locator("main").count()) > 0);
+  }
+  ok(`${p.nombre}: navegación inferior presente`, (await page.locator("nav").count()) > 0);
+  ok(`${p.nombre}: sin errores de JavaScript`, errores.length === 0, errores.slice(0, 2).join(" | "));
+  fs.mkdirSync("shots", { recursive: true });
+  await page.goto(`${BASE}/g/${slug}`);
+  await page.screenshot({ path: `shots/movil-${p.device.defaultBrowserType}-${p.nombre.split(" ·")[0].replace(/\s+/g, "-")}.png` });
+  await browser.close();
+}
+console.log(fails ? `\n${fails} comprobación(es) fallaron` : "\nRecorrido móvil sin fallos");
+process.exit(fails ? 1 : 0);

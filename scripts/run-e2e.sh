@@ -68,3 +68,5 @@ if [[ "$ready" != "1" ]]; then
   exit 1
 fi
 BASE=http://127.0.0.1:3100 node scripts/e2e.mjs
+# Perfiles móviles emulados (iPhone 13 sobre WebKit si está instalado; Pixel 7 sobre Chromium).
+BASE=http://127.0.0.1:3100 node scripts/e2e-mobile.mjs

@@ -41,7 +41,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
   const rotation = members.map((_, k) => members[(start + k) % members.length]);
   const n = members.length;
   const { moods } = await lastMoods(db, user.id, ctx.groupId);
-  const usage = aiEnabled() ? await usageSummary(db, aiConfig()).catch(() => null) : null;
+  const usage = aiEnabled() ? await usageSummary(db, aiConfig(), new Date(), ctx.groupId).catch(() => null) : null;
 
   return (
     <main className="rx-main rx-form">

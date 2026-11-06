@@ -1,4 +1,4 @@
-import { visibleCycleSql } from "@/lib/domain/visibility";
+import { revealPendingSql, visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
@@ -39,7 +39,9 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const progress = listening ? await progressFor(db, user.id, cycle.id) : null;
   const mine = listening ? await getMyReview(db, user.id, cycle.id) : null;
   const last = (await db.query<any>(`
-    SELECT c.id, a.title, a.cover_url, (SELECT round(avg(r.rating)::numeric, 2) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS avg
+    SELECT c.id, a.title, a.cover_url,
+      CASE WHEN ${revealPendingSql("c", "$2")} THEN NULL -- revelación a medio ver: el promedio espera a su momento
+           ELSE (SELECT round(avg(r.rating)::numeric, 2) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) END AS avg
     FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND ${visibleCycleSql("c", "$2")} ORDER BY c.revealed_at DESC LIMIT 1`, [ctx.groupId, user.id]))[0];
   const notes = await db.query<any>(
     `SELECT id, body, created_at FROM notifications WHERE user_id=$1 AND group_id=$2 AND read_at IS NULL AND ($3::boolean OR kind IN ('album_chosen','revealed','deadline_changed','join_approved')) ORDER BY created_at DESC LIMIT 5`,

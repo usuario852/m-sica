@@ -3,6 +3,8 @@ import { DomainError } from "../domain/errors";
 
 export interface AiConfig {
   monthlyBudgetUsd: number;
+  /** Tope mensual por club (PRODUCT_SPEC: hasta US$10 al mes por club). Se aplica además del tope global. */
+  clubMonthlyBudgetUsd: number;
   /** Fracción del presupuesto que no se puede superar con reservas (margen para latencia/facturación). */
   safety: number;
   dailyUserCapUsd: number;
@@ -57,6 +59,7 @@ export function aiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const chatOnly = generalModel;
   return {
     monthlyBudgetUsd: num(env.AI_MONTHLY_BUDGET_USD, 15),
+    clubMonthlyBudgetUsd: num(env.AI_CLUB_MONTHLY_BUDGET_USD, 10),
     safety: 0.95,
     // Sin límite diario por persona en la práctica: el único tope es el mensual del club.
     dailyUserCapUsd: num(env.AI_DAILY_USER_CAP_USD, 1000),
@@ -108,6 +111,13 @@ export async function reserve(
     if (spent + est > cfg.monthlyBudgetUsd * cfg.safety) {
       throw new DomainError("AI_BUDGET", "La IA está en pausa: se alcanzó el presupuesto mensual. El resto de la app sigue funcionando.");
     }
+    const g = await t.query<{ s: string }>(
+      `SELECT COALESCE(sum(COALESCE(actual_usd, reserved_usd)),0)::text AS s FROM ai_usage WHERE month=$1 AND group_id=$2 AND status IN ('reserved','done')`,
+      [month, input.groupId],
+    );
+    if (Number(g[0].s) + est > cfg.clubMonthlyBudgetUsd * cfg.safety) {
+      throw new DomainError("AI_BUDGET", "La IA de este club está en pausa: se alcanzó su presupuesto del mes. El resto de la app sigue funcionando.");
+    }
     const u = await t.query<{ s: string }>(
       `SELECT COALESCE(sum(COALESCE(actual_usd, reserved_usd)),0)::text AS s FROM ai_usage WHERE user_id=$1 AND day=$2 AND status IN ('reserved','done')`,
       [input.userId, day],
@@ -135,12 +145,22 @@ export async function release(db: Db, id: string) {
   await db.query(`UPDATE ai_usage SET actual_usd=0, status='failed' WHERE id=$1`, [id]);
 }
 
-export async function usageSummary(db: Db, cfg: AiConfig, now = new Date()) {
+/**
+ * Gasto del mes. Con `groupId`, el del club frente a su tope; sin él, el total frente al tope global.
+ * `remaining` es lo que aún se puede reservar teniendo en cuenta ambos topes.
+ */
+export async function usageSummary(db: Db, cfg: AiConfig, now = new Date(), groupId?: string) {
   const month = limaDay(now).slice(0, 7);
-  const r = await db.query<{ s: string; n: number }>(
-    `SELECT COALESCE(sum(COALESCE(actual_usd, reserved_usd)),0)::text AS s, count(*)::int AS n FROM ai_usage WHERE month=$1 AND status IN ('reserved','done')`,
-    [month],
+  const q = (club: boolean) => db.query<{ s: string; n: number }>(
+    `SELECT COALESCE(sum(COALESCE(actual_usd, reserved_usd)),0)::text AS s, count(*)::int AS n FROM ai_usage WHERE month=$1 AND status IN ('reserved','done')${club ? " AND group_id=$2" : ""}`,
+    club ? [month, groupId] : [month],
   );
-  const spent = Number(r[0].s);
-  return { month, spent, calls: r[0].n, budget: cfg.monthlyBudgetUsd, remaining: Math.max(0, cfg.monthlyBudgetUsd * cfg.safety - spent) };
+  const all = (await q(false))[0];
+  const total = Number(all.s);
+  const globalLeft = Math.max(0, cfg.monthlyBudgetUsd * cfg.safety - total);
+  if (!groupId) return { month, spent: total, calls: all.n, budget: cfg.monthlyBudgetUsd, remaining: globalLeft };
+  const mine = (await q(true))[0];
+  const spent = Number(mine.s);
+  const clubLeft = Math.max(0, cfg.clubMonthlyBudgetUsd * cfg.safety - spent);
+  return { month, spent, calls: mine.n, budget: cfg.clubMonthlyBudgetUsd, remaining: Math.min(globalLeft, clubLeft) };
 }
