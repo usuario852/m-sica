@@ -256,7 +256,8 @@ export async function setCyclePicker(db: Db, ownerId: string, groupId: string, c
       [groupId, newPickerId],
     );
     if (!m[0]) throw notFound("Esa persona no es miembro activo del grupo.");
-    await t.query(`UPDATE cycles SET picker_id=$2 WHERE id=$1`, [cycleId, newPickerId]);
+    // El plazo para elegir vuelve a correr completo para quien recibe el turno.
+    await t.query(`UPDATE cycles SET picker_id=$2, pick_since=now() WHERE id=$1`, [cycleId, newPickerId]);
     const members = await activeMemberIds(t, groupId);
     await notify(t, groupId, members, "cycle_started", `El líder reasignó el turno: ${m[0].display_name} elige el álbum.`);
     await audit(t, groupId, ownerId, "picker_reassigned", { cycle: cycleId, newPicker: newPickerId });

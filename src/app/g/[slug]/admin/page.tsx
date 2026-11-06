@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
-import { clubCalendar, ensureOpenCycle } from "@/lib/domain/cycles";
+import { PICK_HOURS_MAX, PICK_HOURS_MIN, clubCalendar, clubPickHours, ensureOpenCycle } from "@/lib/domain/cycles";
 import { DOW_NAMES } from "@/lib/time";
 import { progressFor } from "@/lib/domain/reviews";
 import { readiness } from "@/lib/domain/reveal";
@@ -15,7 +15,7 @@ import { aiConfig, aiEnabled, usageSummary } from "@/lib/ai/budget";
 import { lastMoods } from "@/lib/ai/moods";
 import PrepareRajao from "@/components/rx/PrepareRajao";
 import {
-  decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction, setClubCalendarAction,
+  decideJoinAction, deleteGroupAction, exceptionAction, issueResetAction, moveMemberAction, resetGroupHistoryAction, revealAction, setClubCalendarAction, setPickHoursAction,
   revokeExceptionAction, rotateInviteAction, setCyclePickerAction, setTargetAction, transferOwnerAction,
 } from "@/app/actions";
 
@@ -44,6 +44,7 @@ export default async function Admin({ params, searchParams }: { params: Promise<
   const { moods } = await lastMoods(db, user.id, ctx.groupId);
   const usage = aiEnabled() ? await usageSummary(db, aiConfig()).catch(() => null) : null;
   const cal = await clubCalendar(db, ctx.groupId);
+  const pickHours = await clubPickHours(db, ctx.groupId);
 
   return (
     <main className="rx-main rx-form">
@@ -109,6 +110,14 @@ export default async function Admin({ params, searchParams }: { params: Promise<
             </div>
             <button className="act press" type="submit">Guardar calendario</button>
             <span className="muted" style={{ fontSize: 13 }}>Cierre por defecto de cada disco nuevo, con al menos 3 días para escuchar. El cierre de esta semana se cambia arriba.</span>
+          </form>
+        </div>
+        <div className="setrow col">
+          <span>Plazo para elegir disco (horas)</span>
+          <form action={setPickHoursAction.bind(null, slug)} className="fld">
+            <input name="hours" type="number" inputMode="numeric" required min={PICK_HOURS_MIN} max={PICK_HOURS_MAX} step={1} defaultValue={pickHours} aria-label="Plazo para elegir disco, en horas" />
+            <button className="act press" type="submit">Guardar plazo</button>
+            <span className="muted" style={{ fontSize: 13 }}>Cuenta desde la revelación anterior. Si quien debe elegir no lo hace a tiempo, pierde el turno, elige el siguiente y vuelve a elegir al final de la vuelta.</span>
           </form>
         </div>
         {listening && ready && (

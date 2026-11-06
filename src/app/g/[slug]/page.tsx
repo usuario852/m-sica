@@ -2,7 +2,7 @@ import { visibleCycleSql } from "@/lib/domain/visibility";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
-import { ensureOpenCycle, normKey } from "@/lib/domain/cycles";
+import { clubPickHours, ensureOpenCycle, normKey, pickDeadline, skipExpiredPick } from "@/lib/domain/cycles";
 import { progressFor, getMyReview } from "@/lib/domain/reviews";
 import { listMembers } from "@/lib/domain/groups";
 import { fmtLima } from "@/lib/time";
@@ -30,7 +30,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const q = await searchParams;
   const { user, ctx } = await requireGroup(slug);
   const db = await getDb();
-  const cycle = await ensureOpenCycle(db, ctx.groupId);
+  // Turnos estrictos: si venció el plazo para elegir, el turno pasa al siguiente antes de mostrar la semana.
+  const cycle = (await skipExpiredPick(db, ctx.groupId).catch(() => null)) ?? await ensureOpenCycle(db, ctx.groupId);
   const album = cycle.album_id ? (await db.query<any>(`SELECT * FROM albums WHERE id=$1`, [cycle.album_id]))[0] : null;
   const picker = (await db.query<any>(`SELECT display_name, avatar_color FROM users WHERE id=$1`, [cycle.picker_id]))[0] ?? { display_name: "Alguien", avatar_color: "#3A5BFF" };
   const isOwner = ctx.role === "owner";
@@ -50,6 +51,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const clue = listening && album ? await getClue(db, ctx.groupId) : null;
   if (listening && album && !clue) after(() => clueInBackground(db, user.id, ctx.groupId));
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
+  const pickBy = cycle.status === "awaiting_album" ? pickDeadline(cycle, await clubPickHours(db, ctx.groupId)) : null;
 
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
   const who = progress ? members.map((m) => ({ id: m.user_id, name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id) })) : [];
@@ -94,6 +96,7 @@ export default async function Home({ params, searchParams }: { params: Promise<{
         <>
           <h1 className="ttl disp">{isPicker ? "Te toca elegir" : `Elige ${picker.display_name}`}</h1>
           <p className="art">{isPicker ? "¿Qué les vas a hacer escuchar esta semana?" : "Cuando lo proponga, aparece aquí y empieza la semana."}</p>
+          {pickBy && <p className="sub">{isPicker ? "Tienes" : "Tiene"} hasta el {fmtLima(pickBy)} para elegir; si no, el turno pasa al siguiente.</p>}
         </>
       )}
 

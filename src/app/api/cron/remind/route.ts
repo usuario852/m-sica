@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { remindMissing } from "@/lib/push";
+import { skipAllExpiredPicks } from "@/lib/domain/cycles";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,9 @@ export async function GET(req: Request) {
   } else if (req.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "No autorizado" }, { status: 401 });
   }
-  const r = await remindMissing(await getDb());
-  return Response.json(r);
+  const db = await getDb();
+  // Turnos estrictos: primero se pasan los turnos vencidos, después se envían los recordatorios.
+  const turnsSkipped = await skipAllExpiredPicks(db);
+  const r = await remindMissing(db);
+  return Response.json({ ...r, turnsSkipped });
 }
