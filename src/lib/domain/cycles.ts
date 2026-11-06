@@ -36,6 +36,69 @@ export interface CycleRow {
   starts_at: Date;
   target_at: Date;
   revealed_at: Date | null;
+  pick_since?: Date | null;
+}
+
+export const PICK_HOURS_MIN = 12;
+export const PICK_HOURS_MAX = 336;
+
+/** Fin del plazo para elegir disco: desde que el turno empezó (la revelación anterior o el último cambio de turno). */
+export function pickDeadline(cycle: Pick<CycleRow, "starts_at" | "pick_since">, pickHours: number): Date {
+  const since = new Date(cycle.pick_since ?? cycle.starts_at);
+  return new Date(since.getTime() + pickHours * 3_600_000);
+}
+
+export async function clubPickHours(db: Db, groupId: string): Promise<number> {
+  const g = await db.query<{ pick_hours: number }>(`SELECT pick_hours FROM groups WHERE id=$1`, [groupId]);
+  if (!g[0]) throw notFound("Grupo no encontrado.");
+  return Number(g[0].pick_hours);
+}
+
+/** El propietario cambia el plazo para elegir disco (en horas). Se aplica también al turno en curso. */
+export async function setPickHours(db: Db, ownerId: string, groupId: string, hours: unknown) {
+  const h = Number(hours);
+  if (!Number.isInteger(h) || h < PICK_HOURS_MIN || h > PICK_HOURS_MAX) throw invalid(`El plazo tiene que ser de ${PICK_HOURS_MIN} a ${PICK_HOURS_MAX} horas.`);
+  return db.tx(async (t) => {
+    await requireOwner(t, ownerId, groupId);
+    const prev = await clubPickHours(t, groupId);
+    await t.query(`UPDATE groups SET pick_hours=$2 WHERE id=$1`, [groupId, h]);
+    await audit(t, groupId, ownerId, "pick_hours_changed", { from: prev, to: h });
+    return h;
+  });
+}
+
+/**
+ * Turnos estrictos: si a quien le toca no eligió disco dentro del plazo, pierde el turno y elige el siguiente
+ * en el orden del club. El nuevo turno tiene su propio plazo completo. Como la rotación sigue a quien eligió
+ * por última vez, quien perdió el turno vuelve a elegir al final de la vuelta.
+ * Idempotente y seguro ante llamadas concurrentes (bloquea el ciclo). Devuelve el ciclo si cambió de turno.
+ */
+export async function skipExpiredPick(db: Db, groupId: string, now = new Date()): Promise<CycleRow | null> {
+  return db.tx(async (t) => {
+    const c = await t.query<CycleRow>(`SELECT * FROM cycles WHERE group_id=$1 AND status='awaiting_album' FOR UPDATE`, [groupId]);
+    if (!c[0]) return null;
+    const hours = await clubPickHours(t, groupId);
+    if (now.getTime() < pickDeadline(c[0], hours).getTime()) return null;
+    const members = await activeMemberIds(t, groupId);
+    if (members.length < 2) return null;
+    const i = members.indexOf(c[0].picker_id);
+    const next = members[(i + 1) % members.length];
+    if (!next || next === c[0].picker_id) return null;
+    const r = await t.query<CycleRow>(`UPDATE cycles SET picker_id=$2, pick_since=$3 WHERE id=$1 RETURNING *`, [c[0].id, next, now]);
+    const names = await t.query<{ id: string; display_name: string }>(`SELECT id, display_name FROM users WHERE id = ANY($1::uuid[])`, [[c[0].picker_id, next]]);
+    const nm = (id: string) => names.find((x) => x.id === id)?.display_name ?? "Alguien";
+    await notify(t, groupId, members, "cycle_started", `${nm(c[0].picker_id)} no eligió a tiempo y pierde el turno: ahora elige ${nm(next)}.`);
+    await audit(t, groupId, null, "turn_skipped", { cycle: c[0].id, from: c[0].picker_id, to: next, hours });
+    return r[0];
+  });
+}
+
+/** Aplica skipExpiredPick a todos los clubes (lo llama el cron horario). */
+export async function skipAllExpiredPicks(db: Db, now = new Date()): Promise<number> {
+  const gs = await db.query<{ group_id: string }>(`SELECT DISTINCT group_id FROM cycles WHERE status='awaiting_album'`);
+  let n = 0;
+  for (const g of gs) if (await skipExpiredPick(db, g.group_id, now)) n++;
+  return n;
 }
 
 /**

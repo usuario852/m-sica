@@ -44,7 +44,7 @@ export default async function GroupLayout({ children, params }: { children: Reac
       await remindMissing(db, new Date(), { groupId: ctx.groupId });
     } catch { /* sin VAPID o sin suscripciones: no pasa nada */ }
   });
-  // Solo una revelación REAL activada por el propietario (no los ciclos históricos importados).
+  // Solo una revelación REAL activada en la app (no los ciclos históricos importados).
   // Se abre sola una única vez: si ya la empezaste a ver (aunque sea la primera escena), no vuelve a abrirse.
   const [pending] = await db.query<{ id: string }>(`
     SELECT c.id FROM cycles c JOIN reveal_events e ON e.cycle_id=c.id

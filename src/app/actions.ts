@@ -486,6 +486,14 @@ export async function setClubCalendarAction(slug: string, f: FormData) {
   redirect(withMsg(back, "m", "Listo, calendario del club actualizado. Se aplica desde el próximo disco."));
 }
 
+export async function setPickHoursAction(slug: string, f: FormData) {
+  const { user, ctx } = await requireGroup(slug);
+  const back = `/g/${slug}/admin`;
+  await guarded(back, async () => cycles.setPickHours(await getDb(), user.id, ctx.groupId, s(f, "hours")));
+  revalidatePath(`/g/${slug}`);
+  redirect(withMsg(back, "m", "Listo, plazo para elegir actualizado."));
+}
+
 export async function reassignReviewAction(slug: string, cycleId: string, fromUserId: string, f: FormData) {
   const { user } = await requireGroup(slug);
   const toUserId = s(f, "toUserId");

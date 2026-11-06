@@ -462,5 +462,13 @@ CREATE INDEX IF NOT EXISTS push_subs_session_idx ON push_subs(session_id)`,
 -- split
 ALTER TABLE groups ADD COLUMN IF NOT EXISTS reveal_time text NOT NULL DEFAULT '22:00' CHECK (reveal_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')`,
   },
+  {
+    // Turnos estrictos (decisión 2026-11-06): quien debe elegir tiene un plazo (inicial 72 h desde la revelación anterior);
+    // si no elige a tiempo, pierde el turno. pick_since = desde cuándo corre el plazo del turno actual (NULL = starts_at).
+    id: "019_pick_deadline",
+    sql: `ALTER TABLE groups ADD COLUMN IF NOT EXISTS pick_hours integer NOT NULL DEFAULT 72 CHECK (pick_hours BETWEEN 12 AND 336);
+-- split
+ALTER TABLE cycles ADD COLUMN IF NOT EXISTS pick_since timestamptz`,
+  },
 
 ];
