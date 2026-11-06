@@ -74,8 +74,14 @@ await Promise.all([caro.waitForURL(/sent=1/), caro.click('button[value="submit"]
 await ana.goto(`${BASE}/g/${slug}/admin`);
 ok("el propietario ve el botón de revelar con 4/4", (await ana.locator('button:has-text("Revelar ahora")').count()) === 1);
 await ana.screenshot({ path: "shots/m-owner-ready.png", fullPage: true });
-await caro.goto(`${BASE}/g/${slug}`);
-ok("un miembro no ve el botón de revelar", (await caro.locator('button:has-text("Revelar")').count()) === 0);
+// Revelan el propietario o quien recomendó el álbum (decisión 2026-11-06); el resto, no.
+const pickerUser = dbIds.openPicker;
+for (const [u, pg] of [["demo_caro", caro], ["demo_dani", dani]]) {
+  await pg.goto(`${BASE}/g/${slug}`);
+  const n = await pg.locator('button:has-text("Revelar")').count();
+  if (u === pickerUser) ok(`quien recomendó (${u}) puede revelar desde la portada`, n === 1);
+  else ok(`un miembro que no recomendó (${u}) no ve el botón de revelar`, n === 0);
+}
 await caro.goto(`${BASE}/g/${slug}/admin`);
 ok("un miembro no puede entrar a Admin", !caro.url().includes("/admin"));
 await Promise.all([ana.waitForURL(/\/reveal\//), ana.click('button:has-text("Revelar ahora")')]);
