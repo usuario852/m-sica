@@ -45,7 +45,10 @@ for (const p of perfiles) {
     ok(`${nombre} sin scroll horizontal`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     ok(`${nombre} muestra contenido principal`, (await page.locator("main").count()) > 0);
   }
-  ok(`${p.nombre}: navegación inferior presente`, (await page.locator("nav").count()) > 0);
+  // La barra inferior es un componente de cliente: aparece al hidratar la página (en WebKit puede tardar algo más).
+  await page.goto(`${BASE}/g/${slug}`, { waitUntil: "load" });
+  const navOk = await page.locator("nav").first().waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false);
+  ok(`${p.nombre}: navegación inferior visible`, navOk);
   ok(`${p.nombre}: sin errores de JavaScript`, errores.length === 0, errores.slice(0, 2).join(" | "));
   fs.mkdirSync("shots", { recursive: true });
   await page.goto(`${BASE}/g/${slug}`);
