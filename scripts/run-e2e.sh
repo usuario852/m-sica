@@ -68,3 +68,5 @@ if [[ "$ready" != "1" ]]; then
   exit 1
 fi
 BASE=http://127.0.0.1:3100 node scripts/e2e.mjs
+# Accesibilidad automática (axe-core): falla con infracciones graves.
+BASE=http://127.0.0.1:3100 node scripts/a11y.mjs

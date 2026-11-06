@@ -63,10 +63,12 @@ export default function Archive({ slug, items, members, perJornada, clubAvg }: {
 
   const tile = (a: ArItem, isBest: boolean, i: number) => {
     const p = who(a.picker); const v = hl ? a.scores[hl] : a.avg;
+    // Sin aria-label: el nombre accesible sale del texto visible (WCAG 2.5.3) más un contexto solo para lectores de pantalla.
     return (
-      <Link key={a.id} className={`tile press ${isBest ? "best" : ""}`} href={href(a)} style={{ animationDelay: `${i * 35}ms` }} aria-label={`${a.title}, ${hl ? `nota de ${who(hl).name} ${f1(v)}` : `promedio ${f2(a.avg)}`}, lo eligió ${p.name}`}>
+      <Link key={a.id} className={`tile press ${isBest ? "best" : ""}`} href={href(a)} style={{ animationDelay: `${i * 35}ms` }}>
         <RxCover url={a.cover} title={a.title} />
-        <span className="ttag"><b className="disp num">{hl ? f1(v) : f2(v)}</b><small>{hl ? `nota de ${who(hl).name}` : `de ${p.name}`}</small></span>
+        <span className="ttag"><b className="disp num">{hl ? f1(v) : f2(v)}</b> <small>{hl ? `nota de ${who(hl).name}` : `de ${p.name}`}</small></span>
+        <span className="rx-sr">{hl ? `, ${a.title}` : `, promedio de ${a.title}, lo eligió ${p.name}`}</span>
         {isBest && st.group !== "no" && <span className="bestb">{st.group === "mes" ? "mejor del mes" : "mejor de la jornada"}</span>}
       </Link>
     );

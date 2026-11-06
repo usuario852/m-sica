@@ -1083,3 +1083,6 @@ html.rx-lock, html.rx-lock body { overflow: hidden; overscroll-behavior: none; }
 .rx .gp-crumb span { font-size: 12px; color: var(--sub); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx .gp-empty { color: var(--sub); font-size: 14px; margin: 8px 6px; }
 .rx .gp-clear { margin: 8px 6px 2px; font-size: 14px; }
+
+/* Texto solo para lectores de pantalla (no se ve ni ocupa espacio). */
+.rx-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
