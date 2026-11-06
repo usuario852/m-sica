@@ -37,6 +37,50 @@ describe("ciclo y rotación", () => {
   });
 });
 
+describe("quién revela", () => {
+  it("revela el propietario o quien recomendó el álbum; nadie más", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids) await submitAs(db, id, cycle.id, 7);
+    await revealCycle(db, ids[0], cycle.id);
+    const c2 = await ensureOpenCycle(db, g.id);
+    expect(c2.picker_id).toBe(ids[1]);
+    await withAlbum(db, c2.id, ids[1]);
+    for (const id of ids) await submitAs(db, id, c2.id, 6);
+    await expect(revealCycle(db, ids[2], c2.id)).rejects.toThrow(/propietario o quien recomendó/);
+    const r = await revealCycle(db, ids[1], c2.id);
+    expect(r.already).toBe(false);
+    const row = (await db.query<any>(`SELECT status, revealed_by FROM cycles WHERE id=$1`, [c2.id]))[0];
+    expect(row).toMatchObject({ status: "revealed", revealed_by: ids[1] });
+    const ev = (await db.query<any>(`SELECT revealed_by FROM reveal_events WHERE cycle_id=$1`, [c2.id]))[0];
+    expect(ev.revealed_by).toBe(ids[1]);
+  });
+
+  it("quien recomendó no puede revelar si faltan reseñas ni registrar excepciones", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids) await submitAs(db, id, cycle.id, 7);
+    await revealCycle(db, ids[0], cycle.id);
+    const c2 = await ensureOpenCycle(db, g.id);
+    await withAlbum(db, c2.id, ids[1]);
+    await submitAs(db, ids[1], c2.id, 8);
+    await expect(revealCycle(db, ids[1], c2.id)).rejects.toThrow(/Faltan/);
+    await expect(grantException(db, ids[1], c2.id, ids[2], "de viaje")).rejects.toThrow(/propietario/);
+  });
+
+  it("quien recomendó deja de poder revelar si sale del club", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const id of ids) await submitAs(db, id, cycle.id, 7);
+    await revealCycle(db, ids[0], cycle.id);
+    const c2 = await ensureOpenCycle(db, g.id);
+    await withAlbum(db, c2.id, ids[1]);
+    for (const id of ids) await submitAs(db, id, c2.id, 6);
+    await db.query(`UPDATE memberships SET status='left' WHERE group_id=$1 AND user_id=$2`, [g.id, ids[1]]);
+    await expect(revealCycle(db, ids[1], c2.id)).rejects.toThrow(/No perteneces/);
+  });
+});
+
 describe("reseñas", () => {
   it("nota 1..10 en medios puntos, escucha implícita al entregar y edición antes de revelar", async () => {
     const { db, ids, cycle } = await setup();

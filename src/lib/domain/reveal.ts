@@ -90,15 +90,25 @@ export async function revokeException(db: Db, ownerId: string, cycleId: string, 
   });
 }
 
+/** Pueden activar la revelación el propietario del club o quien recomendó el álbum del ciclo (decisión 2026-11-06). */
+export async function requireRevealer(t: Db, userId: string, cycle: { group_id: string; picker_id: string }) {
+  if (cycle.picker_id === userId) return requireMember(t, userId, cycle.group_id);
+  try {
+    await requireOwner(t, userId, cycle.group_id);
+  } catch {
+    throw forbidden("Solo el propietario o quien recomendó el álbum pueden revelar.");
+  }
+}
+
 /**
- * Revelación: transacción atómica e idempotente, solo propietario.
+ * Revelación: transacción atómica e idempotente, por el propietario o quien recomendó el álbum.
  * El bloqueo FOR UPDATE del ciclo serializa clics concurrentes y envíos simultáneos de reseñas.
  */
 export async function revealCycle(db: Db, ownerId: string, cycleId: string, now = new Date()) {
   const result = await db.tx(async (t) => {
     const c = await t.query<any>(`SELECT * FROM cycles WHERE id=$1 FOR UPDATE`, [cycleId]);
     if (!c[0]) throw notFound("Ciclo no encontrado.");
-    await requireOwner(t, ownerId, c[0].group_id);
+    await requireRevealer(t, ownerId, c[0]);
     if (c[0].status === "revealed") {
       // Repeated reveal repairs a missing background job without duplicating it.
       if (c[0].album_id) await enqueueAlbumJob(t,c[0].group_id,c[0].album_id,ownerId,"album_research");
