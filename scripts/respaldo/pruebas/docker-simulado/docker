@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Sustituto de docker SOLO para probar respaldo-musica.sh aquí (Docker Hub está bloqueado en este entorno).
+# Ejecuta los binarios locales de PostgreSQL y simula: producción = base local $SHIM_PROD_DB; contenedor = base shim_<nombre>.
+set -uo pipefail
+ST="${SHIM_STATE:?}"; PROD="${SHIM_PROD_DB:-fakeprod}"; ADMIN="postgres://ci@127.0.0.1:5432/postgres"
+sub="$1"; shift
+dbof(){ echo "shim_$(echo "$1" | tr -c 'a-zA-Z0-9\n' '_')"; }
+case "$sub" in
+  info) [[ "$*" == *OperatingSystem* ]] && echo "${SHIM_OS:-Docker Desktop (SIMULADO)}"; exit 0 ;;
+  pull) exit 0 ;;
+  context) if [[ "$1" == show ]]; then echo "${SHIM_CTX:-default}"; else echo "${SHIM_EP:-unix:///var/run/docker.sock}"; fi; exit 0 ;;
+  image) [[ "$*" == *--format* ]] && echo "postgres@sha256:SIMULADO"; exit 0 ;;
+  run)
+    rm_=0 det=0 name="" net=default envs=()
+    while [[ $# -gt 0 ]]; do case "$1" in
+      --rm) rm_=1; shift;; -i) shift;; -d) det=1; shift;; --name) name="$2"; shift 2;; --network) net="$2"; shift 2;;
+      -e) envs+=("$2"); shift 2;; --mount) shift 2;; postgres:*) shift; break;; *) echo "shim: flag desconocida $1" >&2; exit 99;; esac; done
+    if [[ $det == 1 ]]; then
+      db=$(dbof "$name"); psql "$ADMIN" -qc "CREATE DATABASE $db" >/dev/null || exit 1
+      printf 'net=%s\n' "$net" > "$ST/$name"; echo "id-$name"; exit 0
+    fi
+    for e in "${envs[@]}"; do [[ "$e" == *=* ]] && export "$e"; done
+    [[ -n "${PGSSLMODE:-}" ]] && { export PGSSLMODE=disable; unset PGSSLROOTCERT; }   # bloque SIM: servidor local sin SSL (el SSL se prueba en el bloque REAL)
+    cmd="$1"; shift; args=(); prod=0
+    while [[ $# -gt 0 ]]; do case "$1" in
+      -h) [[ "$net" == none ]] && { echo "shim: sin red" >&2; exit 2; }
+          [[ "$2" == *.pooler.supabase.com ]] && { args+=(-h 127.0.0.1); prod=1; } || args+=(-h "$2"); shift 2;;
+      -U) [[ "$2" == postgres.* ]] && args+=(-U ci) || args+=(-U "$2"); shift 2;;
+      -d) [[ $prod == 1 ]] && args+=(-d "$PROD") || args+=(-d "$2"); shift 2;;
+      *) args+=("$1"); shift;; esac; done
+    if [[ "$cmd" == pg_dump && "${SHIM_FAIL_DUMP:-0}" == 1 && "$*" != *--version* && "${args[*]}" != *--version* ]]; then pg_dump "${args[@]}" | head -c 3000; echo "pg_dump: error: conexión perdida (simulado)" >&2; exit 1; fi
+    exec "$cmd" "${args[@]}" ;;
+  exec)
+    [[ "$1" == -i ]] && shift; name="$1"; shift; db=$(dbof "$name"); cmd="$1"; shift; args=(-h /var/run/postgresql)
+    if [[ "$cmd" == sh ]]; then cat > "$ST/$name.lista"; exit 0; fi
+    while [[ $# -gt 0 ]]; do case "$1" in
+      -U) args+=(-U ci); shift 2;; -d) args+=(-d "$db"); shift 2;; /tmp/lista.txt) args+=("$ST/$name.lista"); shift;; *) args+=("$1"); shift;; esac; done
+    "$cmd" "${args[@]}"; rc=$?
+    if [[ "$cmd" == pg_restore && $rc == 0 && "${SHIM_TAMPER:-0}" == 1 ]]; then
+      psql -h /var/run/postgresql -U ci -d "$db" -qc "UPDATE reviews SET body = body || '.' WHERE ctid = (SELECT ctid FROM reviews LIMIT 1)" >/dev/null; fi
+    exit $rc ;;
+  logs) echo "PostgreSQL init process complete; ready for start up."; echo "database system is ready to accept connections"; exit 0 ;;
+  inspect)
+    fmt="$2"; name="$3"; [[ -f "$ST/$name" ]] || exit 1
+    case "$fmt" in *Running*) echo true;; *NetworkMode*) sed -n 's/^net=//p' "$ST/$name";; *Ports*) echo 0;; esac; exit 0 ;;
+  cp) src="$1"; dst="$2"; cp "$src" "$ST/${dst%%:*}.lista"; exit 0 ;;
+  rm) name="${@: -1}"; psql "$ADMIN" -qc "DROP DATABASE IF EXISTS $(dbof "$name") WITH (FORCE)" >/dev/null 2>&1; rm -f "$ST/$name" "$ST/$name.lista"; exit 0 ;;
+  *) echo "shim: subcomando no soportado $sub" >&2; exit 99 ;;
+esac
