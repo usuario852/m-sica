@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Envoltorio de PRUEBA sobre el docker REAL. Solo cambia dos cosas:
+#  1) «docker info --format {{.OperatingSystem}}» devuelve «Docker Desktop …» (aquí el motor real es Docker Engine en Ubuntu);
+#  2) los contenedores CON red resuelven el host del pooler a la base de prueba en 172.17.0.1 (SSL + contraseña).
+# Todo lo demás (contenedores, --network none, exec, cp, inspect, rm) es el docker real.
+REAL=/usr/bin/docker
+if [[ "$1" == info && "$*" == *OperatingSystem* ]]; then echo "Docker Desktop (SIMULADO; motor real: $($REAL info --format '{{.OperatingSystem}}'))"; exit 0; fi
+if [[ "$1" == run && "$*" != *"--network none"* ]]; then shift; exec $REAL run --add-host aws-0-sa-east-1.pooler.supabase.com:172.17.0.1 "$@"; fi
+exec $REAL "$@"

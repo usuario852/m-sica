@@ -1,0 +1,148 @@
+
+=================== SIM · docker simulado, PostgreSQL 16 local ===================
+-- S1 primera ejecución: crea la clave y se detiene  (código 0)
+   PASA  clave creada con permisos 600
+   PASA  no se publicó nada
+-- C0 respaldo sin certificado raíz instalado  (código 1)
+      ✖ FALLO en el paso 3: falta o no es válido el certificado raíz de Supabase (~/.config/musica-respaldo/supabase-ca.crt)
+        Qué hacer: Descárgalo en Supabase → proyecto «música» → Database Settings → SSL Configuration → Download certificate, y ejecuta: bash respaldo-musica.sh certificado "/mnt/c/Users/<TU_USUARIO>/Downloads/prod-ca-2021.crt"
+   PASA  se detiene en el paso 3 antes de pedir host y contraseña
+-- C1 certificado de servidor (sin CA:TRUE)  (código 1)
+      ✖ FALLO en el paso certificado: «/tmp/musica-certs-prueba/srv-correcto.crt» no es un certificado raíz válido (debe ser un único certificado PEM, de autoridad, vigente y sin clave privada)
+        Qué hacer: Vuelve a descargarlo desde el panel de Supabase; no uses archivos recibidos por otros medios.
+   PASA  rechazado
+-- C2 CA caducada  (código 1)
+      ✖ FALLO en el paso certificado: «/tmp/musica-certs-prueba/ca-caducada.crt» no es un certificado raíz válido (debe ser un único certificado PEM, de autoridad, vigente y sin clave privada)
+        Qué hacer: Vuelve a descargarlo desde el panel de Supabase; no uses archivos recibidos por otros medios.
+   PASA  rechazada
+-- C3 archivo con clave privada  (código 1)
+      ✖ FALLO en el paso certificado: «/tmp/musica-certs-prueba/ca-con-clave.pem» no es un certificado raíz válido (debe ser un único certificado PEM, de autoridad, vigente y sin clave privada)
+        Qué hacer: Vuelve a descargarlo desde el panel de Supabase; no uses archivos recibidos por otros medios.
+   PASA  rechazado
+-- C4 archivo con dos certificados  (código 1)
+      ✖ FALLO en el paso certificado: «/tmp/musica-certs-prueba/dos-ca.pem» no es un certificado raíz válido (debe ser un único certificado PEM, de autoridad, vigente y sin clave privada)
+        Qué hacer: Vuelve a descargarlo desde el panel de Supabase; no uses archivos recibidos por otros medios.
+   PASA  rechazado
+-- C5 archivo inexistente  (código 1)
+      ✖ FALLO en el paso certificado: no existe «/tmp/musica-certs-prueba/no-existe.crt»
+        Qué hacer: Descárgalo en Supabase → proyecto «música» → Database Settings → SSL Configuration → Download certificate. En WSL estará en /mnt/c/Users/<TU_USUARIO>/Downloads/.
+   PASA  rechazado
+-- C6 CA válida  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  instalada con permisos 644 e idéntica al original
+-- S2 respaldo completo  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  código 0 y una carpeta publicada con los 3 archivos y SHA-256 correcto
+   PASA  sin carpetas .en-curso ni fallidos
+-- S3 copiar a un destino  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  copia publicada completa y sin temporales
+-- S3a copiar con una carpeta «.copiando» ajena en el destino  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  copia completa y la carpeta ajena intacta (temporal único, sin borrado preventivo)
+-- S3b copiar otra vez al mismo destino  (código 1)
+      ✖ FALLO en el paso copiar: ya existe /tmp/tmp.tr1sqfJG9h/musica-20261106T050139Z
+        Qué hacer: Esa copia ya está hecha. Si dudas de ella: bash respaldo-musica.sh verificar "/tmp/tmp.tr1sqfJG9h/musica-20261106T050139Z/musica-20261106T050139Z.dump.age"
+   PASA  se niega a sobrescribir
+-- S4 verificar la copia  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  verificada
+-- S5 verificar copia dañada (con su SHA-256)  (código 1)
+      ✖ FALLO en el paso 0: el archivo no coincide con su sha256
+        Qué hacer: Esa copia está dañada; usa otra.
+   PASA  rechazada por SHA-256
+-- S5b verificar copia dañada (sin SHA-256)  (código 1)
+      ✖ FALLO en el paso 7: no se pudo descifrar el archivo
+        Qué hacer: O la clave no es la correcta (compara ~/.config/musica-respaldo/clave-privada-age.txt con la de tu gestor) o el archivo está dañado (prueba otra copia).
+   PASA  rechazada al descifrar
+-- S6 verificar con otra clave  (código 1)
+      ✖ FALLO en el paso 7: no se pudo descifrar el archivo
+        Qué hacer: O la clave no es la correcta (compara ~/.config/musica-respaldo/clave-privada-age.txt con la de tu gestor) o el archivo está dañado (prueba otra copia).
+   PASA  rechazada
+-- S7 host de conexión directa (IPv6)  (código 1)
+      ✖ FALLO en el paso 3: «db.himwiqnrrsacxcyqikfa.supabase.co» no es un host del Session pooler
+        Qué hacer: Debe tener la forma aws-0-sa-east-1.pooler.supabase.com (sin usuario, contraseña ni puerto).
+   PASA  rechazado antes de conectar
+-- S8 pg_dump se corta a mitad  (código 1)
+      ✖ FALLO en el paso 5: pg_dump falló: pg_dump: error: conexión perdida (simulado) 
+        Qué hacer: No se guardó nada. Vuelve a intentarlo; si se repite, envíame este mensaje.
+   PASA  nada publicado y nada en fallidos
+-- S9 la copia restaurada no coincide con producción  (código 1)
+      ✖ FALLO en el paso 10: datos de la tabla reviews: filas o contenido distintos
+        Qué hacer: La copia no refleja producción. Envíame este mensaje.
+        El archivo cifrado quedó en ~/musica-respaldos/fallidos/ marcado NO-VERIFICADO.
+   PASA  nada publicado; archivo apartado como NO-VERIFICADO
+-- S10 falla el SHA-256 al publicar (publicación atómica)  (código 1)
+      ✖ FALLO en el paso 11: no se pudo calcular o comprobar el SHA-256
+        Qué hacer: No se publicó nada. Vuelve a intentarlo.
+        El archivo cifrado quedó en ~/musica-respaldos/fallidos/ marcado NO-VERIFICADO.
+   PASA  nada publicado; archivo apartado como NO-VERIFICADO
+-- S11a contexto Docker remoto  (código 1)
+      ✖ FALLO en el paso 1: Docker usa un motor remoto (remoto → tcp://192.0.2.10:2376)
+        Qué hacer: Ejecuta «docker context use default» (motor local de Docker Desktop) y vuelve a intentarlo.
+   PASA  rechazado en el paso 1
+-- S11b DOCKER_HOST remoto  (código 1)
+      ✖ FALLO en el paso 1: DOCKER_HOST apunta a un motor remoto (tcp://192.0.2.10:2375)
+        Qué hacer: Ejecuta «unset DOCKER_HOST» y vuelve a intentarlo.
+   PASA  rechazado en el paso 1
+-- S11c motor que no es Docker Desktop  (código 1)
+      ✖ FALLO en el paso 1: el motor de Docker no es Docker Desktop («Ubuntu 24.04»)
+        Qué hacer: Usa Docker Desktop con la integración WSL activada.
+   PASA  rechazado en el paso 1
+   PASA  S12 sin restos: .en-curso, contenedores simulados, bases temporales
+   PASA  S13 contraseña y clave privada no aparecen en ningún archivo generado
+
+=================== REAL · docker real, imagen de prueba PG16, «prod» con SSL ===================
+-- R0 instalar la CA de prueba  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  instalada
+-- R1 respaldo completo con contenedores reales  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  código 0, carpeta publicada completa
+   PASA  la conexión a «prod» usó SSL y contraseña (scram)
+   PASA  base local real: sin red y sin puertos
+   PASA  33 tablas idénticas a «prod»
+   PASA  el informe registra verify-full y la huella del certificado
+   PASA  R1m el certificado montado es de solo lectura incluso para root dentro del contenedor
+-- R1v certificado raíz ajeno (posible suplantación)  (código 1)
+      ✖ FALLO en el paso 3: el servidor no demostró su identidad: psql: error: connection to server at "aws-0-sa-east-1.pooler.supabase.com" (172.17.0.1), port 5432 failed: SSL error: certificate verify failed
+        Qué hacer: No continúes. Comprueba que el certificado es el del proyecto «música» y que el host es el del Session pooler. Si coincide y sigue fallando, envíame este mensaje.
+   PASA  rechazado por identidad en el paso 3, nada publicado
+   PASA  R1v′ contraste: con «require» (v1.1) esa misma conexión NO se habría rechazado
+-- R1n servidor con certificado válido de la CA pero para otro nombre (otro.example.com)  (código 1)
+      ✖ FALLO en el paso 3: el servidor no demostró su identidad: psql: error: connection to server at "aws-0-sa-east-1.pooler.supabase.com" (172.17.0.1), port 5432 failed: server certificate for "otro.example.com" does not match host name "aws-0-sa-east-1.pooler.supabase.com"
+        Qué hacer: No continúes. Comprueba que el certificado es el del proyecto «música» y que el host es el del Session pooler. Si coincide y sigue fallando, envíame este mensaje.
+   PASA  rechazado por identidad en el paso 3, nada publicado
+-- R1b contraseña incorrecta  (código 1)
+      ✖ FALLO en el paso 3: no se pudo conectar: psql: error: connection to server at "aws-0-sa-east-1.pooler.supabase.com" (172.17.0.1), port 5432 failed: FATAL:  password authentication failed for user "postgres.himwiqnrrsacxcyqikfa"
+        Qué hacer: Revisa host y contraseña. NO restablezcas la contraseña de la base: rompería la app en producción. Si no la tienes, detente y avísame.
+   PASA  rechazada sin publicar nada
+-- R2 copiar  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  copia completa
+-- R3 verificar la copia con contenedores reales  (código 0)
+      ✔ TERMINADO CON ÉXITO.
+   PASA  verificada
+-- R4 copia dañada  (código 1)
+      ✖ FALLO en el paso 0: el archivo no coincide con su sha256
+        Qué hacer: Esa copia está dañada; usa otra.
+   PASA  rechazada
+   PASA  R5 no quedan contenedores de restauración
+-- R6 comprobación del motor con el docker REAL, sin envoltorio
+-- R6a motor real (Docker Engine en Ubuntu, no Docker Desktop)  (código 1)
+      ✖ FALLO en el paso 1: el motor de Docker no es Docker Desktop («Ubuntu 24.04.5 LTS»)
+        Qué hacer: Usa Docker Desktop con la integración WSL activada.
+   PASA  rechazado
+-- R6b DOCKER_HOST remoto  (código 1)
+      ✖ FALLO en el paso 1: DOCKER_HOST apunta a un motor remoto (tcp://192.0.2.10:2375)
+        Qué hacer: Ejecuta «unset DOCKER_HOST» y vuelve a intentarlo.
+   PASA  rechazado
+-- R6c contexto remoto  (código 1)
+      ✖ FALLO en el paso 1: Docker usa un motor remoto (musica-remoto-prueba → tcp://192.0.2.10:2376)
+        Qué hacer: Ejecuta «docker context use default» (motor local de Docker Desktop) y vuelve a intentarlo.
+   PASA  rechazado
+-- R7 exposición documentada de PGPASSWORD dentro de un contenedor mientras existe
+   PASA  visible con docker inspect mientras el contenedor existe (por eso se exige motor local y --rm)
+   PASA  R8 contraseña y clave privada no aparecen en ningún archivo generado
+
+RESULTADO: 47 de 47 comprobaciones pasan.

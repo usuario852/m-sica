@@ -1,0 +1,25 @@
+Pruebas de respaldo-musica.sh v1.2 (y restaurar-en-supabase.sql v1.1, sin cambios) — ejecutadas el 2026-11-06 en el entorno de Claude
+(Ubuntu 24.04, PostgreSQL 16.15, Docker Engine 29.9.2, age, sin acceso a Docker Hub). No se tocó producción.
+Todos los datos son FICTICIOS (scripts/seed.ts del repositorio).
+
+Archivos
+  preparar-entorno.sh        crea la base ficticia, la imagen de prueba y el clúster «prod» con SSL (reproducible)
+  ejecutar-pruebas.sh        47 comprobaciones automáticas (bloques SIM y REAL)       → salida-pruebas.txt (47/47)
+  prueba-sql-supabase.sh     prueba de restaurar-en-supabase.sql con permisos tipo Supabase → salida-sql.txt
+  docker-simulado/docker     sustituto de docker que ejecuta binarios locales (bloque SIM)
+  docker-real/docker         envoltorio mínimo sobre el docker REAL (bloque REAL; ver su cabecera)
+  sha-falla/sha256sum        inyección de fallo al publicar (prueba S10)
+  cambios-respaldo-v1.1-a-v1.2.diff   diferencias exactas v1.1 → v1.2
+
+Qué es real y qué es simulado
+  REAL       contenedores Docker, --network none, docker exec con tuberías binarias, inspect, rm -v; contextos y
+             DOCKER_HOST con el CLI real; pg_dump/pg_restore/psql reales; conexión con SSL obligatorio y contraseña
+             scram; SSL verify-full (rechazo de CA ajena y de nombre de servidor incorrecto; montaje de solo
+             lectura del certificado); validación del certificado con openssl; cifrado y descifrado con age;
+             restauración y todas las consultas SQL de verificación.
+  SIMULADO   los certificados (CA de PRUEBA generada aquí, no la de Supabase), el nombre del motor («Docker Desktop»), el host del pooler (resuelto a 172.17.0.1), la imagen
+             (binarios PostgreSQL 16 etiquetados postgres:17 solo aquí; su arranque imita la imagen oficial),
+             Supabase (roles y privilegios por defecto imitados en PostgreSQL local) y los fallos inyectados (S8–S10).
+  NO PROBADO la imagen oficial postgres:17, Docker Desktop, WSL, el Session pooler real de Supabase,
+             el certificado raíz real de Supabase (prod-ca-2021.crt) con verify-full contra el pooler,
+             PostgreSQL 17 y una restauración en un proyecto Supabase real.

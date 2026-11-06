@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Inyección de fallo: sha256sum falla al CREAR la suma del respaldo (no al comprobar), para probar la publicación atómica.
+[[ "$*" == *-c* ]] && exec /usr/bin/sha256sum "$@"
+echo "sha256sum: error simulado de escritura" >&2; exit 1

@@ -1,0 +1,14 @@
+origen: aumentada (2 funciones en public)
+1) sin partes A ni B:
+   tablas=33 tablas_sin_rls=0 tablas_accesibles_api=34 secuencias_accesibles_api=11 funciones_accesibles_api=2 
+3) con v1.1: A → restauración → B → C → A3 de nuevo:
+   A OK (incluida la sonda de permisos efectivos)
+   restauración OK
+   B OK
+   tablas=33 tablas_sin_rls=0 tablas_accesibles_api=0 secuencias_accesibles_api=0 funciones_accesibles_api=0 
+   A3 repetida tras restaurar: OK (objetos futuros tampoco accesibles)
+   restos de la sonda: 0
+4) la sonda A3 sola sobre un proyecto sin corregir debe detenerse:
+   ERROR:  los objetos nuevos seguirían accesibles para la API pública (anon:tabla, authenticated:tabla, anon:secuencia, authenticated:secuencia, anon:función, authenticated:función): NO restaures
+5) A sobre una base no vacía debe negarse:
+   ERROR:  public no está vacío en este proyecto: NO restaures aquí
