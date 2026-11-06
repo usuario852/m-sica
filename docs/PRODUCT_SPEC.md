@@ -2,7 +2,7 @@
 
 > **Fuente de verdad del producto.** Si otro documento del repositorio contradice este, manda este.
 > Los documentos anteriores son históricos (índice en [`HISTORICO.md`](HISTORICO.md)).
-> Última revisión: 2026-11-05 · Cambios: solo con aprobación del propietario, vía pull request.
+> Última revisión: 2026-11-06 · Cambios: solo con aprobación del propietario, vía pull request.
 
 Cada requisito indica su **estado en el código** al commit `2f0052e`:
 ✅ implementado y comprobado en el código · 🟡 parcial o por verificar · ⛔ no implementado · ❓ decisión abierta.
@@ -30,15 +30,15 @@ Prioridades, en este orden de importancia para decidir conflictos: **ritual musi
 ### Ritual y calendario
 | Decisión | Estado |
 |---|---|
-| Calendario configurable por club. | 🟡 Hoy la fecha objetivo se fija por ciclo (`setTarget`); no existe una configuración de calendario a nivel de club. |
-| Turnos estrictos de elección. | 🟡 El turno rota según el orden del grupo (`ensureOpenCycle`); el líder puede reordenar. Falta definir y probar qué significa «estricto» en casos límite (ausencias, salidas). |
+| Calendario configurable por club: cada club tiene un día y una hora de revelación por defecto (inicial: **domingo 22:00, hora de Lima**) y el líder puede ajustarlos en un ciclo concreto. *(Decidido el 2026-11-06.)* | 🟡 Hoy la fecha se fija por ciclo (`setTarget`) con sábado 22:00 fijo; falta el valor por defecto del club. |
+| Turnos estrictos de elección. Quien debe elegir tiene un plazo (inicial: **72 horas desde la revelación anterior**, configurable por club); si no elige a tiempo, **pierde el turno**, elige el siguiente y vuelve a elegir **al final de la vuelta** (orden normal). *(Decidido el 2026-11-06.)* | 🟡 El turno rota según el orden del grupo (`ensureOpenCycle`); no hay plazo para elegir. |
 
 ### Reseñas
 | Decisión | Estado |
 |---|---|
 | Nota de 1 a 10 en pasos de 0,5. | ✅ `parseRating` (`src/lib/domain/reviews.ts`), migración `002_half_points`. |
 | Texto obligatorio. | ✅ «La reseña es obligatoria.» al enviar. |
-| Editables hasta que una persona autorizada **active efectivamente** la revelación, aunque haya pasado la hora prevista. | ✅ El bloqueo depende de `cycles.status = 'revealed'`, que solo fija `revealCycle` (acción manual). Hoy «persona autorizada» = propietario del club. |
+| Editables hasta que una persona autorizada **active efectivamente** la revelación, aunque haya pasado la hora prevista. | ✅ El bloqueo depende de `cycles.status = 'revealed'`, que solo fija `revealCycle` (acción manual). Personas autorizadas: **el propietario del club o quien recomendó el álbum** de ese ciclo *(decidido el 2026-11-06)*; hoy solo el propietario. |
 | Tras la revelación, las reseñas originales son inmutables; las reevaluaciones se guardan aparte. | ✅ Error `LOCKED` + tabla `reevaluations`. |
 
 ### Revelación
@@ -58,6 +58,7 @@ Prioridades, en este orden de importancia para decidir conflictos: **ritual musi
 | Decisión | Estado |
 |---|---|
 | Los integrantes consintieron importar íntegramente el historial de WhatsApp a la app. | ✅ Consentimiento registrado aquí. |
+| El propietario autoriza enviar a proveedores externos de IA el historial de WhatsApp y las reseñas importadas de él. *(Decidido el 2026-11-06.)* | ✅ Es el comportamiento actual (importador y El Rajao usan OpenAI). |
 | No incluir publicidad ni vender datos personales. | ✅ No hay publicidad ni integraciones de venta de datos. |
 
 ### Costes y plataformas
@@ -69,11 +70,7 @@ Prioridades, en este orden de importancia para decidir conflictos: **ritual musi
 
 ## 3. Decisiones abiertas (no asumir)
 
-- ❓ **Envío del historial de WhatsApp a proveedores externos de IA.** El consentimiento cubre la importación a la app, no la transmisión a terceros. Hasta que se decida, ningún cambio nuevo debe enviar ese historial a un proveedor externo.
-  Nota de evidencia: el registro de uso de IA de producción muestra 14 llamadas del importador (`fn = import`) entre el 17 y el 19 de octubre de 2026, es decir, antes de este documento.
-- ❓ Quién, además del propietario, puede activar la revelación.
 - ❓ Qué datos concretos cuentan como «recuerdos sociales autorizados» y quién los autoriza.
-- ❓ Comportamiento exacto de los turnos estrictos ante ausencias o salidas.
-- ❓ Forma del calendario configurable (día fijo, intervalo, excepciones).
+- ❓ Si quien recomendó el álbum también puede registrar excepciones («revelar sin la reseña de…»); por ahora, solo el propietario.
 
 Cualquier punto no listado en la sección 2 también es abierto.
