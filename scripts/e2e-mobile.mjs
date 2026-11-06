@@ -20,6 +20,23 @@ const perfiles = [
   { nombre: "Pixel 7 · Chromium (emulado)", engine: chromium, device: devices["Pixel 7"], opts: chromeOpts, required: true },
 ];
 
+// La cookie de sesión es «Secure» en modo producción (correcto en HTTPS). En este servidor de prueba por http://127.0.0.1
+// Chromium la acepta, pero WebKit no: para WebKit se inicia sesión con Chromium y se copia la cookie sin «Secure».
+// Solo afecta a la prueba local; la app no cambia.
+async function cookiesDeSesion() {
+  const b = await chromium.launch(chromeOpts);
+  const c = await b.newContext();
+  const pg = await c.newPage();
+  await pg.goto(BASE + "/login");
+  await pg.fill("#username", "demo_ana");
+  await pg.fill("#password", PW);
+  await Promise.all([pg.waitForURL(/\/g\//), pg.click("button[type=submit]")]);
+  const slug = pg.url().split("/g/")[1].split("/")[0].split("?")[0];
+  const cookies = (await c.cookies()).map((k) => ({ ...k, secure: false }));
+  await b.close();
+  return { cookies, slug };
+}
+
 for (const p of perfiles) {
   let browser;
   try {
@@ -33,15 +50,23 @@ for (const p of perfiles) {
   const page = await ctx.newPage();
   const errores = [];
   page.on("pageerror", (e) => errores.push(e.message));
-  await page.goto(BASE + "/login");
-  await page.fill("#username", "demo_ana");
-  await page.fill("#password", PW);
-  await Promise.all([page.waitForURL(/\/g\//), page.click("button[type=submit]")]);
-  const slug = page.url().split("/g/")[1].split("/")[0].split("?")[0];
+  let slug;
+  if (p.engine === webkit) {
+    const s = await cookiesDeSesion();
+    await ctx.addCookies(s.cookies);
+    slug = s.slug;
+  } else {
+    await page.goto(BASE + "/login");
+    await page.fill("#username", "demo_ana");
+    await page.fill("#password", PW);
+    await Promise.all([page.waitForURL(/\/g\//), page.click("button[type=submit]")]);
+    slug = page.url().split("/g/")[1].split("/")[0].split("?")[0];
+  }
   for (const ruta of ["", "/review", "/archive", "/members", "/ai", "/admin"]) {
     const r = await page.goto(`${BASE}/g/${slug}${ruta}`, { waitUntil: "load" });
     const nombre = `${p.nombre}: /g/…${ruta || "/"}`;
     ok(`${nombre} responde`, r && r.status() < 400, String(r?.status()));
+    ok(`${nombre} con la sesión activa (no vuelve al login)`, !new URL(page.url()).pathname.startsWith("/login"), page.url().replace(BASE, ""));
     ok(`${nombre} sin scroll horizontal`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     ok(`${nombre} muestra contenido principal`, (await page.locator("main").count()) > 0);
   }
