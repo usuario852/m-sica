@@ -1,6 +1,6 @@
 import { requestAlbumResearch } from "../ai/workQueue";
 import type { Db } from "../db";
-import { boundaryAtLeast, nextSaturday22Lima } from "../time";
+import { DOW_NAMES, defaultTarget, validCalendar, type ClubCalendar } from "../time";
 import { classifyYtmUrl, cleanAltLink } from "../ytm";
 import { audit, notify, activeMemberIds, requireMember, requireOwner } from "./groups";
 import { DomainError, forbidden, invalid, notFound } from "./errors";
@@ -45,7 +45,7 @@ export interface CycleRow {
  */
 export async function ensureOpenCycle(db: Db, groupId: string, now = new Date()): Promise<CycleRow> {
   return db.tx(async (t) => {
-    const g = await t.query<any>(`SELECT anchor_at, cycle_days FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
+    const g = await t.query<any>(`SELECT reveal_dow, reveal_time FROM groups WHERE id=$1 FOR UPDATE`, [groupId]);
     if (!g[0]) throw notFound("Grupo no encontrado.");
     const open = await t.query<CycleRow>(`SELECT * FROM cycles WHERE group_id=$1 AND status <> 'revealed'`, [groupId]);
     if (open[0]) return open[0];
@@ -57,8 +57,7 @@ export async function ensureOpenCycle(db: Db, groupId: string, now = new Date())
     const prev = await t.query<{ picker_id: string }>(`SELECT picker_id FROM cycles WHERE group_id=$1 ORDER BY ordinal DESC LIMIT 1`, [groupId]);
     const pi = prev[0] ? members.indexOf(prev[0].picker_id) : -1;
     const picker = pi >= 0 ? members[(pi + 1) % members.length] : members[(ordinal - 1) % members.length];
-    const anchor = new Date(g[0].anchor_at);
-    const target = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
+    const target = defaultTarget(now, calendarOf(g[0]));
     const r = await t.query<CycleRow>(
       `INSERT INTO cycles (group_id, ordinal, picker_id, starts_at, target_at) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [groupId, ordinal, picker, now, target],
@@ -67,6 +66,37 @@ export async function ensureOpenCycle(db: Db, groupId: string, now = new Date())
     await notify(t, groupId, members, "cycle_started", `Nuevo turno: ${nm[0].display_name} elige el álbum.`);
     return r[0];
   });
+}
+
+function calendarOf(row: { reveal_dow: number; reveal_time: string }): ClubCalendar {
+  return validCalendar(row.reveal_dow, row.reveal_time) ?? { dow: 0, time: "22:00" };
+}
+
+/** Calendario del club (día y hora de revelación por defecto, hora de Lima). */
+export async function clubCalendar(db: Db, groupId: string): Promise<ClubCalendar> {
+  const g = await db.query<any>(`SELECT reveal_dow, reveal_time FROM groups WHERE id=$1`, [groupId]);
+  if (!g[0]) throw notFound("Grupo no encontrado.");
+  return calendarOf(g[0]);
+}
+
+/**
+ * El propietario cambia el día y la hora de revelación por defecto del club.
+ * Se aplica a los ciclos que empiecen o elijan disco desde ahora; el cierre del ciclo en curso no se mueve.
+ */
+export async function setClubCalendar(db: Db, ownerId: string, groupId: string, dow: unknown, time: unknown) {
+  const cal = validCalendar(dow, time);
+  if (!cal) throw invalid("Elige un día de la semana y una hora válidos.");
+  return db.tx(async (t) => {
+    await requireOwner(t, ownerId, groupId);
+    const prev = await clubCalendar(t, groupId);
+    await t.query(`UPDATE groups SET reveal_dow=$2, reveal_time=$3 WHERE id=$1`, [groupId, cal.dow, cal.time]);
+    await audit(t, groupId, ownerId, "calendar_changed", { from: prev, to: cal });
+    return cal;
+  });
+}
+
+export function calendarLabel(cal: ClubCalendar): string {
+  return `${DOW_NAMES[cal.dow]} ${cal.time}`;
 }
 
 /** Hora de Lima (UTC-5, sin horario de verano) a instante UTC. */
@@ -187,7 +217,7 @@ export async function chooseAlbum(db: Db, userId: string, cycleId: string, album
     if (c[0].status !== "awaiting_album") throw invalid("Este ciclo ya tiene álbum. Pide al propietario que corrija los datos si hace falta.");
     const id = await insertAlbum(t, c[0].group_id, album);
     const now = new Date();
-    const defTarget = nextSaturday22Lima(new Date(now.getTime() + 3 * 86_400_000));
+    const defTarget = defaultTarget(now, await clubCalendar(t, c[0].group_id));
     const target = customTarget && !isNaN(customTarget.getTime()) && customTarget.getTime() >= now.getTime() + 5 * 60_000 ? customTarget : defTarget;
     await t.query(`UPDATE cycles SET album_id=$2, status='listening', target_at=$3 WHERE id=$1`, [cycleId, id, target]);
     const members = await activeMemberIds(t, c[0].group_id);

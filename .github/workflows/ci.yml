@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17  # misma versión mayor que producción (Supabase PG 17)
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -38,7 +38,7 @@ jobs:
         run: npm run typecheck
       - name: Run unit tests (PGlite)
         run: npm test
-      - name: Run full suite against real PostgreSQL 16 (migraciones concurrentes incluidas)
+      - name: Run full suite against real PostgreSQL 17 (migraciones concurrentes incluidas)
         run: npm run test:pg
         env:
           PG_TEST_URL: postgres://ci:ci@127.0.0.1:5432/postgres
