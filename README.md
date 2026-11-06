@@ -1,3 +1,5 @@
+> **Documentación vigente (2026-11-05):** [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) · [`CLAUDE.md`](CLAUDE.md). Las notas de fecha anterior de este README y de `docs/` son históricas ([índice](docs/HISTORICO.md)).
+
 > **Actualización conservadora (2026-10-19):** revisa [el alcance, las correcciones y las pruebas pendientes](docs/MEJORAS_2026-10-19.md). La tipografía, la identidad visual, la navegación líquida y las animaciones existentes se conservan. Antes de desplegar: respaldo de PostgreSQL y ensayo de migraciones 007–009 en staging. Esta entrega NO se ha compilado completamente ni probado en móviles físicos.
 
 # musica — club privado de escucha semanal

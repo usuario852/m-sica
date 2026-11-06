@@ -1,7 +1,20 @@
 {
-  "regions": ["gru1"],
+  "git": {
+    "deploymentEnabled": {
+      "docs/*": false
+    }
+  },
+  "regions": [
+    "gru1"
+  ],
   "crons": [
-    { "path": "/api/cron/remind", "schedule": "0 3 * * *" },
-    { "path": "/api/cron/oido", "schedule": "0 9 * * *" }
+    {
+      "path": "/api/cron/remind",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/oido",
+      "schedule": "0 9 * * *"
+    }
   ]
 }
