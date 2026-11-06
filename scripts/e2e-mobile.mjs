@@ -63,7 +63,8 @@ for (const p of perfiles) {
     slug = page.url().split("/g/")[1].split("/")[0].split("?")[0];
   }
   for (const ruta of ["", "/review", "/archive", "/members", "/ai", "/admin"]) {
-    const r = await page.goto(`${BASE}/g/${slug}${ruta}`, { waitUntil: "load" });
+    // «networkidle»: no salir de una pantalla con peticiones a medias (WebKit informa las canceladas como errores).
+    const r = await page.goto(`${BASE}/g/${slug}${ruta}`, { waitUntil: "networkidle" });
     const nombre = `${p.nombre}: /g/…${ruta || "/"}`;
     ok(`${nombre} responde`, r && r.status() < 400, String(r?.status()));
     ok(`${nombre} con la sesión activa (no vuelve al login)`, !new URL(page.url()).pathname.startsWith("/login"), page.url().replace(BASE, ""));
