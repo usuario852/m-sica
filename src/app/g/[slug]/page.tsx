@@ -4,10 +4,11 @@ import { getDb } from "@/lib/db";
 import { requireGroup } from "@/lib/session";
 import { ensureOpenCycle, normKey } from "@/lib/domain/cycles";
 import { progressFor, getMyReview } from "@/lib/domain/reviews";
+import { readiness } from "@/lib/domain/reveal";
 import { listMembers } from "@/lib/domain/groups";
 import { fmtLima } from "@/lib/time";
 import { getStory } from "@/lib/ai/oido";
-import { dismissNotificationsAction } from "@/app/actions";
+import { dismissNotificationsAction, revealAction } from "@/app/actions";
 import { labelColor } from "@/lib/scheme";
 import Rajao from "@/components/rx/Rajao";
 import { RajaoCard } from "@/components/rx/RajaoSheet";
@@ -50,6 +51,8 @@ export default async function Home({ params, searchParams }: { params: Promise<{
   const clue = listening && album ? await getClue(db, ctx.groupId) : null;
   if (listening && album && !clue) after(() => clueInBackground(db, user.id, ctx.groupId));
   const pastTarget = new Date(cycle.target_at).getTime() < Date.now();
+  // Quien recomendó el álbum también puede revelar (el propietario lo hace desde Admin).
+  const pickerReady = isPicker && !isOwner && listening ? await readiness(db, cycle.id) : null;
 
   const missingIds = new Set((progress?.missing ?? []).map((m) => m.userId));
   const who = progress ? members.map((m) => ({ id: m.user_id, name: m.user_id === user.id ? "Tú" : m.display_name, done: !missingIds.has(m.user_id) })) : [];
@@ -113,11 +116,19 @@ export default async function Home({ params, searchParams }: { params: Promise<{
           <div className="cnt"><b className="disp num">{doneN}<span>/{who.length}</span></b><small>entregaron</small></div>
         </div>
       )}
-      {pastTarget && listening && <p className="sub">Ya pasó la hora. {isOwner ? "Revélalo en Admin." : "Falta que el admin lo revele."}</p>}
+      {pastTarget && listening && <p className="sub">Ya pasó la hora. {isOwner ? "Revélalo en Admin." : isPicker ? "Puedes revelarlo tú cuando estén todas las reseñas." : "Falta que el admin o quien lo recomendó lo revele."}</p>}
 
       {cycle.status === "awaiting_album" && isPicker && <Link className="rcta press" href={`/g/${slug}/pick`}>Elegir álbum <Ic.arrow /></Link>}
       {listening && <Link className="rcta press" href={`/g/${slug}/review`}>{mine?.submitted ? "Ver mi reseña" : "Reseñar"} <Ic.arrow /></Link>}
       {isOwner && listening && progress && doneN === who.length && <Link className="btn2 press" style={{ width: "100%", marginTop: 10 }} href={`/g/${slug}/admin`}>Ya están todas: revelar desde Admin</Link>}
+      {pickerReady?.ready && (
+        <details className="exc" style={{ marginTop: 10 }}>
+          <summary><b>Ya están todas: revelar ahora</b><span>Lo recomendaste tú, así que puedes revelarlo. No hay vuelta atrás.</span></summary>
+          <form action={revealAction.bind(null, slug, cycle.id)} className="fld">
+            <button className="act danger press" type="submit">Revelar ahora</button>
+          </form>
+        </details>
+      )}
 
       {album && (
         <div className="duo">
