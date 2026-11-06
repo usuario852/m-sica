@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { setup, withAlbum, submitAs } from "./helpers";
+import { setup, withAlbum, submitAs, watched } from "./helpers";
 import type { Db } from "@/lib/db";
 import { ensureOpenCycle } from "@/lib/domain/cycles";
 import { revealCycle, getRevealPayload, getRevealedReviews, grantException } from "@/lib/domain/reveal";
@@ -19,6 +19,9 @@ async function revealWith(db: Db, ownerId: string, groupId: string, title: strin
   for (const v of voters) await submitAs(db, v, c.id, 7, `Reseña de ${title} con suficiente texto`);
   for (const e of excepted) await grantException(db, ownerId, c.id, e, "fuera");
   await revealCycle(db, ownerId, c.id);
+  // Estas pruebas tratan de periodos de membresía: todos los integrantes activos ya vieron la revelación.
+  const act = await db.query<{ user_id: string }>(`SELECT user_id FROM memberships WHERE group_id=$1 AND status='active'`, [groupId]);
+  await watched(db, c.id, act.map((a) => a.user_id));
   return c.id;
 }
 

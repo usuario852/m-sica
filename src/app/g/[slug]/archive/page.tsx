@@ -15,7 +15,8 @@ export default async function ArchivePage({ params }: { params: Promise<{ slug: 
   const db = await getDb();
   const all = await listArchive(db, user.id, ctx.groupId, { sort: "recent" });
   const members = await listMembers(db, ctx.groupId);
-  const ids = all.map((a) => a.cycleId);
+  // Las notas de un disco cuya revelación esta persona aún no terminó no se muestran en el archivo.
+  const ids = all.filter((a) => !a.pending).map((a) => a.cycleId);
   const rows = ids.length ? await db.query<{ cycle_id: string; user_id: string; rating: number; display_name: string; avatar_color: string }>(
     `SELECT r.cycle_id, r.user_id, r.rating::float8 AS rating, u.display_name, u.avatar_color FROM reviews r JOIN users u ON u.id=r.user_id
       WHERE r.cycle_id = ANY($1::uuid[]) AND r.submitted_at IS NOT NULL AND r.late=false AND r.rating IS NOT NULL`, [ids]) : [];

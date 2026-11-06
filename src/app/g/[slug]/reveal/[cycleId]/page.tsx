@@ -43,7 +43,7 @@ export default async function RevealPage({ params }: { params: Promise<{ slug: s
   after(async () => { await moodsInBackground(db, user.id, ctx.groupId, cycleId); if (!Object.keys(sums).length) await reviewSummariesInBackground(db, user.id, ctx.groupId, cycleId); });
   for (const p of payload.perspectives) if (sums[p.userId]) { p.excerpt = sums[p.userId]; p.summarized = true; }
   // Puesto en el archivo (por promedio, entre los discos ya revelados).
-  const arch = await listArchive(db, user.id, ctx.groupId, { sort: "rating" });
+  const arch = await listArchive(db, user.id, ctx.groupId, { sort: "rating", unmask: cycleId });
   const pos = arch.findIndex((x) => x.cycleId === cycleId);
   const rank = pos >= 0 && arch.length >= 3 ? { pos: pos + 1, of: arch.length } : null;
   return (

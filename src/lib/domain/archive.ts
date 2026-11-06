@@ -1,4 +1,4 @@
-import { visibleCycleSql } from "./visibility";
+import { revealPendingSql, settledCycleSql, visibleCycleSql } from "./visibility";
 import type { Db } from "../db";
 import { requireMember } from "./groups";
 import { csvCell } from "../csv";
@@ -20,6 +20,8 @@ export interface ArchiveItem {
   pickerName: string;
   pickerId: string;
   pickerColor: string;
+  /** true si la persona aún no terminó la revelación de este disco (su promedio se oculta). */
+  pending: boolean;
 }
 
 export interface ArchiveFilters {
@@ -28,6 +30,8 @@ export interface ArchiveFilters {
   year?: number;
   picker?: string;
   sort?: "recent" | "rating";
+  /** Ciclo cuya revelación se está viendo: su promedio no se oculta (lo necesita la propia revelación). */
+  unmask?: string;
 }
 
 /** Archivo del grupo: solo ciclos YA revelados (las notas de ciclos abiertos nunca entran en promedios). */
@@ -38,7 +42,8 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
             u.display_name AS picker_name, u.id AS picker_id, u.avatar_color AS picker_color,
             (SELECT round(avg(r.rating)::numeric, 1)::float8 FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS mean,
             (SELECT count(*)::int FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS votes,
-            (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS dispersion
+            (SELECT COALESCE(stddev_pop(r.rating)::float8, 0) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false) AS dispersion,
+            ${revealPendingSql("c", "$2")} AS pending
        FROM cycles c JOIN albums a ON a.id=c.album_id JOIN users u ON u.id=c.picker_id
       WHERE c.group_id=$1 AND c.status='revealed'
         AND ${visibleCycleSql("c", "$2")}`,
@@ -54,9 +59,11 @@ export async function listArchive(db: Db, userId: string, groupId: string, f: Ar
     palette: r.palette ?? null,
     genres: r.genres ?? [],
     year: r.release_date ? parseInt(String(r.release_date).slice(0, 4), 10) || null : null,
-    mean: r.mean,
+    // Revelación a medio ver: el disco aparece, pero sin promedio hasta que la persona llegue a ese momento.
+    pending: !!r.pending && r.id !== f.unmask,
+    mean: r.pending && r.id !== f.unmask ? null : r.mean,
     votes: r.votes,
-    dispersion: r.dispersion ?? 0,
+    dispersion: r.pending && r.id !== f.unmask ? 0 : r.dispersion ?? 0,
     revealedAt: new Date(r.revealed_at),
     pickerName: r.picker_name,
     pickerId: r.picker_id,
@@ -100,7 +107,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
     `SELECT r.user_id, u.display_name, u.avatar_color, r.rating, c.id AS cycle_id, c.picker_id
        FROM reviews r JOIN cycles c ON c.id=r.cycle_id JOIN users u ON u.id=r.user_id
       WHERE c.group_id=$1 AND c.status='revealed' AND r.submitted_at IS NOT NULL AND r.late=false
-        AND ${visibleCycleSql("c", "$2")}`,
+        AND ${settledCycleSql("c", "$2")}`,
     [groupId,userId],
   );
   const members = await db.query<any>(
@@ -108,7 +115,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
     [groupId],
   );
   const picks = await db.query<any>(`SELECT picker_id, count(*)::int AS n FROM cycles c WHERE group_id=$1 AND status='revealed'
-  AND ${visibleCycleSql("c", "$2")} GROUP BY picker_id`, [groupId,userId]);
+  AND ${settledCycleSql("c", "$2")} GROUP BY picker_id`, [groupId,userId]);
   const byUser = new Map<string, { cycle: string; rating: number }[]>();
   for (const r of base) {
     if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
@@ -137,7 +144,7 @@ export async function groupStats(db: Db, userId: string, groupId: string): Promi
       }
     }
   const arch = await db.query<any>(`SELECT a.genres, (SELECT avg(rating) FROM reviews r WHERE r.cycle_id=c.id AND r.submitted_at IS NOT NULL AND r.late=false)::float8 AS mean FROM cycles c JOIN albums a ON a.id=c.album_id WHERE c.group_id=$1 AND c.status='revealed'
-  AND ${visibleCycleSql("c", "$2")}`, [groupId,userId]);
+  AND ${settledCycleSql("c", "$2")}`, [groupId,userId]);
   const gm = new Map<string, number>();
   for (const a of arch) for (const g of a.genres ?? []) gm.set(g, (gm.get(g) ?? 0) + 1);
   const means = arch.map((a: any) => a.mean).filter((x: any) => x != null);

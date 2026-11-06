@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17  # misma versión mayor que producción (Supabase PG 17)
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -38,7 +38,7 @@ jobs:
         run: npm run typecheck
       - name: Run unit tests (PGlite)
         run: npm test
-      - name: Run full suite against real PostgreSQL 16 (migraciones concurrentes incluidas)
+      - name: Run full suite against real PostgreSQL 17 (migraciones concurrentes incluidas)
         run: npm run test:pg
         env:
           PG_TEST_URL: postgres://ci:ci@127.0.0.1:5432/postgres
@@ -66,10 +66,11 @@ jobs:
         run: bash scripts/backup-restore-drill.sh
         env:
           E2E_PG_ADMIN_URL: postgres://ci:ci@127.0.0.1:5432/postgres
-      - name: Install Chromium for E2E
-        run: npx -y playwright@1.64.1 install --with-deps chromium
-      - name: E2E (build de producción + PostgreSQL desechable + Chromium móvil)
+      - name: Install Chromium and WebKit for E2E
+        run: npx -y playwright@1.64.1 install --with-deps chromium webkit
+      - name: E2E (build de producción + PostgreSQL desechable + perfiles móviles emulados)
         run: bash scripts/run-e2e.sh
         env:
           MUSICA_ALLOW_E2E_RESET: "1"
+          E2E_REQUIRE_WEBKIT: "1"
           E2E_PG_ADMIN_URL: postgres://ci:ci@127.0.0.1:5432/postgres

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setup, withAlbum, submitAs } from "./helpers";
+import { setup, withAlbum, submitAs, watched } from "./helpers";
 import { saveDraft, submitReview, getMyReview, progressFor, setListened, addReevaluation, autoQuote } from "@/lib/domain/reviews";
 import { getRevealPayload, getRevealedReviews, grantException, readiness, revealCycle, revokeException } from "@/lib/domain/reveal";
 import { ensureOpenCycle, chooseAlbum } from "@/lib/domain/cycles";
@@ -324,6 +324,7 @@ describe("archivo y estadísticas", () => {
     for (const [i, id] of ids.entries()) await submitAs(db, id, cycle.id, [8, 8, 6, 6][i]);
     expect(await listArchive(db, ids[0], g.id)).toHaveLength(0); // aún no revelado
     await revealCycle(db, ids[0], cycle.id);
+    await watched(db, cycle.id, ids);
     const arch = await listArchive(db, ids[1], g.id);
     expect(arch).toHaveLength(1);
     expect(arch[0].mean).toBe(7);
@@ -332,6 +333,42 @@ describe("archivo y estadísticas", () => {
     const st = await groupStats(db, ids[2], g.id);
     expect(st.albums).toBe(1);
     expect(st.compat).toHaveLength(0); // menos de 3 álbumes en común: no se inventa compatibilidad
+  });
+});
+
+describe("el promedio espera a su momento en la revelación de cada integrante", () => {
+  it("hasta terminar las historias, el disco no muestra promedio ni cuenta en estadísticas; después sí", async () => {
+    const { db, ids, g, cycle } = await setup();
+    await withAlbum(db, cycle.id, ids[0]);
+    for (const [i, id] of ids.entries()) await submitAs(db, id, cycle.id, [8, 8, 6, 6][i]);
+    await revealCycle(db, ids[0], cycle.id);
+    // beto aún no vio la revelación: el disco aparece, sin promedio, y no entra en estadísticas
+    let arch = await listArchive(db, ids[1], g.id);
+    expect(arch).toHaveLength(1);
+    expect(arch[0]).toMatchObject({ pending: true, mean: null });
+    expect((await groupStats(db, ids[1], g.id)).albums).toBe(0);
+    // dentro de su propia revelación, el ranking sí usa el promedio
+    expect((await listArchive(db, ids[1], g.id, { unmask: cycle.id }))[0].mean).toBe(7);
+    // abrir las historias sin terminarlas no basta
+    await db.query(`INSERT INTO reveal_views (cycle_id,user_id,last_scene) VALUES ($1,$2,3)`, [cycle.id, ids[1]]);
+    expect((await listArchive(db, ids[1], g.id))[0].mean).toBeNull();
+    // al terminar, aparece; y cada uno avanza por su cuenta
+    await watched(db, cycle.id, [ids[1]]);
+    arch = await listArchive(db, ids[1], g.id);
+    expect(arch[0]).toMatchObject({ pending: false, mean: 7 });
+    expect((await groupStats(db, ids[1], g.id)).albums).toBe(1);
+    expect((await listArchive(db, ids[2], g.id))[0].mean).toBeNull();
+    // la revelación misma siempre entrega el promedio
+    expect((await getRevealPayload(db, ids[2], cycle.id)).stats.mean).toBe(7);
+  });
+
+  it("los discos importados (sin revelación en la app) no quedan ocultos", async () => {
+    const { db, ids, g } = await setup(2);
+    const [alb] = await db.query<any>(`INSERT INTO albums (group_id,title,artist,source) VALUES ($1,'Importado','Banda','import') RETURNING id`, [g.id]);
+    const [old] = await db.query<any>(`INSERT INTO cycles (group_id,ordinal,picker_id,album_id,status,starts_at,target_at,revealed_at,revealed_by)
+      VALUES ($1,99,$2,$3,'revealed','2026-09-05T22:00-05:00','2026-09-12T22:00-05:00','2026-09-12T22:00-05:00',$2) RETURNING id`, [g.id, ids[1], alb.id]);
+    await db.query(`INSERT INTO reviews (cycle_id,user_id,body,rating,submitted_at,imported) VALUES ($1,$2,'importada',8,'2026-09-12T22:00-05:00',true)`, [old.id, ids[1]]);
+    expect((await listArchive(db, ids[0], g.id))[0]).toMatchObject({ pending: false, mean: 8 });
   });
 });
 

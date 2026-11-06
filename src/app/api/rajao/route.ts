@@ -21,8 +21,8 @@ async function ctxFor(req: Request, slug: string) {
 
 async function state(db: any, userId: string, groupId: string) {
   const [chat, club, mio, sug] = await Promise.all([chatHistory(db, userId, groupId), getRecs(db, userId, groupId, "club"), getRecs(db, userId, groupId, "mio"), suggestions(db, groupId)]);
-  const u = aiEnabled() ? await usageSummary(db, aiConfig()).catch(() => null) : null;
-  return { on: aiEnabled(), chat, recs: { club: club?.recs ?? null, mio: mio?.recs ?? null }, suggestions: sug, out: u ? u.spent >= u.budget : false };
+  const u = aiEnabled() ? await usageSummary(db, aiConfig(), new Date(), groupId).catch(() => null) : null;
+  return { on: aiEnabled(), chat, recs: { club: club?.recs ?? null, mio: mio?.recs ?? null }, suggestions: sug, out: u ? u.remaining <= 0 : false };
 }
 
 export async function GET(req: Request) {
